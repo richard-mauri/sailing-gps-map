@@ -27,6 +27,55 @@ let gpsFollowSuspended = false;
 let gpsLocateActive = false;
 let gpsRecenterOnNextFix = false;
 
+// Status strip uses fixes from the existing Locate Control (no second GPS watch).
+// GPS speed is meters/second; present speed-over-ground in nautical knots.
+const GPS_KNOTS_PER_MPS = 1.9438444924;
+const GPS_FIX_STALE_MS = 15000;
+let gpsLastFix = null;
+let gpsLastFixAt = 0;
+
+function formatGpsPosition(latlng) {
+  if (!latlng || !Number.isFinite(latlng.lat) || !Number.isFinite(latlng.lng) ||
+      Math.abs(latlng.lat) > 90 || Math.abs(latlng.lng) > 180) return "—";
+  return `${Math.abs(latlng.lat).toFixed(5)}° ${latlng.lat < 0 ? "S" : "N"}  ${Math.abs(latlng.lng).toFixed(5)}° ${latlng.lng < 0 ? "W" : "E"}`;
+}
+
+function formatGpsSpeed(speed) {
+  if (!Number.isFinite(speed) || speed < 0) return "—";
+  return (speed * GPS_KNOTS_PER_MPS).toFixed(1);
+}
+
+function gpsPanelData(now = Date.now()) {
+  if (!gpsLocateActive) return {status: "GPS off", position: "—", speed: "—"};
+  if (!gpsLastFix || !gpsLastFixAt) return {status: "Acquiring GPS", position: "—", speed: "—"};
+  if (now - gpsLastFixAt > GPS_FIX_STALE_MS) {
+    return {status: "GPS stale", position: formatGpsPosition(gpsLastFix.latlng), speed: "—"};
+  }
+  return {status: "GPS live", position: formatGpsPosition(gpsLastFix.latlng),
+    speed: formatGpsSpeed(gpsLastFix.speed)};
+}
+
+function updateGpsPanel() {
+  if (typeof document === "undefined") return;
+  const panel = document.querySelector(".gps-status-panel");
+  if (!panel) return;
+  const info = gpsPanelData();
+  panel.querySelector(".gps-panel-status").textContent = info.status;
+  panel.querySelector(".gps-panel-speed").textContent = info.speed;
+  panel.querySelector(".gps-panel-position").textContent = info.position;
+  panel.classList.toggle("gps-stale", info.status === "GPS stale");
+}
+
+function receiveGpsFix(event) {
+  if (!gpsLocateActive || !event || !event.latlng ||
+      !Number.isFinite(event.latlng.lat) || !Number.isFinite(event.latlng.lng)) return;
+  gpsLastFix = {latlng: {lat: event.latlng.lat, lng: event.latlng.lng},
+    speed: event.speed};
+  gpsLastFixAt = Date.now();
+  updateGpsPanel();
+}
+
+
 // This is the *actual* GPS/auto-follow state, not just the saved follow mode.
 // The plugin still owns its normal black-before-activation and blue-active UI.
 function gpsBullseyeState() {
@@ -102,17 +151,24 @@ map.on("dragstart", () => {
 });
 map.on("locateactivate", () => {
   gpsLocateActive = true;
+  gpsLastFix = null;
+  gpsLastFixAt = 0;
+  updateGpsPanel();
   gpsFollowSuspended = false;
   gpsRecenterOnNextFix = true;
   updateGpsBullseye();
 });
 map.on("locatedeactivate", () => {
   gpsLocateActive = false;
+  gpsLastFix = null;
+  gpsLastFixAt = 0;
+  updateGpsPanel();
   gpsFollowSuspended = false;
   gpsRecenterOnNextFix = false;
   updateGpsBullseye();
 });
 map.on("locatelocationfound", (event) => {
+  receiveGpsFix(event);
   handleGpsPosition(event.latlng);
 });
 
@@ -543,6 +599,23 @@ L.control.savemap = (opts) => {
   return new L.Control.Savemap(opts);
 }
 
+// A single bottom-left instrument strip owns the existing live Leaflet scale.
+L.Control.GpsPanel = L.Control.extend({
+  onAdd: () => {
+    const panel = L.DomUtil.create("section", "gps-status-panel leaflet-control");
+    panel.setAttribute("aria-label", "GPS navigation data");
+    panel.innerHTML = `<div class="gps-panel-top">
+      <span class="gps-panel-status">GPS off</span>
+      <span class="gps-panel-reading">SOG <strong class="gps-panel-speed">—</strong> kn</span>
+    </div>
+    <div class="gps-panel-position">—</div>
+    <div class="gps-scale-slot"></div>`;
+    L.DomEvent.disableClickPropagation(panel);
+    return panel;
+  }
+});
+L.control.gpsPanel = opts => new L.Control.GpsPanel(opts);
+
 const controls = {
   layerCtrl: L.control.layers(null, null, {
     collapsed: L.Browser.mobile ? true : false,
@@ -627,6 +700,11 @@ const controls = {
     position: "bottomleft"
   }).addTo(map),
 
+  gpsPanelCtrl: L.control.gpsPanel({
+    position: "bottomleft"
+  }).addTo(map),
+
+  // Retain Leaflet's original interactive zoom-responsive distance scale.
   scaleCtrl: L.control.scale({
     position: "bottomleft"
   }).addTo(map),
@@ -639,6 +717,13 @@ const controls = {
     position: "topleft"
   })
 };
+
+// Move (do not duplicate) the real scale node into the instrument strip.
+controls.gpsPanelCtrl.getContainer().querySelector(".gps-scale-slot")
+  .appendChild(controls.scaleCtrl.getContainer());
+updateGpsPanel();
+// Re-render stale status as time passes, even if GPS fixes stop arriving.
+setInterval(updateGpsPanel, 5000);
 
 // A bullseye click always requests a one-shot recenter, while the position
 // marker continues to update. The plugin's clickBehavior handles cached fixes.
