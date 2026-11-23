@@ -17,6 +17,48 @@ const map = L.map("map", {
   attributionControl: false
 });
 
+// Map view is a separate preference from the selected PMTiles base layer.
+// Do not save the initial fitWorld()/fitBounds() view during async map loading.
+const MAP_VIEW_KEY = "savedMapView";
+let mapViewReady = false;
+
+function readSavedMapView() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(MAP_VIEW_KEY));
+    if (!saved ||
+        !Number.isFinite(saved.lat) || saved.lat < -90 || saved.lat > 90 ||
+        !Number.isFinite(saved.lng) || saved.lng < -180 || saved.lng > 180 ||
+        !Number.isFinite(saved.zoom) || saved.zoom < 0 || saved.zoom > 22) {
+      return null;
+    }
+    return saved;
+  } catch (error) {
+    return null;
+  }
+}
+
+function restoreSavedMapView() {
+  const saved = readSavedMapView();
+  mapViewReady = true;
+  if (saved) {
+    map.setView([saved.lat, saved.lng], saved.zoom, {animate: false});
+  }
+}
+
+map.on("moveend", () => {
+  if (!mapViewReady) return;
+  const center = map.getCenter();
+  try {
+    localStorage.setItem(MAP_VIEW_KEY, JSON.stringify({
+      lat: center.lat,
+      lng: center.lng,
+      zoom: map.getZoom()
+    }));
+  } catch (error) {
+    // Browsers may restrict storage; keep the map usable without persistence.
+  }
+});
+
 map.on("load", (e) => {
   loadSavedMaps();
 });
@@ -134,8 +176,8 @@ const controls = {
     cacheLocation: true,
     position: "bottomright",
     flyTo: false,
-    // initialZoomLevel: 18,
-    keepCurrentZoomLevel: [15, 18],
+    // GPS locate pans to position while preserving the user-selected scale.
+    keepCurrentZoomLevel: true,
     circleStyle: {
       interactive: false
     },
@@ -154,8 +196,7 @@ const controls = {
       }
     },
     locateOptions: {
-      enableHighAccuracy: true,
-      maxZoom: 18
+      enableHighAccuracy: true
     },
     onLocationOutsideMapBounds(control) {
       control.stop();
@@ -223,12 +264,15 @@ function loadSavedMaps() {
     handleURLparams(keys);
   }).catch((err) => {
     console.log(err);
+    restoreSavedMapView();
   });
 }
 
 function handleURLparams(keys) {
   let urlParams = new URLSearchParams(window.location.search);
   if (urlParams.has("map")) {
+    // An explicit shared-map URL takes precedence over the last saved view.
+    mapViewReady = true;
     let key = urlParams.get("map");
     key = key.includes("www.dropbox.com") ? key.replace("www.dropbox.com", "dl.dropboxusercontent.com") : key;
     if (keys.includes(key)) {
@@ -312,6 +356,8 @@ function handleURLparams(keys) {
     } else {
       showInfo();
     }
+    // Base-layer selection may call fitBounds(); restore only afterward.
+    restoreSavedMapView();
   }
 }
 
