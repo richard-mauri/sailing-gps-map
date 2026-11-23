@@ -990,7 +990,8 @@ const controls = {
   scaleCtrl: L.control.scale({
     position: "bottomleft",
     metric: false,
-    imperial: true
+    imperial: true,
+    maxWidth: 100 // matches the 300-foot chart zoom-limit calculation
   }).addTo(map),
 
   fileCtrl: L.control.addfile({
