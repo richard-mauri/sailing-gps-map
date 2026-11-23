@@ -47,7 +47,7 @@ function harness(raw) {
     localStorage
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
+    '\n;globalThis.testApi = {readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -364,4 +364,82 @@ test('Saved Views popup stays hidden until a single bookmark control opens it', 
   assert.match(appSource, /el\("saved-delete"\)\.addEventListener/);
   const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
   assert.match(css, /\.saved-views-toggle\s*\{[\s\S]*?width:\s*56px;/);
+});
+
+test('bullseye states: initially black, blue after GPS start, red on manual drag, blue on resume', () => {
+  const {events, api, map} = harness();
+  assert.equal(api.gpsBullseyeState(), 'inactive', 'black until locate is activated');
+  events.get('dragstart')();
+  assert.equal(api.gpsBullseyeState(), 'inactive', 'dragging before GPS activation must not turn red');
+  events.get('locateactivate')();
+  assert.equal(api.gpsBullseyeState(), 'active');
+  events.get('dragstart')();
+  assert.equal(api.gpsBullseyeState(), 'suspended');
+  assert.equal(map.zoom, 4, 'state indicator must not adjust scale');
+  events.get('locateactivate')();
+  assert.equal(api.gpsBullseyeState(), 'active', 're-activation resumes following');
+  events.get('locatedeactivate')();
+  assert.equal(api.gpsBullseyeState(), 'inactive', 'GPS stop restores black');
+});
+
+test('follow Off never displays suspended red while GPS remains active', () => {
+  const {events, api} = harness();
+  events.get('locateactivate')();
+  api.setGpsFollowMode('off');
+  events.get('dragstart')();
+  assert.equal(api.gpsBullseyeState(), 'active', 'blue when GPS is on but following disabled');
+  api.setGpsFollowMode('edge');
+  assert.equal(api.gpsBullseyeState(), 'active', 'changing mode explicitly resets suspension');
+  events.get('dragstart')();
+  assert.equal(api.gpsBullseyeState(), 'suspended');
+  api.setGpsFollowMode('continuous');
+  assert.equal(api.gpsBullseyeState(), 'active');
+});
+
+test('bullseye status updates class, tooltips and accessible label without extra chart controls', () => {
+  const classes = new Set();
+  const attributes = {};
+  const link = {
+    title: '',
+    setAttribute(name, value) { attributes[name] = value; }
+  };
+  const control = {
+    classList: { toggle(name, enabled) {
+      if (enabled) classes.add(name);
+      else classes.delete(name);
+    }},
+    querySelector(name) { return name === 'a' ? link : null; }
+  };
+  const {api, events} = harness();
+  // The normal function runs without a browser document; test the same real
+  // source helper against a controlled minimal DOM with no service worker.
+  const start = appSource.indexOf('function gpsBullseyeState()');
+  const stop = appSource.indexOf('function setGpsFollowMode(', start);
+  assert.ok(start >= 0 && stop > start);
+  const ctx = {
+    gpsLocateActive: true, gpsFollowMode: 'edge', gpsFollowSuspended: true,
+    document: {querySelector(selector) {
+      assert.equal(selector, '.leaflet-control-locate');
+      return control;
+    }}
+  };
+  vm.runInNewContext(appSource.slice(start, stop) +
+    '\n;globalThis.refresh = updateGpsBullseye;', ctx);
+  ctx.refresh();
+  assert.equal(classes.has('gps-follow-suspended'), true);
+  assert.match(attributes['aria-label'], /suspended/);
+  assert.match(link.title, /tap to resume/);
+  ctx.gpsFollowSuspended = false;
+  ctx.refresh();
+  assert.equal(classes.has('gps-follow-suspended'), false);
+  assert.match(attributes['aria-label'], /active/);
+  ctx.gpsLocateActive = false;
+  ctx.refresh();
+  assert.match(attributes['aria-label'], /inactive/);
+  const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
+  assert.match(css, /\.leaflet-control-locate\.gps-follow-suspended\.active a/);
+  assert.match(css, /background-color:\s*#c62828/);
+  assert.match(css, /content:\s*"Ⅱ"/);
+  assert.match(appSource, /map\.on\("locatedeactivate"/);
+  assert.match(appSource, /controls\.locateCtrl\._link\.addEventListener\("click"/);
 });

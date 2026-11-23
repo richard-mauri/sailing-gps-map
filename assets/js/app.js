@@ -24,12 +24,38 @@ function readGpsFollowMode() {
 }
 let gpsFollowMode = readGpsFollowMode();
 let gpsFollowSuspended = false;
+let gpsLocateActive = false;
 let gpsRecenterOnNextFix = false;
+
+// This is the *actual* GPS/auto-follow state, not just the saved follow mode.
+// The plugin still owns its normal black-before-activation and blue-active UI.
+function gpsBullseyeState() {
+  if (!gpsLocateActive) return "inactive";
+  if (gpsFollowMode !== "off" && gpsFollowSuspended) return "suspended";
+  return "active";
+}
+
+function updateGpsBullseye() {
+  if (typeof document === "undefined") return;
+  const control = document.querySelector(".leaflet-control-locate");
+  if (!control) return;
+  const state = gpsBullseyeState();
+  control.classList.toggle("gps-follow-suspended", state === "suspended");
+  const link = control.querySelector("a");
+  if (!link) return;
+  const description = state === "suspended" ?
+    "GPS following suspended — tap to resume and recenter" :
+    state === "active" ? "GPS active — tap to recenter" :
+      "GPS inactive — tap to activate";
+  link.setAttribute("aria-label", description);
+  link.title = description;
+}
 
 function setGpsFollowMode(mode) {
   if (!GPS_FOLLOW_MODES.includes(mode)) return;
   gpsFollowMode = mode;
   gpsFollowSuspended = false;
+  updateGpsBullseye();
   try {
     localStorage.setItem(GPS_FOLLOW_KEY, mode);
   } catch (error) {
@@ -72,10 +98,19 @@ const map = L.map("map", {
 // the next bullseye click. Programmatic panTo does not emit dragstart.
 map.on("dragstart", () => {
   gpsFollowSuspended = true;
+  updateGpsBullseye();
 });
 map.on("locateactivate", () => {
+  gpsLocateActive = true;
   gpsFollowSuspended = false;
   gpsRecenterOnNextFix = true;
+  updateGpsBullseye();
+});
+map.on("locatedeactivate", () => {
+  gpsLocateActive = false;
+  gpsFollowSuspended = false;
+  gpsRecenterOnNextFix = false;
+  updateGpsBullseye();
 });
 map.on("locatelocationfound", (event) => {
   handleGpsPosition(event.latlng);
@@ -610,7 +645,9 @@ const controls = {
 controls.locateCtrl._link.addEventListener("click", () => {
   gpsFollowSuspended = false;
   gpsRecenterOnNextFix = !controls.locateCtrl._event;
+  updateGpsBullseye();
 }, true);
+updateGpsBullseye();
 
 function switchBaseLayer(name) {
   let basemaps = Object.keys(layers);
