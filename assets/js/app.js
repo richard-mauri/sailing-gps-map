@@ -167,8 +167,10 @@ map.on("locatedeactivate", () => {
   gpsRecenterOnNextFix = false;
   updateGpsBullseye();
 });
+// Raw Leaflet fixes arrive even while the device is stationary; the Locate
+// plugin's locatelocationfound event can omit unchanged position/accuracy.
+map.on("locationfound", receiveGpsFix);
 map.on("locatelocationfound", (event) => {
-  receiveGpsFix(event);
   handleGpsPosition(event.latlng);
 });
 
