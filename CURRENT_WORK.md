@@ -29,13 +29,13 @@
 ## Verification / handoff state
 
 - Owner reports local Mac test of the *earlier* GPS keep-zoom version: bullseye preserved zoom but sometimes snapped back; button below it reset to a blank zoomed-out view. This new follow-mode and chart-floor revision **has not been tested by the owner** on Mac or iPhone Safari. Requested behavior and PR are revised accordingly.
-- The branch passed Node syntax, JSON, required-file and new view-state regression checks in initial exact-head GitHub Actions push/PR runs on 2026-11-23. After any further push, reverify latest-head results live. Owner Mac tests and Safari/offline acceptance remain unverified.
+- Earlier commits passed Node syntax but newly extended tests exposed `Cannot access 'map' before initialization`. That defect has been fixed, and subsequent PR/push CI passed at a later head. Always reverify the exact latest PR head SHA, current run ID, and conclusion from GitHub after the final documentation change. Owner Mac tests and Safari/offline acceptance remain unverified.
 - The README remains the upstream usage guide and was reviewed, not changed.
 - Owner local directory is **not verified**; likely `~/projects/sailing-gps-map`. Review `git status --short --branch` and preserve all local work before checkout. See `DEVELOPMENT.md`.
 
 ## Immediate next actions
 
-1. Validate GitHub Actions checks against the **latest exact head SHA** of Issue #2 draft PR #5, and fix any failures on that same branch. Earlier CI checks passed at an old SHA and must not be reused for this revision.
+1. Validate GitHub Actions checks against the **latest exact head SHA** of Issue #2 draft PR #5, and fix any failures on that same branch. Node regression tests exposed a map-construction ordering bug in this phase; it was corrected before handoff. A passing check on any earlier commit is not sufficient for the current revision.
 2. Owner safely fetches the revised branch and tests Mac Safari plus secure iPhone preview (Cloudflare Pages branch preview if available): GPS Off/Edge/Continuous setting and persistence, first/repeated bullseye clicks at unchanged zoom, manual pan pause and resume, Chart Coverage floor at the archive minZoom (14 for NOAA), last view restoration, PMTiles import and offline Safari. Do **not** assume a production `gps.themauris.org` code change until approved deployment.
 3. After owner approval, `FINISH` the scoped PR: verify exact head, merge, close completed Issue #2, safely clean up only this branch, and give owner restoration commands. GitHub Pages/Cloudflare promotion implications require owner awareness/approval.
 4. Later, separate Issues: GPS instrument overlay, foreground trip recording and GPX export.
