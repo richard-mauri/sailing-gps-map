@@ -494,3 +494,12 @@ th, td {
   color: #222;
 }
 .track-saved-manager button:disabled { opacity: .4; }
+
+/* Saved-track actions, sized for iPhone Safari touch interaction. */
+.track-view-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 7px;
+}
+.track-view-actions button { min-width: 0; }
+.track-view-actions button:disabled { opacity: .4; cursor: not-allowed; }

@@ -108,6 +108,16 @@ Import and activate NOAA native z14–z15 PMTiles. At ~38°N the + chart control
 
 Mac Safari testing is pending. On iPhone Safari use a separately authorized HTTPS preview; the HTML/JS changes do not prove iPhone behavior. A stale service-worker cache may show a previous version until the new revision becomes active. Confirm the actual loaded version before interpreting failures; do not clear Safari site storage because it may remove browser-persisted NOAA charts and saved tracks.
 
+## Issue #17 saved track Show/Hide and GPX acceptance (draft)
+
+Owner's first saved road-trip route is existing user data in the **production-origin browser**. Never clear iPhone Safari site data, localStorage, IndexedDB, cache or PMTiles to test this enhancement. A local Mac `127.0.0.1` checkout and any Cloudflare preview have different origins: **the user's actual road-trip track will not automatically appear there**. Test new functionality using a deliberately created sample track in the preview origin, then verify the existing road-trip record only after owner-approved deployment.
+
+With a saved track selected under Info > Saved tracks, tap **Hide track**: the red route should disappear; the saved entry and Export GPX must remain available. Tap **Show track** to redraw it. Save another track, then select the older one and Show; the map should display the selected route without overwriting either stored record or jumping the GPS/map position. With recording active or a stopped unsaved draft, Show/Hide must be disabled so a stored track cannot overwrite the recording line or draft. Saved-track Export GPX should still work while recording.
+
+Select a named recording and tap **Export GPX**. In iPhone Safari, inspect Downloads in Safari or Files; the result should have a sanitized `.gpx` filename and contain GPX 1.1 track name, recorded coordinates and UTC timestamps in original order. Verify the file can be opened in an independent GPX-capable application if available. Exporting must not delete or change the stored track or existing chart. Cancel deleting a saved track, then confirm deletion of a *disposable sample* only: the selected line must disappear without displaying a different stored route unexpectedly. Avoid deleting the real road-trip track. Ensure long/unsafe names are correctly escaped in XML and cannot inject markup or unsafe filenames. The copy in Info is still event-driven; track recording continues to require incoming GPS fixes.
+
+The Info popup semantic version candidate is **1.1.0** for this feature, advancing merged 1.0.0. Confirm Workbox JS/CSS cache revisions update without deleting browser data. This branch has no approved deploy, merge, Issue closure or release. All iOS Safari interaction testing remains to be performed by the owner.
+
 ## Storage, deployment and release safeguards
 
 Do not modify the standalone NOAA archive or `~/projects/sailing-go/cache/nautical_tiles/`; never touch the separate SailingGo app. Do not change `manifest.json` root-relative hosting paths, GitHub Pages settings, runtime version, tag or deployment without separately approved scope. CI success is not proof of iPhone acceptance or publication.

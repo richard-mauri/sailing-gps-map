@@ -48,7 +48,7 @@ function harness(raw) {
     localStorage
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, readTrackDraft, readSavedTracks, trackStatusText, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
+    '\n;globalThis.testApi = {readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -693,7 +693,7 @@ test('Info sample wording and zero-fix Discard visibility reflect the idle state
 });
 
 test('Info displays a semantic version rather than an upstream calendar build', () => {
-  assert.match(appSource, /version: "1\.0\.0"/);
+  assert.match(appSource, /version: "1\.1\.0"/);
   assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
   assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
 });
@@ -756,4 +756,78 @@ test('zoom button disabling and all-input zoom bound are kept in sync', () => {
   assert.match(appSource, /map\.setMaxZoom\(max\)/);
   const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
   assert.match(css, /\.chart-zoom-btn:disabled\s*\{/);
+});
+
+test('Saved tracks can be shown/hidden/switched without changing stored track data', () => {
+  const {api, events, items} = harness();
+  events.get('locateactivate')();
+  for (const [name, lat] of [['Road Trip', 38], ['Morning Sail', 39]]) {
+    assert.equal(api.startGpsTrack(), true);
+    api.recordGpsTrackFix({latlng: {lat, lng: -121}, accuracy: 5});
+    api.stopGpsTrack();
+    assert.equal(api.saveGpsTrack(name), true);
+  }
+  const original = items.get('gpsSavedTracks');
+  assert.equal(api.isSavedTrackDisplayed('Morning Sail'), true);
+  assert.equal(api.hideGpsTrack(), true);
+  assert.equal(api.isSavedTrackDisplayed('Morning Sail'), false);
+  assert.equal(items.get('gpsSavedTracks'), original, 'hide must not change local storage');
+  assert.equal(api.hideGpsTrack(), false, 'idempotent hide');
+  assert.equal(api.showSavedGpsTrack('Road Trip'), true);
+  assert.equal(api.isSavedTrackDisplayed('Road Trip'), true);
+  assert.equal(api.showSavedGpsTrack('Missing'), false);
+  assert.equal(items.get('gpsSavedTracks'), original, 'switch must not modify recordings');
+  assert.equal(api.deleteSavedGpsTrack('Morning Sail'), true);
+  assert.equal(api.isSavedTrackDisplayed('Road Trip'), true, 'deleting another track keeps displayed route');
+  assert.equal(api.deleteSavedGpsTrack('Road Trip'), true);
+  assert.equal(api.isSavedTrackDisplayed('Road Trip'), false, 'deleted route no longer displayed');
+});
+
+test('unsaved active/stopped recording cannot be replaced by viewing saved track', () => {
+  const {api, events, items} = harness();
+  events.get('locateactivate')();
+  api.startGpsTrack();
+  api.recordGpsTrackFix({latlng: {lat: 38, lng: -121}});
+  api.stopGpsTrack();
+  api.saveGpsTrack('First');
+  assert.equal(api.startGpsTrack(), true);
+  api.recordGpsTrackFix({latlng: {lat: 39, lng: -122}});
+  const draft = items.get('gpsTrackDraft');
+  assert.equal(api.showSavedGpsTrack('First'), false);
+  assert.equal(api.hideGpsTrack(), false);
+  api.stopGpsTrack();
+  assert.equal(api.showSavedGpsTrack('First'), false);
+  assert.equal(items.get('gpsTrackDraft'), draft);
+  assert.equal(api.readTrackDraft().length, 1);
+  assert.equal(api.discardGpsTrack(), true);
+  assert.equal(api.showSavedGpsTrack('First'), true);
+});
+
+test('GPX 1.1 export preserves recorded fix order, timestamp and XML-safe name', () => {
+  const {api} = harness();
+  const xml = api.savedTrackToGpx({name: 'Road & <Sea> "Sail"', points: [
+    [38.01234, -121.99876, Date.UTC(2026, 10, 23, 12, 1, 2)],
+    [38.01250, -121.999, Date.UTC(2026, 10, 23, 12, 1, 32)]
+  ]});
+  assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+  assert.match(xml, /xmlns="http:\/\/www\.topografix\.com\/GPX\/1\/1"/);
+  assert.match(xml, /Road &amp; &lt;Sea&gt; &quot;Sail&quot;/);
+  assert.match(xml, /<trkpt lat="38\.01234" lon="-121\.99876"><time>2026-11-23T12:01:02\.000Z<\/time><\/trkpt>/);
+  assert.match(xml, /<trkpt lat="38\.0125" lon="-121\.999"><time>2026-11-23T12:01:32\.000Z<\/time><\/trkpt>/);
+  assert.equal(api.filenameForSavedTrack('Road & <Sea>'), 'Road-Sea.gpx');
+  assert.equal(api.savedTrackToGpx({name: 'Bad', points: [[200, 0, 1000]]}), null);
+  assert.equal(api.savedTrackToGpx({name: 'Empty', points: []}), null);
+});
+
+test('GPX download uses a Blob and does not change saved data', () => {
+  assert.match(appSource, /function exportSavedGpsTrack\(name\)/);
+  assert.match(appSource, /new Blob\(\[gpx\], \{type: "application\/gpx\+xml"\}\)/);
+  assert.match(appSource, /link\.download = filenameForSavedTrack\(record\.name\)/);
+  assert.match(appSource, /URL\.createObjectURL\(file\)/);
+  assert.match(appSource, /URL\.revokeObjectURL\(url\)/);
+  assert.match(appSource, /id="track-show"/);
+  assert.match(appSource, /id="track-export"/);
+  assert.match(appSource, /showSaved\.disabled = !hasSaved \|\| trackState !== "idle"/);
+  assert.match(appSource, /exportSaved\.disabled = !hasSaved/);
+  assert.match(appSource, /isSavedTrackDisplayed\(savedSelect\.value\)/);
 });
