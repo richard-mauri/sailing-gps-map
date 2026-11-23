@@ -160,6 +160,33 @@ th, td {
 .leaflet-control-locate.active.following a{
   color:#fc8428
 }
+/* Red only when GPS is active and automatic following was suspended by
+   a deliberate map drag. The pause badge distinguishes it without color. */
+.leaflet-control-locate.gps-follow-suspended.active a,
+.leaflet-control-locate.gps-follow-suspended.active.following a,
+.leaflet-control-locate.gps-follow-suspended.active a .leaflet-locate-icon {
+  color: #c62828;
+}
+.leaflet-control-locate.gps-follow-suspended.active a .leaflet-control-locate-location-arrow {
+  background-color: #c62828;
+}
+.leaflet-control-locate.gps-follow-suspended.active a {
+  position: relative;
+}
+.leaflet-control-locate.gps-follow-suspended.active a::after {
+  content: "Ⅱ";
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #c62828;
+  color: #fff;
+  font: bold 11px/1 system-ui, sans-serif;
+}
 .icon-add, .icon-info_outline, .icon-gps_fixed, .icon-gps_not_fixed, .icon-gps_off, .icon-zoom_out_map {
   font-size: 24px;
 }
