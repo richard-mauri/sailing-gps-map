@@ -569,7 +569,7 @@ test('10 m OR 30 s sampling is explicit and poor GPS accuracy is rejected', () =
   const start = appSource.indexOf('function trackDistanceMeters(');
   const end = appSource.indexOf('function recordGpsTrackFix(', start);
   assert.ok(start > 0 && end > start);
-  const ctx = {Number, Math, trackPointValid(point) {
+  const ctx = {Number, Math, TRACK_MIN_DISTANCE_M: 10, TRACK_MAX_GAP_MS: 30000, TRACK_MAX_ACCURACY_M: 30, trackPointValid(point) {
     return Array.isArray(point) && point.length === 3 &&
       Number.isFinite(point[0]) && Math.abs(point[0]) <= 90 &&
       Number.isFinite(point[1]) && Math.abs(point[1]) <= 180 &&
