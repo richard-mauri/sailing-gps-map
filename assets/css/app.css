@@ -430,3 +430,35 @@ th, td {
   .gps-panel-position { font-size: 10px; }
   .gps-panel-top { gap: 2px 8px; }
 }
+
+/* Recording controls stay inside the existing Info popup. */
+.track-info-controls {
+  margin: 12px 0 8px;
+  padding: 9px;
+  border: 1px solid #d0d0d0;
+  border-radius: 7px;
+  text-align: left;
+}
+.track-info-controls legend { font-weight: 650; padding: 0 5px; }
+#track-status { font-size: 13px; padding: 2px 0 8px; }
+.track-info-buttons { display: flex; gap: 7px; margin-bottom: 6px; }
+.track-info-buttons button {
+  flex: 1 1 0;
+  min-height: 44px;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+  color: #222;
+  background: #fff;
+  cursor: pointer;
+}
+.track-info-buttons button:disabled { opacity: .4; cursor: not-allowed; }
+.track-info-buttons #track-start:not(:disabled) { color: #126336; border-color: #126336; }
+.track-info-buttons #track-stop:not(:disabled) { color: #ae2536; border-color: #ae2536; }
+.gps-panel-rec {
+  margin-top: 2px;
+  font: 700 11px/1.2 system-ui, sans-serif;
+  color: #c62828;
+  letter-spacing: .08em;
+}
+.gps-panel-rec[hidden] { display: none; }
