@@ -18,24 +18,25 @@
 
 ## Issue #2 change under review — not deployed
 
-- `assets/js/app.js`: set `keepCurrentZoomLevel: true` so the GPS bullseye pans to current position at the **exact current scale**. No fixed zoom 15/18; `locateOptions.maxZoom: 18` removed.
+- `assets/js/app.js`: GPS bullseye pans to current position at the **exact current scale**, without fixed GPS zoom 15/18. The Locate plugin keeps the GPS marker/accuracy circle and watchPosition active, but **does not auto-pan**; application follow modes are `Off`, default `Follow at Edge` (10%-viewport margin), and `Continuous Follow`, selectable in the Info dialog and persisted in `localStorage.gpsFollowMode`. Dragging the map pauses follow until next bullseye click. First click requests permission and recenters on the next GPS fix; cached fixes allow subsequent one-shot recentering. A location outside archive bounds is allowed (white chart is possible where no tiles exist).
+- `assets/js/app.js`: Bottom-right Chart Coverage button fits geographic bounds **at or above the active archive's stored minZoom**. For validated NOAA z14–z15 archive, it never selects a zoom less than 14, so a whole-archive overview is not possible without new low-zoom tiles; not generated. Removed map `setMaxBounds` restriction and chart-coverage GPS exclusion.
 - `assets/js/app.js`: save center and numeric zoom in localStorage key `savedMapView` after post-initialization moves. During startup wait until localForage saved maps have been processed and selected `fitBounds()` has finished before restoring view. Reject malformed stored coordinates/zoom and tolerate storage errors. An explicit `?map=` URL takes priority.
 - `service-worker.js`: revise the application JS precache entry so a later approved deployment updates offline code.
-- `tests/map-view.test.cjs` and `.github/workflows/ci.yml`: add dependency-free Node regression tests of saved view and locate-control invariants and run them in CI.
+- `tests/map-view.test.cjs` and `.github/workflows/ci.yml`: add dependency-free Node regression tests of saved view, locate-control invariants, GPS mode persistence/edge behavior/manual-pan pause and chart minimum zoom safeguards; run via GitHub CI.
 - `ARCHITECTURE.md`, `DEVELOPMENT.md`, this file: describe implemented behavior, hosting and owner testing.
 - **Risk:** session storage permissions, service-worker update timing, asynchronous map load and GeoJSON/import bounds, Safari location and chart coverage. CI checks are not equivalent to actual Mac/iPhone GPS and offline tests.
 
 ## Verification / handoff state
 
-- Owner Mac and iPhone Safari acceptance of the **Issue #2 feature branch** is **not yet performed**.
+- Owner reports local Mac test of the *earlier* GPS keep-zoom version: bullseye preserved zoom but sometimes snapped back; button below it reset to a blank zoomed-out view. This new follow-mode and chart-floor revision **has not been tested by the owner** on Mac or iPhone Safari. Requested behavior and PR are revised accordingly.
 - The branch passed Node syntax, JSON, required-file and new view-state regression checks in initial exact-head GitHub Actions push/PR runs on 2026-11-23. After any further push, reverify latest-head results live. Owner Mac tests and Safari/offline acceptance remain unverified.
 - The README remains the upstream usage guide and was reviewed, not changed.
 - Owner local directory is **not verified**; likely `~/projects/sailing-gps-map`. Review `git status --short --branch` and preserve all local work before checkout. See `DEVELOPMENT.md`.
 
 ## Immediate next actions
 
-1. Validate GitHub Actions checks against the **latest exact head SHA** of the Issue #2 draft PR, and fix any failures on that same branch.
-2. Owner retrieves the branch safely on Mac, tests on an isolated secure-context preview (Cloudflare Pages preview if available), and verifies bullseye **recenter without zoom**, restart center/zoom restoration, NOAA import, and offline Safari behavior on Mac and iPhone. Do **not** assume a production `gps.themauris.org` code change until approved deployment.
+1. Validate GitHub Actions checks against the **latest exact head SHA** of Issue #2 draft PR #5, and fix any failures on that same branch. Earlier CI checks passed at an old SHA and must not be reused for this revision.
+2. Owner safely fetches the revised branch and tests Mac Safari plus secure iPhone preview (Cloudflare Pages branch preview if available): GPS Off/Edge/Continuous setting and persistence, first/repeated bullseye clicks at unchanged zoom, manual pan pause and resume, Chart Coverage floor at the archive minZoom (14 for NOAA), last view restoration, PMTiles import and offline Safari. Do **not** assume a production `gps.themauris.org` code change until approved deployment.
 3. After owner approval, `FINISH` the scoped PR: verify exact head, merge, close completed Issue #2, safely clean up only this branch, and give owner restoration commands. GitHub Pages/Cloudflare promotion implications require owner awareness/approval.
 4. Later, separate Issues: GPS instrument overlay, foreground trip recording and GPX export.
 
