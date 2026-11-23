@@ -165,7 +165,7 @@ test('GPS library is not allowed to auto-recenter; locates remain active', () =>
 
 test('chart coverage overview honors the native minimum zoom metadata', () => {
   const overview = appSource.slice(appSource.indexOf('function fitChartCoverage('),
-    appSource.indexOf('// Fit bounds control'));
+    appSource.indexOf('// Dedicated chart zoom buttons'));
   assert.match(overview, /map\.getBoundsZoom\(chartBounds\)/);
   assert.match(overview, /Math\.max\(candidateZoom, floor\)/);
   assert.match(overview, /map\.setView\(chartBounds\.getCenter\(\), zoom/);
@@ -183,7 +183,7 @@ test('Info dialog exposes three selectable GPS follow modes', () => {
 
 test('chart overview executes zoom clamp for NOAA and other archive floors', () => {
   const overview = appSource.slice(appSource.indexOf('function fitChartCoverage('),
-    appSource.indexOf('// Fit bounds control'));
+    appSource.indexOf('// Dedicated chart zoom buttons'));
   const fakeBounds = {
     getCenter() { return {lat: 38, lng: -122}; }
   };
