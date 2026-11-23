@@ -475,7 +475,7 @@ test('bottom GPS strip formats geographic coordinates and converts m/s to knots'
 test('GPS status panel reuses Locate Control events and moves existing Leaflet scale into panel', () => {
   assert.ok(appSource.includes('map.on("locationfound", receiveGpsFix)'));
   assert.ok(appSource.includes('map.on("locatelocationfound", (event) => {'));
-  assert.match(appSource, /map\.on\("locatedeactivate", \(\) => \{\s*gpsLocateActive = false;\s*gpsLastFix = null/);
+  assert.match(appSource, /map\\.on\\("locatedeactivate", \\(\\) => \\{[\\s\\S]*?gpsLocateActive = false;\\s*gpsLastFix = null/);
   assert.match(appSource, /L\.Control\.GpsPanel = L\.Control\.extend/);
   assert.match(appSource, /position: "bottomleft"/);
   assert.match(appSource, /\.querySelector\("\.gps-scale-slot"\)\s*\.appendChild\(controls\.scaleCtrl\.getContainer\(\)\)/);
@@ -548,4 +548,17 @@ test('Info manages track Start Stop Save; REC indicator only when recording', ()
   assert.match(appSource, /trackPolyline = L\.polyline/);
   assert.match(appSource, /restoreTrackDraft\(\)/);
   assert.doesNotMatch(appSource, /navigator\.geolocation\.watchPosition/);
+});
+
+test('GPS deactivation stops an active recording without discarding its draft', () => {
+  const {events, api} = harness();
+  events.get('locateactivate')();
+  assert.equal(api.startGpsTrack(), true);
+  api.recordGpsTrackFix({latlng: {lat: 37.98, lng: -121.72}});
+  assert.match(api.trackStatusText(), /^Recording/);
+  events.get('locatedeactivate')();
+  assert.equal(api.readTrackDraft().length, 1);
+  assert.match(api.trackStatusText(), /GPS stopped/);
+  assert.equal(api.saveGpsTrack('Recovered sail'), true);
+  assert.equal(api.readSavedTracks().length, 1);
 });
