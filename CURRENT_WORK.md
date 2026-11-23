@@ -2,42 +2,39 @@
 
 **Updated:** 2026-11-23  
 **Repository:** https://github.com/richard-mauri/sailing-gps-map  
-**Integration / production source:** `gh-pages`  
-**Verified merged baseline:** `b65b41abfd505719569a5c84662051a7fe9e30a0` (Issue #2 / PR #5 merge)  
-**Active documentation work:** [Issue #6](https://github.com/richard-mauri/sailing-gps-map/issues/6), [draft PR #7](https://github.com/richard-mauri/sailing-gps-map/pull/7), branch `docs/issue-6-current-work-post-finish`, targeting `gh-pages` (verify latest head SHA and exact-head CI on GitHub).  
-**Completed feature work:** [PR #5](https://github.com/richard-mauri/sailing-gps-map/pull/5) **merged**; [Issue #2](https://github.com/richard-mauri/sailing-gps-map/issues/2) **closed**. The old `feature/issue-2-preserve-map-view` remote branch is absent from the latest branch search.
+**Integration branch / Cloudflare Pages production source:** `gh-pages`  
+**Verified pre-Issue #8 merged baseline:** `4845afb56831afbddc046b87a20b445c8a577e3a` (documentation PR #7 merge)  
+**Current development:** [Issue #8](https://github.com/richard-mauri/sailing-gps-map/issues/8), branch `feature/issue-8-gps-follow-indicator`, draft PR targeting `gh-pages` (verify PR number and exact head SHA/CI on GitHub). No merge or deployment authorized by NEXT.
 
-## Current application baseline
+## Merged application baseline
 
-Static Leaflet / raster PMTiles / localForage / Workbox browser application. The owner uses Cloudflare Pages and reports `https://gps.themauris.org` as the custom hostname; `gh-pages` is the configured production source. PR #5 was merged into `gh-pages` on 2026-11-23. This may initiate automatic Cloudflare deployment, **but the actual Cloudflare deployment outcome and live hostname version have not been independently verified**. No DNS/tunnel or release configuration was changed as part of FINISH.
+- [PR #5](https://github.com/richard-mauri/sailing-gps-map/pull/5) merged into `gh-pages` at `b65b41abfd505719569a5c84662051a7fe9e30a0`; [Issue #2](https://github.com/richard-mauri/sailing-gps-map/issues/2) is closed. GPS bullseye recenter without zoom change, GPS Follow Off/Edge/Continuous, manual drag suspension, bottom-right discrete +/− chart zoom, saved automatic center/zoom, eight-slot Saved Views popup, and removal of misleading four-arrow Chart Coverage button are included.
+- [PR #7](https://github.com/richard-mauri/sailing-gps-map/pull/7) merged at `4845afb56831afbddc046b87a20b445c8a577e3a`; [Issue #6](https://github.com/richard-mauri/sailing-gps-map/issues/6) is closed. It corrected the prior handoff record only; no runtime changes.
+- Browser data: imported raster PMTiles remain in localForage/IndexedDB; `map`, `savedMapView`, `gpsFollowMode` and `namedMapViews` are independent per-origin localStorage settings. Preserve the validated NOAA `sailinggo-noaa-z14-z15.pmtiles` archive (native z14–z15 only); separate SailingGo and its `~/projects/sailing-go/cache/nautical_tiles/` remain out of scope. Chart overview tiles below z14 have not been generated.
+- Owner reported Cloudflare Pages and `https://gps.themauris.org`; an actual new production deployment and updated-feature acceptance there have not been independently verified. No Cloudflare, DNS, tunnel, version or release changes are authorized.
+- Owner personally confirmed Saved Views persist in Mac Safari after stopping/restarting local web server and closing/reopening Safari tab. iPhone Safari baseline NOAA offline/GPS behavior was previously confirmed, but new Issue #2 features on iPhone and offline have **not** received equivalent acceptance. Do not conflate CI with iPhone or live-site behavior.
 
-Merged features from Issue #2:
+## Current Issue #8: visible GPS follow suspension
 
-- **GPS recenter** preserves the exact current zoom; selectable GPS following is **Off**, **Follow at Edge** (default, 10% viewport margin), or **Continuous Follow**. Manual dragging suspends automatic following until the GPS bullseye is tapped. GPS permissions and browser foreground restrictions still apply.
-- **Discrete chart zoom buttons**: touch-sized +/− in the bottom-right controls, one integer Leaflet zoom level per tap. Zoom-out stops at the active PMTiles archive's recorded native minimum (14 for the existing NOAA z14–z15 archive); zoom-in may overzoom raster tiles. Fractional pinch zoom remains available.
-- **Saved last view**: center and exact zoom in `localStorage.savedMapView`, restored after asynchronous map/layer selection; explicit `?map=` URL handling remains.
-- **Saved Views**: one bottom-right bookmark icon opens a compact dismissible popup. Eight persistent, named lat/lng/zoom positions use `localStorage.namedMapViews`, with circular Previous/Next, Go, Save Current, Replace, Rename and Delete. Navigating to a saved view suspends automatic GPS follow. No existing view is silently overwritten at capacity.
-- The previous misleading four-arrow **Chart Coverage** button was removed. The chart import/selection fit helper still observes the archive minimum native zoom. Genuine low-zoom chart overview tiles **have not been generated**.
+- Owner observed the GPS bullseye **black and no location marker** before activation, then **blue with location marker** after activation and location permission. With Follow at Edge selected, user dragging pauses follow, but the bullseye remained blue without indicating it.
+- Add a **red bullseye with pause badge** only when GPS control is active and automatic following was suspended by user map drag. Keep black (GPS inactive) and blue (GPS active, not suspended). Mode Off deliberately disables auto-follow but should remain blue while GPS is on. Clicking the bullseye clears suspension and resumes auto-follow in Edge/Continuous, with zoom and GPS location behavior unchanged. GPS deactivate must clear red and return black. Tooltip/aria-label must announce state.
+- Implemented in the scoped branch: state-derived control class and accessibility labels in `assets/js/app.js`, local CSS for red/pause badge, tests in `tests/map-view.test.cjs`, Workbox JS/CSS cache revisions, and updated architecture and Safari acceptance guidance. The vendor Locate Control is left untouched.
+- **Regression risks:** Leaflet Locate Control click/stop behavior, cached GPS fixes, GPS mode Off, service worker updates, Safari geolocation permission, the marker continuing during suspended mode, and iPhone CSS rendering. Owner Mac/iPhone acceptance of this new UI is pending.
+- Issue #8 does **not** implement new track recording, live speed displays or latitude/longitude UI.
 
-## Verification and acceptance — keep distinctions
+## Next requested features — separately scoped after Issue #8
 
-- **Exact merged feature head:** `929b984b7665f0b817faf832e5ac104035f96b6b` (PR #5). Both [PR CI #45246795216](https://github.com/richard-mauri/sailing-gps-map/actions/runs/45246795216) and [push CI #45246779751](https://github.com/richard-mauri/sailing-gps-map/actions/runs/45246779751) **passed** at that head before the merge. Merge commit: `b65b41abfd505719569a5c84662051a7fe9e30a0`.
-- **Owner Mac Safari:** confirmed that Saved Views survive stopping/restarting the Node local server and closing/reopening the browser tab. Prior manual chart/GPS usability feedback led to changes included in PR #5. Do not infer full GPS-follow or zoom-button acceptance from persistence alone.
-- **Previously verified iPhone Safari baseline:** imported `sailinggo-noaa-z14-z15.pmtiles` and reopened it offline with GPS in a Safari bookmark before these changes. **Updated feature acceptance on iPhone Safari, post-merge offline testing, and production-hostname verification remain unverified.**
-- Browser origin storage is independent: saved views/PMTiles on `localhost`, preview domains and `gps.themauris.org` do not automatically transfer. Avoid clearing Safari site data during tests.
-- No standalone PWA GPS fix is claimed; the previously observed Home Screen standalone geolocation denial is separate. iOS background/locked-screen continuous GPS remains unguaranteed.
+- A lightweight **track Start/Stop** control with foreground recording, optional route line, safe persistence and eventually GPX export (design decisions pending).
+- **Speed** (GPS SOG) with units and stale-fix behavior; avoid falsely implying stationary device movement.
+- **Current latitude/longitude**, likely in Info or a compact on-demand panel to avoid covering the nautical chart.
+- Optional genuine low-zoom chart overview generated separately without touching the native NOAA archive or operational SailingGo cache.
+- These are agenda items, **not implemented or approved as part of this NEXT**.
 
-## Data safety and workflow
+## Verification and workflow
 
-- Preserve browser IndexedDB PMTiles, localStorage settings, offline service-worker cache, owner-local uncommitted/unpushed changes, and the validated `sailinggo-noaa-z14-z15.pmtiles` archive. Do **not** modify the independent SailingGo cache `~/projects/sailing-go/cache/nautical_tiles/`.
-- The GitHub connector cannot inspect the owner's Mac checkout or local uncommitted files. Confirm the **actual** repo directory and run `git status --short --branch` before any fetch, checkout, pull or cleanup; never force reset.
-- Current merged Homepage policy: [`richard-mauri/homepage` `main` `SUITE_DEVELOPMENT_POLICY.md`](https://github.com/richard-mauri/homepage/blob/main/SUITE_DEVELOPMENT_POLICY.md), v1.1.0 as verified 2026-11-23. `AGENTS.md` adopts that policy by reference; `DEVELOPMENT.md` documents Node-only tests and a Node local static server. `README.md` remains the upstream usage guide.
-- Issue #6 is **documentation-only**. Its draft PR requires passing CI at the exact latest head and explicit owner **FINISH** before merge/Issue closure/branch deletion. No changes to application JS/CSS, chart data, browser storage, service-worker revisions, DNS, production settings, semantic version, tag or release are authorized.
+- Exact current Homepage policy: [`SUITE_DEVELOPMENT_POLICY.md` on Homepage `main`](https://github.com/richard-mauri/homepage/blob/main/SUITE_DEVELOPMENT_POLICY.md), v1.1.0 verified 2026-11-23. `AGENTS.md` references it, `DEVELOPMENT.md` gives Node-only verification and Safari test instructions, `README.md` retains upstream background.
+- Confirm latest GitHub Issue/branch/draft PR and **passing exact-head CI** before owner handoff; record run IDs in PR. Do not merge or deploy without separate owner **FINISH**.
+- GitHub connector cannot inspect owner Mac working tree. On Mac inspect `git status --short --branch` before any checkout/pull; protect all uncommitted and unpushed changes. Assumed checkout `~/projects/sailing-gps-map` is not verified.
+- Owner test: activate GPS and observe black→blue, drag with Edge/Continuous to see red + pause, tap to resume blue without zoom change, switch Off to verify blue while active, deactivate GPS to black; test iPhone Safari and offline after approval. A chart image is not required to exercise the state indicator.
 
-## Pending work
-
-1. **Current phase — Issue #6:** finish this factual documentation reconciliation, pass exact-head GitHub CI, hand off safe Mac review commands, and await separate owner FINISH. Do not treat a draft PR as merged.
-2. **Owner acceptance:** verify the merged features on Mac/iPhone Safari with active NOAA charts: precise zoom preservation, all follow modes and manual pan behavior, bottom-right controls, Saved Views save/wrap/go/replace/delete, reload, and offline behavior. Check actual deployment at `gps.themauris.org` independently. A local server restart test proves Saved Views persistence, not a production deployment.
-3. **Separate future scope, not implemented:** genuine low-zoom NOAA-derived overview tiles without changing the validated archive or SailingGo cache; a compact GPS instrument overlay (coordinates/time/SOG/fix status); foreground trip recorder with local trip persistence and GPX export.
-
-For the next session, verify `gh-pages`, Issue #6 and its PR, head SHA and exact-head CI directly on GitHub; `CURRENT_WORK.md` is a snapshot rather than authority for live status.
+This file describes the current feature branch snapshot; verify live GitHub state before continuing.
