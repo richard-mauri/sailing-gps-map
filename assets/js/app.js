@@ -217,9 +217,9 @@ function chartZoomStep(direction) {
   }
 }
 
-// Two independent, touch-sized + / - controls at the top-left.
+// Two independent, touch-sized + / - controls beside the bottom-right GPS control.
 L.Control.ChartZoom = L.Control.extend({
-  options: {position: "topleft"},
+  options: {position: "bottomright"},
   onAdd: () => {
     const wrap = L.DomUtil.create("div", "chart-zoom-control leaflet-control");
     for (const [symbol, direction, title] of [
@@ -244,36 +244,6 @@ L.Control.ChartZoom = L.Control.extend({
 
 L.control.chartZoom = (options) => new L.Control.ChartZoom(options);
 
-// Fit bounds control
-L.Control.Fitbounds = L.Control.extend({
-  onAdd: (map) => {
-    const div = L.DomUtil.create("div", "leaflet-bar leaflet-control");
-    div.innerHTML = `
-      <a class="leaflet-bar-part leaflet-bar-part-single fit-bounds-btn" title="Chart Coverage (limited by available tile zoom)" aria-label="Chart Coverage" onclick="zoomToChartCoverage();">
-        <i class="icon-zoom_out_map"></i>
-      </a>
-    `;
-    L.DomEvent.on(div, "click", (e) => {
-      L.DomEvent.stopPropagation(e);
-    });
-    return div
-  }
-});
-
-L.control.fitbounds = (opts) => {
-  return new L.Control.Fitbounds(opts);
-}
-
-function zoomToChartCoverage() {
-  const activeLayer = Object.values(layers).find(layer =>
-    layer.options && layer.options.bounds && map.hasLayer(layer));
-  if (activeLayer) {
-    fitChartCoverage(activeLayer.options.bounds, activeLayer.options.chartMinZoom);
-  } else if (map.bounds) {
-    fitChartCoverage(map.bounds, 0);
-  }
-}
-
 // Save map control
 L.Control.Savemap = L.Control.extend({
   onAdd: (map) => {
@@ -297,11 +267,8 @@ const controls = {
     position: "topright"
   }),
 
+  // Put the dedicated + / - controls under the GPS control on the right.
   chartZoomCtrl: L.control.chartZoom({
-    position: "topleft"
-  }).addTo(map),
-
-  zoomCtrl: L.control.fitbounds({
     position: "bottomright"
   }).addTo(map),
 
