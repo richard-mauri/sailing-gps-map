@@ -5,7 +5,7 @@
 **Default integration branch:** `gh-pages`  
 **Active scoped branch:** `docs/issue-3-agent-development-guide`  
 **Active Issue:** [#3 — Adopt agent policy entry point and static-app docs](https://github.com/richard-mauri/sailing-gps-map/issues/3)  
-**Active PR:** Documentation draft PR for Issue #3, targeting `gh-pages` (verify number and latest head directly on GitHub)  
+**Active PR:** [Draft PR #4 — policy entry point and project docs](https://github.com/richard-mauri/sailing-gps-map/pull/4), base `gh-pages`, head `docs/issue-3-agent-development-guide` (verify current SHA and checks live)  
 **Next runtime Issue:** [#2 — Restore last map view and limit GPS locate zoom](https://github.com/richard-mauri/sailing-gps-map/issues/2), open and not implemented.
 
 ## Current verified baseline
