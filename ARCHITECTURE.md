@@ -26,6 +26,12 @@ Raster **PMTiles** are loaded from selected local files or URLs. The PMTiles lib
 - User-tested iPhone Safari bookmark startup, GPS positioning, imported NOAA raster PMTiles and offline reopening form the baseline. Standalone Home Screen PWA geolocation was denied during testing; do not conflate that behavior with Safari.
 - Continuous position tracking after iOS Safari is backgrounded or the phone locks is **not guaranteed**. This is a recreational sailing aid, not a certified navigation system.
 
+## Saved Views
+
+A single 56px bookmark control in the bottom-right group opens a dismissible **SweetAlert2 popup**; there is no always-visible panel or new service. A fixed eight-slot circular list of named map views lives under `localStorage.namedMapViews`, separate from `savedMapView` (automatic last view), `gpsFollowMode` (tracking preference) and the `map` selected-layer key. Each record stores a validated name (at most 40 characters), latitude, longitude and numeric Leaflet zoom. Controls browse previous/next with wraparound without moving the map; **Go** applies the selected center/zoom and closes the dialog. Save, explicit Replace, Rename and Delete manage entries. Full capacity disables ordinary Save rather than evicting an earlier position. Replacing and deleting require confirmation. The app uses `textContent` for user-provided names to avoid HTML injection. Invalid/malformed stored data is rejected safely; blocked localStorage writes fail without mutating the archive. Going to a view suspends automatic GPS following until the next bullseye click. It does not import or reselect a PMTiles archive.
+
+Browser storage remains per-origin, so local preview saved views are distinct from those at `gps.themauris.org`. These changes are implemented on the draft PR branch but are **not yet merged or deployed**.
+
 ## Hosting
 
 The owner reports the static app deployed through Cloudflare Pages with the hostname `gps.themauris.org`. This is not a server process or a Cloudflare Tunnel. Production-branch `gh-pages` merges may automatically trigger Pages deployment; verify before merging. A new hostname has separate browser IndexedDB/localStorage, so archived charts imported on other origins do not transfer automatically. Owner acceptance of the new hostname and future runtime changes remains a separate test.
