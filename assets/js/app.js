@@ -1641,7 +1641,7 @@ function showInfo() {
         stop.disabled = trackState !== "recording";
         save.disabled = trackState !== "stopped" || trackPoints.length === 0;
         discard.disabled = trackState !== "stopped" || trackPoints.length === 0;
-        const selected = savedSelect.value;
+        const selected = savedSelect.value || displayedSavedTrackName;
         savedSelect.replaceChildren();
         for (const entry of readSavedTracks()) {
           const option = document.createElement("option");
