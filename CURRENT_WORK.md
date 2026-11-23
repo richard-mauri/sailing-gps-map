@@ -4,7 +4,7 @@
 **Repository:** https://github.com/richard-mauri/sailing-gps-map  
 **Integration / production source:** `gh-pages`  
 **Verified merged baseline:** `b65b41abfd505719569a5c84662051a7fe9e30a0` (Issue #2 / PR #5 merge)  
-**Active documentation work:** [Issue #6](https://github.com/richard-mauri/sailing-gps-map/issues/6), branch `docs/issue-6-current-work-post-finish`, draft PR to `gh-pages` (verify latest PR number, head and CI on GitHub).  
+**Active documentation work:** [Issue #6](https://github.com/richard-mauri/sailing-gps-map/issues/6), [draft PR #7](https://github.com/richard-mauri/sailing-gps-map/pull/7), branch `docs/issue-6-current-work-post-finish`, targeting `gh-pages` (verify latest head SHA and exact-head CI on GitHub).  
 **Completed feature work:** [PR #5](https://github.com/richard-mauri/sailing-gps-map/pull/5) **merged**; [Issue #2](https://github.com/richard-mauri/sailing-gps-map/issues/2) **closed**. The old `feature/issue-2-preserve-map-view` remote branch is absent from the latest branch search.
 
 ## Current application baseline
