@@ -247,7 +247,8 @@ function savedTrackToGpx(record) {
   if (!record || typeof record.name !== "string" ||
       !Array.isArray(record.points) || !record.points.length ||
       record.points.length > TRACK_POINT_LIMIT ||
-      !record.points.every(trackPointValid)) return null;
+      !record.points.every(point => trackPointValid(point) &&
+        Number.isFinite(new Date(point[2]).getTime()))) return null;
   const points = record.points.map(point =>
     `    <trkpt lat="${point[0]}" lon="${point[1]}"><time>${new Date(point[2]).toISOString()}</time></trkpt>`);
   return ['<?xml version="1.0" encoding="UTF-8"?>',
