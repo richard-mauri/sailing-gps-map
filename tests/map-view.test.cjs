@@ -180,3 +180,29 @@ test('Info dialog exposes three selectable GPS follow modes', () => {
   }
   assert.match(appSource, /setGpsFollowMode\(event\.target\.value\)/);
 });
+
+test('chart overview executes zoom clamp for NOAA and other archive floors', () => {
+  const overview = appSource.slice(appSource.indexOf('function fitChartCoverage('),
+    appSource.indexOf('// Fit bounds control'));
+  const fakeBounds = {
+    getCenter() { return {lat: 38, lng: -122}; }
+  };
+  const calls = [];
+  const map = {
+    fit: 4,
+    getBoundsZoom() { return this.fit; },
+    getMaxZoom() { return 22; },
+    setView(center, zoom) { calls.push({center, zoom}); }
+  };
+  // Run the real helper with a minimal Leaflet API.
+  const context = {L: {latLngBounds() { return fakeBounds; }}, map, Number};
+  vm.runInNewContext(overview + '\n;globalThis.runFit = fitChartCoverage;', context);
+  context.runFit([[-1, -1], [1, 1]], 14);
+  assert.equal(calls.at(-1).zoom, 14, 'NOAA z14 native floor');
+  map.fit = 11;
+  context.runFit([[-1, -1], [1, 1]], 8);
+  assert.equal(calls.at(-1).zoom, 11, 'other archives keep valid fit');
+  map.fit = 2;
+  context.runFit([[-1, -1], [1, 1]], 5);
+  assert.equal(calls.at(-1).zoom, 5, 'other archives clamp to their own metadata');
+});
