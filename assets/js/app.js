@@ -10,6 +10,70 @@ const mapStore = localforage.createInstance({
 let layers = {};
 let wakeLock = null;
 
+// Follow preference belongs to the local browser origin; imported maps are untouched.
+const GPS_FOLLOW_KEY = "gpsFollowMode";
+const GPS_FOLLOW_MODES = ["off", "edge", "continuous"];
+const GPS_EDGE_MARGIN = 0.10;
+function readGpsFollowMode() {
+  try {
+    const stored = localStorage.getItem(GPS_FOLLOW_KEY);
+    return GPS_FOLLOW_MODES.includes(stored) ? stored : "edge";
+  } catch (error) {
+    return "edge";
+  }
+}
+let gpsFollowMode = readGpsFollowMode();
+let gpsFollowSuspended = false;
+let gpsRecenterOnNextFix = false;
+
+function setGpsFollowMode(mode) {
+  if (!GPS_FOLLOW_MODES.includes(mode)) return;
+  gpsFollowMode = mode;
+  gpsFollowSuspended = false;
+  try {
+    localStorage.setItem(GPS_FOLLOW_KEY, mode);
+  } catch (error) {
+    // The preference is best-effort when storage is blocked.
+  }
+}
+
+// A position is considered near the edge before it actually leaves the display.
+function gpsPositionNearEdge(latlng) {
+  const point = map.latLngToContainerPoint(latlng);
+  const size = map.getSize();
+  return point.x <= size.x * GPS_EDGE_MARGIN ||
+    point.x >= size.x * (1 - GPS_EDGE_MARGIN) ||
+    point.y <= size.y * GPS_EDGE_MARGIN ||
+    point.y >= size.y * (1 - GPS_EDGE_MARGIN);
+}
+
+function handleGpsPosition(latlng) {
+  if (!latlng) return;
+  if (gpsRecenterOnNextFix) {
+    gpsRecenterOnNextFix = false;
+    map.panTo(latlng, {animate: false});
+    return;
+  }
+  if (gpsFollowSuspended || gpsFollowMode === "off") return;
+  if (gpsFollowMode === "continuous" ||
+      (gpsFollowMode === "edge" && gpsPositionNearEdge(latlng))) {
+    map.panTo(latlng, {animate: false});
+  }
+}
+
+// User dragging is intentional inspection; do not pull the chart back until
+// the next bullseye click. Programmatic panTo does not emit dragstart.
+map.on("dragstart", () => {
+  gpsFollowSuspended = true;
+});
+map.on("locateactivate", () => {
+  gpsFollowSuspended = false;
+  gpsRecenterOnNextFix = true;
+});
+map.on("locatelocationfound", (event) => {
+  handleGpsPosition(event.latlng);
+});
+
 const map = L.map("map", {
   zoomSnap: L.Browser.mobile ? 0 : 1,
   maxZoom: 22,
@@ -72,19 +136,10 @@ map.on("baselayerchange", (e) => {
   });
   if (e.layer.options.bounds) {
     let bounds = e.layer.options.bounds;
-    map.setMaxBounds(null);
-    map.once("moveend", () => {
-      map.setMaxBounds(L.latLngBounds(bounds).pad(0.25));
-    });
-    map.fitBounds(bounds, {animate: false});
+    // Metadata bounds describe chart coverage, not a GPS movement limit.
+    // Clamp chart overview to its minimum native tile zoom.
     map.bounds = bounds;
-    controls.locateCtrl._isOutsideMapBounds = function() {
-      let llbounds = L.latLngBounds([bounds[0]], [bounds[1]]);
-      if (this._event === undefined) {
-        return false;
-      }
-      return !llbounds.contains(this._event.latlng);
-    }
+    fitChartCoverage(bounds, e.layer.options.chartMinZoom);
   }
 });
 
@@ -122,12 +177,23 @@ L.control.addfile = (opts) => {
   return new L.Control.AddFile(opts);
 }
 
+// A complete overview requires low-zoom tiles. Without them, fit as much
+// coverage as possible while staying at the archive's native minimum zoom.
+function fitChartCoverage(bounds, minNativeZoom) {
+  if (!bounds) return;
+  const chartBounds = L.latLngBounds(bounds);
+  const candidateZoom = map.getBoundsZoom(chartBounds);
+  const floor = Number.isFinite(minNativeZoom) ? minNativeZoom : 0;
+  const zoom = Math.min(map.getMaxZoom(), Math.max(candidateZoom, floor));
+  map.setView(chartBounds.getCenter(), zoom, {animate: false});
+}
+
 // Fit bounds control
 L.Control.Fitbounds = L.Control.extend({
   onAdd: (map) => {
     const div = L.DomUtil.create("div", "leaflet-bar leaflet-control");
     div.innerHTML = `
-      <a class="leaflet-bar-part leaflet-bar-part-single fit-bounds-btn" title="Zoom To Map" onclick="if (map.bounds) {map.fitBounds(map.bounds, {animate: false})};">
+      <a class="leaflet-bar-part leaflet-bar-part-single fit-bounds-btn" title="Chart Coverage (limited by available tile zoom)" aria-label="Chart Coverage" onclick="zoomToChartCoverage();">
         <i class="icon-zoom_out_map"></i>
       </a>
     `;
@@ -140,6 +206,16 @@ L.Control.Fitbounds = L.Control.extend({
 
 L.control.fitbounds = (opts) => {
   return new L.Control.Fitbounds(opts);
+}
+
+function zoomToChartCoverage() {
+  const activeLayer = Object.values(layers).find(layer =>
+    layer.options && layer.options.bounds && map.hasLayer(layer));
+  if (activeLayer) {
+    fitChartCoverage(activeLayer.options.bounds, activeLayer.options.chartMinZoom);
+  } else if (map.bounds) {
+    fitChartCoverage(map.bounds, 0);
+  }
 }
 
 // Save map control
@@ -172,7 +248,13 @@ const controls = {
   locateCtrl: L.control.locate({
     icon: "icon-gps_fixed",
     iconLoading: "spinner icon-gps_fixed",
-    setView: "untilPan",
+    // The plugin draws/tracks location; our application handles all panning.
+    setView: false,
+    clickBehavior: {
+      inView: "setView",
+      outOfView: "setView",
+      inViewNotFollowing: "setView"
+    },
     cacheLocation: true,
     position: "bottomright",
     flyTo: false,
@@ -243,6 +325,13 @@ const controls = {
     position: "topleft"
   })
 };
+
+// A bullseye click always requests a one-shot recenter, while the position
+// marker continues to update. The plugin's clickBehavior handles cached fixes.
+controls.locateCtrl._link.addEventListener("click", () => {
+  gpsFollowSuspended = false;
+  gpsRecenterOnNextFix = !controls.locateCtrl._event;
+}, true);
 
 function switchBaseLayer(name) {
   let basemaps = Object.keys(layers);
@@ -546,6 +635,7 @@ function createRasterLayer(key, value, addToMap) {
     updateWhenIdle: false,
     maxZoom: map.getMaxZoom(),
     maxNativeZoom: Number(value.maxZoom),
+    chartMinZoom: Number(value.minZoom),
     detectRetina: true,
     attribution: value.attribution,
     version: value.version
@@ -554,7 +644,7 @@ function createRasterLayer(key, value, addToMap) {
   addRasterLayer(layer, value);
   if (addToMap) {
     map.addLayer(layer);
-    map.fitBounds(value.bounds);
+    fitChartCoverage(value.bounds, layer.options.chartMinZoom);
   }
 }
 
@@ -715,12 +805,22 @@ function showInfo() {
       <p>Version: <b>${app.version}</b></p>
       <p>
         <form>
+          <label for="gpsFollowMode">GPS Follow:</label>
+          <select id="gpsFollowMode">
+            <option value="off" ${gpsFollowMode === "off" ? "selected" : ""}>Off (stationary map)</option>
+            <option value="edge" ${gpsFollowMode === "edge" ? "selected" : ""}>Follow at Edge (10% margin)</option>
+            <option value="continuous" ${gpsFollowMode === "continuous" ? "selected" : ""}>Continuous Follow</option>
+          </select><br>
+          <small>Dragging the chart pauses following until you tap the GPS bullseye.</small><br>
           <input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}>
           <label for="wakelockCheckbox"> Keep Screen Awake</label><br>
         </form>
       </p>
     `,
     didOpen: () => {
+      document.getElementById("gpsFollowMode").addEventListener("change", (event) => {
+        setGpsFollowMode(event.target.value);
+      });
       const checkbox = document.getElementById("wakelockCheckbox");
       checkbox.addEventListener("change", (e) => {
         if (e.target.checked) {
