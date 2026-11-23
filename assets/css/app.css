@@ -377,3 +377,112 @@ th, td {
 .saved-views-dialog button:disabled { opacity: .35; cursor: not-allowed; }
 .saved-views-dialog .saved-views-primary { background: #2779bc; color: white; border-color: #2779bc; }
 .saved-views-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+
+/* Compact bottom-left GPS instrument: position, speed and native Leaflet scale. */
+.gps-status-panel {
+  width: max-content;
+  max-width: min(84vw, 360px);
+  min-width: 210px;
+  padding: 7px 10px 6px;
+  box-sizing: border-box;
+  border: 1px solid rgba(0, 0, 0, .16);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .94);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, .3);
+  color: #202020;
+  font: 12px/1.4 system-ui, sans-serif;
+  pointer-events: auto;
+}
+.gps-panel-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px 12px;
+  align-items: baseline;
+}
+.gps-panel-status { font-size: 11px; color: #555; }
+.gps-panel-reading { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gps-panel-speed { font-size: 15px; font-weight: 700; }
+.gps-panel-position {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+.gps-status-panel.gps-stale .gps-panel-status { color: #9c2c13; font-weight: 700; }
+.gps-scale-slot { margin-top: 4px; }
+.gps-scale-slot .leaflet-control-scale {
+  float: none;
+  clear: both;
+  margin: 0;
+  display: inline-block;
+}
+.gps-scale-slot .leaflet-control-scale-line {
+  margin: 0 0 1px;
+  padding: 0 4px;
+  background: transparent;
+  border-color: #444;
+  color: #222;
+  font: 10px/1.15 system-ui, sans-serif;
+}
+@media (max-width: 430px) {
+  .gps-status-panel { max-width: 72vw; min-width: 0; padding: 5px 7px; }
+  .gps-panel-position { font-size: 10px; }
+  .gps-panel-top { gap: 2px 8px; }
+}
+
+/* Recording controls stay inside the existing Info popup. */
+.track-info-controls {
+  margin: 12px 0 8px;
+  padding: 9px;
+  border: 1px solid #d0d0d0;
+  border-radius: 7px;
+  text-align: left;
+}
+.track-info-controls legend { font-weight: 650; padding: 0 5px; }
+#track-status { font-size: 13px; padding: 2px 0 8px; }
+.track-info-buttons { display: flex; gap: 7px; margin-bottom: 6px; }
+.track-info-buttons button {
+  flex: 1 1 0;
+  min-height: 44px;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+  color: #222;
+  background: #fff;
+  cursor: pointer;
+}
+.track-info-buttons button:disabled { opacity: .4; cursor: not-allowed; }
+.track-info-buttons #track-start:not(:disabled) { color: #126336; border-color: #126336; }
+.track-info-buttons #track-stop:not(:disabled) { color: #ae2536; border-color: #ae2536; }
+.gps-panel-rec {
+  margin-top: 2px;
+  font: 700 11px/1.2 system-ui, sans-serif;
+  color: #c62828;
+  letter-spacing: .08em;
+}
+.gps-panel-rec[hidden] { display: none; }
+
+/* Track manager fits inside the existing Info dialog on small Safari screens. */
+.track-info-buttons { flex-wrap: wrap; }
+.track-info-buttons button { flex: 1 1 43%; }
+.track-saved-manager {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  margin: 8px 0;
+  font: 13px/1.3 system-ui, sans-serif;
+}
+.track-saved-manager select,
+.track-saved-manager button {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  font: inherit;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+  background: #fff;
+  color: #222;
+}
+.track-saved-manager button:disabled { opacity: .4; }
