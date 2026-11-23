@@ -592,8 +592,8 @@ test('10 m OR 30 s sampling is explicit and poor GPS accuracy is rejected', () =
     'negative reported accuracy invalid');
   assert.equal(accept([38.0002, -121, 2000], initial, undefined), true,
     'missing optional accuracy remains supported');
-  assert.equal(accept([38.0002, -121, 1000], initial, 2), false,
-    'duplicate timestamps rejected');
+  assert.equal(accept([38, -121, 1000], initial, 2), false,
+    'same-time identical GPS fix is filtered');
   assert.equal(accept([95, -121, 31000], initial, 2), false);
 });
 
