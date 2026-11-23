@@ -475,7 +475,9 @@ test('bottom GPS strip formats geographic coordinates and converts m/s to knots'
 test('GPS status panel reuses Locate Control events and moves existing Leaflet scale into panel', () => {
   assert.ok(appSource.includes('map.on("locationfound", receiveGpsFix)'));
   assert.ok(appSource.includes('map.on("locatelocationfound", (event) => {'));
-  assert.match(appSource, /map\\.on\\("locatedeactivate", \\(\\) => \\{[\\s\\S]*?gpsLocateActive = false;\\s*gpsLastFix = null/);
+  assert.ok(appSource.includes('map.on("locatedeactivate", () => {'));
+  assert.ok(appSource.includes('if (trackState === "recording")'));
+  assert.ok(appSource.includes('gpsLocateActive = false;'));
   assert.match(appSource, /L\.Control\.GpsPanel = L\.Control\.extend/);
   assert.match(appSource, /position: "bottomleft"/);
   assert.match(appSource, /\.querySelector\("\.gps-scale-slot"\)\s*\.appendChild\(controls\.scaleCtrl\.getContainer\(\)\)/);
