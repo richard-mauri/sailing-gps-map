@@ -21,7 +21,15 @@ function harness(raw) {
   const map = {
     center: {lat: 38.02, lng: -121.9},
     zoom: 4,
+    pans: [],
     on(name, listener) { events.set(name, listener); },
+    latLngToContainerPoint(latlng) { return {x: latlng.lng, y: latlng.lat}; },
+    getSize() { return {x: 100, y: 100}; },
+    panTo(latlng) {
+      this.pans.push(latlng);
+      this.center = {lat: latlng.lat, lng: latlng.lng};
+      events.get('moveend')?.();
+    },
     getCenter() { return this.center; },
     getZoom() { return this.zoom; },
     setView(center, zoom) {
@@ -38,8 +46,8 @@ function harness(raw) {
     localStorage
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readSavedMapView, restoreSavedMapView};', context);
-  return {map, items, events, api: context.testApi};
+    '\n;globalThis.testApi = {readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge};', context);
+  return {map, items, events, api: context.testApi, localStorage};
 }
 
 test('initial fitWorld and pre-load map moves do not overwrite saved view', () => {
@@ -95,4 +103,80 @@ test('map restore follows async saved-map selection and not explicit map links',
     appSource.indexOf('// function fetchFile'));
   assert.match(urlHandler, /switchBaseLayer\(localStorage\.getItem\("map"\)\);[\s\S]*restoreSavedMapView\(\)/);
   assert.match(urlHandler, /if \(urlParams\.has\("map"\)\)\s*\{[\s\S]*mapViewReady = true/);
+});
+
+test('default follow mode is edge and persists independently of saved map view', () => {
+  const {api, items} = harness();
+  assert.equal(api.readGpsFollowMode(), 'edge');
+  api.setGpsFollowMode('continuous');
+  assert.equal(items.get('gpsFollowMode'), 'continuous');
+  api.setGpsFollowMode('not-a-mode');
+  assert.equal(items.get('gpsFollowMode'), 'continuous');
+  api.setGpsFollowMode('off');
+  assert.equal(items.get('gpsFollowMode'), 'off');
+  assert.equal(items.has('savedMapView'), false);
+});
+
+test('edge following pans only near 10% inset; no zoom changes', () => {
+  const {map, events, api} = harness();
+  api.setGpsFollowMode('edge');
+  api.handleGpsPosition({lat: 50, lng: 50});
+  assert.equal(map.pans.length, 0);
+  api.handleGpsPosition({lat: 12, lng: 40});
+  assert.equal(map.pans.length, 0);
+  api.handleGpsPosition({lat: 9, lng: 50});
+  assert.equal(map.pans.length, 1);
+  assert.equal(map.zoom, 4);
+  events.get('dragstart')();
+  api.handleGpsPosition({lat: 98, lng: 97});
+  assert.equal(map.pans.length, 1, 'manual drag suspends automatic following');
+  events.get('locateactivate')();
+  api.handleGpsPosition({lat: 55, lng: 60});
+  assert.equal(map.pans.length, 2, 'bullseye initial activation centers once');
+  assert.equal(map.zoom, 4);
+});
+
+test('off mode never auto-pans, while continuous mode follows each fix until drag', () => {
+  const {map, events, api} = harness();
+  api.setGpsFollowMode('off');
+  api.handleGpsPosition({lat: 1, lng: 1});
+  assert.equal(map.pans.length, 0);
+  api.setGpsFollowMode('continuous');
+  api.handleGpsPosition({lat: 50, lng: 50});
+  api.handleGpsPosition({lat: 51, lng: 51});
+  assert.equal(map.pans.length, 2);
+  events.get('dragstart')();
+  api.handleGpsPosition({lat: 52, lng: 52});
+  assert.equal(map.pans.length, 2);
+});
+
+test('GPS library is not allowed to auto-recenter; locates remain active', () => {
+  const locateConfig = appSource.slice(appSource.indexOf('locateCtrl:'),
+    appSource.indexOf('attributionCtrl:'));
+  assert.match(locateConfig, /setView:\s*false/);
+  assert.match(locateConfig, /keepCurrentZoomLevel:\s*true/);
+  assert.match(locateConfig, /inView:\s*"setView"/);
+  assert.match(locateConfig, /outOfView:\s*"setView"/);
+  assert.doesNotMatch(locateConfig, /setView:\s*"untilPan"/);
+  assert.match(appSource, /controls\.locateCtrl\._link\.addEventListener\("click"/);
+  assert.doesNotMatch(appSource, /map\.setMaxBounds\(/);
+  assert.doesNotMatch(appSource, /_isOutsideMapBounds\s*=\s*function/);
+});
+
+test('chart coverage overview honors the native minimum zoom metadata', () => {
+  const overview = appSource.slice(appSource.indexOf('function fitChartCoverage('),
+    appSource.indexOf('// Fit bounds control'));
+  assert.match(overview, /map\.getBoundsZoom\(chartBounds\)/);
+  assert.match(overview, /Math\.max\(candidateZoom, floor\)/);
+  assert.match(overview, /map\.setView\(chartBounds\.getCenter\(\), zoom/);
+  assert.match(appSource, /chartMinZoom:\s*Number\(value\.minZoom\)/);
+  assert.match(appSource, /fitChartCoverage\(bounds, e\.layer\.options\.chartMinZoom\)/);
+  assert.doesNotMatch(appSource, /map\.fitBounds\(map\.bounds/);
+});
+
+test('Info dialog exposes three selectable GPS follow modes', () => {
+  for (const mode of ['off', 'edge', 'continuous']) {
+    assert.match(appSource, new RegExp('<option value="' + mode + '"'));
+  }
+  assert.match(appSource, /setGpsFollowMode\(event\.target\.value\)/);
 });
