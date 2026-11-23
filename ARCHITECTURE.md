@@ -2,7 +2,7 @@
 
 **Repository:** https://github.com/richard-mauri/sailing-gps-map  
 **Upstream:** https://github.com/bmcbride/gps-map  
-**Status:** Static offline map viewer; Issue #2 map-view and GPS recenter enhancements are implemented on a development branch, **not yet merged, deployed or owner-tested**.
+**Status:** Static offline map viewer; GPS follow/zoom/Saved Views and GPS suspension indicator merged into `gh-pages`. Bottom-left GPS panel and track recording are scoped together in draft PR #11, not yet merged or deployed.
 
 ## Components and data flow
 
@@ -29,9 +29,15 @@ Raster **PMTiles** are loaded from selected local files or URLs. The PMTiles lib
 
 ## Bottom-left GPS navigation strip (Issue #10 development)
 
-A compact Leaflet control at `bottomleft` displays GPS speed-over-ground in **knots** (geolocation speed in meters/second × 1.9438444924), current latitude/longitude in decimal degrees to five places, and **the original Leaflet metric/imperial distance scale**. The scale's existing live DOM node is *moved* into the panel after both controls initialize; it remains owned and updated by the Leaflet scale control on zoom/pan. The panel does not duplicate distance calculations or create a separate GPS watch.
+A compact Leaflet control at `bottomleft` displays GPS speed-over-ground in **knots** (geolocation speed in meters/second × 1.9438444924), current latitude/longitude in decimal degrees to five places, and **the original Leaflet **imperial-only** distance scale (feet/miles)**. The scale's existing live DOM node is *moved* into the panel after both controls initialize; it remains owned and updated by the Leaflet scale control on zoom/pan. The panel does not duplicate distance calculations or create a separate GPS watch.
 
-The instrument listens to Leaflet's raw `locationfound` events from the existing Locate Control watch, so even stationary fixes refresh the panel; the plugin's `locatelocationfound` event is still used independently for map-follow panning. No separate GPS watch is created. Before activation/no fix show GPS off/acquiring and placeholders. Missing, invalid, or negative geolocation speed displays `—` rather than inventing speed. After 15 seconds without a newly received fix, show **GPS stale**, retain last coordinates visibly labeled stale and hide speed; a periodic 5-second UI refresh detects stale fixes without changing map/permissions. GPS stop clears all measurements. These are GPS observations, not the map center or any saved view. No telemetry is persisted or transmitted. Track Start/Stop and GPX are deferred.
+The instrument listens to Leaflet's raw `locationfound` events from the existing Locate Control watch, so even stationary fixes refresh the panel; the plugin's `locatelocationfound` event is still used independently for map-follow panning. No separate GPS watch is created. Before activation/no fix show GPS off/acquiring and placeholders. Missing, invalid, or negative geolocation speed displays `—` rather than inventing speed. After 60 seconds without a newly received fix, show **GPS stale** with fix age, retain last coordinates visibly labeled stale and hide speed; a periodic 5-second UI refresh detects stale fixes without changing map/permissions. GPS stop clears all measurements. These are GPS observations, not the map center or any saved view. The position/speed panel does not persist or transmit telemetry. Track recording now independently retains explicitly requested local fixes in browser storage; see below.
+
+## Track recording: Info popup Start / Stop / Save (Issues #10 and #12, PR #11)
+
+The existing Info dialog contains three 44px minimum controls: **Start**, **Stop**, and **Save**, with explicit button disabling and a status line. The bottom-left instrument panel shows a red **REC** indicator during a recording. A single red Leaflet polyline displays the recorded route; recording uses the same raw `locationfound` events as the GPS instrument, without a second geolocation watch. Pressing Start requires an active GPS control; the info dialog may close without stopping recording. Stop freezes capture while retaining the line; Save prompts for a name and stores the track in `localStorage.gpsSavedTracks` (maximum twelve distinct names, 5000 timestamped points per track). Tracks do not silently overwrite existing names, and storage failures keep the working draft.
+
+Every accepted fix first writes the working draft to `localStorage.gpsTrackDraft`, then updates the in-memory line. On reload a nonempty draft is recovered in a **stopped/unsaved** state and must be saved before starting a new track; there is no automatic resume without owner action. After saving, the last track remains drawn and is restored on subsequent loads until a new recording starts. Saved tracks stay local to the browser origin; they are not synchronized or exported yet. **GPX export and saved-track management remain future scope**. Safari background/locked-screen updates are not guaranteed and a browser tab closure cannot capture the unseen movement.
 
 ## Saved Views
 
