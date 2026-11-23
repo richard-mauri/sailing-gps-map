@@ -32,6 +32,7 @@ function harness(raw) {
     },
     getCenter() { return this.center; },
     getZoom() { return this.zoom; },
+    getMaxZoom() { return 22; },
     setView(center, zoom) {
       this.center = {lat: center[0], lng: center[1]};
       this.zoom = zoom;
@@ -46,7 +47,7 @@ function harness(raw) {
     localStorage
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge};', context);
+    '\n;globalThis.testApi = {readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -278,4 +279,89 @@ test('misleading geographic-bound midpoint overview button is absent', () => {
   assert.doesNotMatch(appSource, /Zoom To Map/);
   assert.match(appSource, /function fitChartCoverage\(/,
     'native-zoom bounded chart initialization remains');
+});
+
+test('eight named map views capture exact center and zoom without overwriting existing views', () => {
+  const {api, map, items} = harness();
+  for (let i = 1; i <= 8; i++) {
+    map.center = {lat: 37 + i / 100, lng: -121 - i / 100};
+    map.zoom = 14 + i / 10;
+    assert.equal(api.saveNamedView('Location ' + i), true);
+  }
+  assert.equal(api.readNamedViews().length, 8);
+  assert.equal(api.saveNamedView('Ninth'), false);
+  assert.equal(api.readNamedViews()[0].name, 'Location 1');
+  assert.equal(api.readNamedViews()[7].name, 'Location 8');
+  assert.equal(api.readNamedViews()[7].zoom, 14.8);
+  assert.equal(items.has('namedMapViews'), true);
+  assert.equal(items.has('savedMapView'), false, 'automatic last view remains independent');
+});
+
+test('circular named-view cursor wraps and navigation restores selected map zoom', () => {
+  const {api, map} = harness();
+  for (const [i, name] of ['Pittsburg', 'Suisun Bay', 'Carquinez'].entries()) {
+    map.center = {lat: 38 + i / 10, lng: -122 - i / 10};
+    map.zoom = 14 + i;
+    assert.equal(api.saveNamedView(name), true);
+  }
+  assert.equal(api.cycleNamedView(1).name, 'Pittsburg', 'last slot wraps to first');
+  assert.equal(api.cycleNamedView(-1).name, 'Carquinez', 'first slot wraps to last');
+  map.zoom = 20;
+  assert.equal(api.goToNamedView(0), true);
+  assert.equal(map.zoom, 14);
+  assert.equal(map.center.lat, 38);
+  assert.equal(api.goToNamedView(100), false);
+});
+
+test('saved views can be explicitly replaced, renamed and deleted', () => {
+  const {api, map} = harness();
+  assert.equal(api.saveNamedView('Old'), true);
+  map.zoom = 19;
+  assert.equal(api.saveNamedView('New', 0), true);
+  assert.equal(api.readNamedViews()[0].zoom, 19);
+  assert.equal(api.renameNamedView(0, 'Renamed'), true);
+  assert.equal(api.readNamedViews()[0].name, 'Renamed');
+  assert.equal(api.renameNamedView(0, '   '), false);
+  assert.equal(api.saveNamedView('Invalid', 3), false);
+  assert.equal(api.deleteNamedView(0), true);
+  assert.equal(api.readNamedViews().length, 0);
+  assert.equal(api.deleteNamedView(0), false);
+});
+
+test('saved-view storage validation rejects malformed records and blocked writes', () => {
+  const {api, items, localStorage, map} = harness();
+  items.set('namedMapViews', '{malformed');
+  assert.equal(api.readNamedViews().length, 0);
+  items.set('namedMapViews', JSON.stringify([
+    {name: 'Good', lat: 38, lng: -122, zoom: 15},
+    {name: '<img src=x onerror=alert(1)>', lat: NaN, lng: -122, zoom: 15},
+    {name: 'Bad', lat: 92, lng: -122, zoom: 15},
+    {name: 'Bad zoom', lat: 38, lng: -122, zoom: 44}
+  ]));
+  assert.equal(api.readNamedViews().length, 1);
+  const tooMany = Array.from({length: 9}, (_, i) =>
+    ({name: 'x'+i, lat: 38, lng: -122, zoom: 15}));
+  assert.equal(api.writeNamedViews(tooMany), false);
+  localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+  assert.equal(api.saveNamedView('Safe failure'), false);
+  map.center = {lat: 99, lng: 1};
+  assert.equal(api.captureNamedView('Nope'), null);
+});
+
+test('Saved Views popup stays hidden until a single bookmark control opens it', () => {
+  assert.match(appSource, /savedViewsCtrl:\s*L\.control\.savedViews\(\{\s*position:\s*"bottomright"/);
+  assert.match(appSource, /button\.setAttribute\("aria-label", "Saved Views"\)/);
+  assert.match(appSource, /L\.DomEvent\.disableClickPropagation\(wrap\)/);
+  assert.match(appSource, /function showSavedViews\(\) \{/);
+  assert.match(appSource, /showConfirmButton:\s*false/);
+  assert.match(appSource, /showCloseButton:\s*true/);
+  assert.match(appSource, /el\("saved-view-name"\)\.textContent/);
+  assert.match(appSource, /el\("saved-go"\)\.addEventListener/);
+  assert.match(appSource, /el\("saved-prev"\)\.addEventListener/);
+  assert.match(appSource, /el\("saved-next"\)\.addEventListener/);
+  assert.match(appSource, /el\("saved-replace"\)\.addEventListener/);
+  assert.match(appSource, /el\("saved-rename"\)\.addEventListener/);
+  assert.match(appSource, /el\("saved-delete"\)\.addEventListener/);
+  const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
+  assert.match(css, /\.saved-views-toggle\s*\{[\s\S]*?width:\s*56px;/);
 });
