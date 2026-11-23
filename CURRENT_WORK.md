@@ -5,7 +5,7 @@
 **Default / production integration branch:** `gh-pages`  
 **Active branch:** `feature/issue-2-preserve-map-view`  
 **Active Issue:** [#2 — Restore last map view and preserve GPS zoom](https://github.com/richard-mauri/sailing-gps-map/issues/2)  
-**Active PR:** Issue #2 draft PR to `gh-pages` (verify current number, head SHA, checks directly on GitHub)
+**Active PR:** [Draft PR #5 — preserve zoom and restore last view](https://github.com/richard-mauri/sailing-gps-map/pull/5), base `gh-pages`, head `feature/issue-2-preserve-map-view` (verify latest head SHA and checks live)
 
 ## Verified baseline and operations
 
@@ -28,7 +28,7 @@
 ## Verification / handoff state
 
 - Owner Mac and iPhone Safari acceptance of the **Issue #2 feature branch** is **not yet performed**.
-- Verify `node --check assets/js/app.js`, `node --check service-worker.js`, `node --test tests/map-view.test.cjs` and manifest JSON; inspect Markdown links / relative paths / diffs. Exact-head CI result must be confirmed before successful owner handoff.
+- The branch passed Node syntax, JSON, required-file and new view-state regression checks in initial exact-head GitHub Actions push/PR runs on 2026-11-23. After any further push, reverify latest-head results live. Owner Mac tests and Safari/offline acceptance remain unverified.
 - The README remains the upstream usage guide and was reviewed, not changed.
 - Owner local directory is **not verified**; likely `~/projects/sailing-gps-map`. Review `git status --short --branch` and preserve all local work before checkout. See `DEVELOPMENT.md`.
 
