@@ -5,7 +5,7 @@
 **Upstream:** https://github.com/bmcbride/gps-map
 **Default / publishing branch:** `gh-pages`
 **Development branch:** `ci/initial-validation`
-**Current phase:** Initial GitHub Actions CI and project handoff documentation
+**Current phase:** Initial CI validated; draft PR #1 awaiting explicit merge approval; Issue #2 queued for next feature branch
 
 ## Goal
 
@@ -22,16 +22,19 @@ Develop a lightweight, offline-first iPhone nautical chart viewer for recreation
 ## Development and GitHub status
 
 - GitHub connector **write access was restored and verified on 2026-11-23** by successfully creating branch `ci/initial-validation` from `gh-pages`.
-- This branch introduces `.github/workflows/ci.yml` and this `CURRENT_WORK.md`; refer to GitHub for commit and PR status.
+- This branch adds `.github/workflows/ci.yml` and `CURRENT_WORK.md` in **draft PR #1**: https://github.com/richard-mauri/sailing-gps-map/pull/1 (base `gh-pages`, head `ci/initial-validation`; not merged at this handoff).
+- Initial workflow YAML parsing failed on line 36 due to an unquoted colon inside the inline `run:` value. Fixed using a YAML block scalar in commit `2947aa56b0f347d0a5c61d3196ff86f3aa30576e`.
+- **CI subsequently passed:** GitHub Actions showed green checks for both the push workflow (11 s) and PR workflow (25 s) for the corrected commit, confirmed in user-provided screenshot on 2026-11-23. Earlier failed runs are superseded by these passes.
+- **GitHub Issues access is now working.** Created **Issue #2**: https://github.com/richard-mauri/sailing-gps-map/issues/2, "Restore last map view and limit GPS locate zoom". Issue remains open; implementation has not started.
 - Initial CI validates JavaScript syntax, manifest JSON and presence of essential static assets using a GitHub-hosted runner and Node.js 22. Runs on PRs targeting `gh-pages`, pushes to `ci/**`, `feature/**`, `fix/**`, and manual dispatch.
 - CI does not automatically merge or deploy. **Do not merge the CI PR without user approval.**
-- A local clone had **not yet been made** as of this handoff. Recommended local path: `~/projects/sailing-gps-map`. Keep distinct from SailingGo.
+- User's November 23 screenshot shows that a local clone of `sailing-gps-map` completed and branch `ci/initial-validation` was checked out in Terminal. Exact local directory path has **not** been independently verified; intended location is `~/projects/sailing-gps-map`. The ChatGPT GitHub connector can modify remote branches/PRs/Issues but does not directly access local Mac files.
 
 ## Immediate next actions
 
-1. Verify CI workflow executes and passes on the draft PR; diagnose any failures without touching `gh-pages`.
-2. After review and explicit approval, merge CI.
-3. On a separate feature branch implement save/restore of map center and Leaflet zoom in local storage, accounting for `map.fitWorld()` and map-selection `map.fitBounds()`.
+1. Review **draft PR #1** (CI already passed for the corrected workflow); obtain explicit user approval before merging into `gh-pages`.
+2. After approval, merge PR #1 and verify resulting `gh-pages` state. Do not assume it has merged.
+3. Address **Issue #2** on a separate feature branch: implement save/restore of map center and Leaflet zoom in local storage, accounting for `map.fitWorld()` and map-selection `map.fitBounds()`.
 4. Reduce GPS bullseye zoom from approximately 18 to approximately 15; validate actual scale on iPhone.
 5. Confirm NOAA chart loading, GPS position and offline Safari startup still work.
 6. Later: compact GPS instrument overlay with local date/time, coordinates, SOG, average speed and fix status; then foreground trip recording, incremental local storage and GPX export.
