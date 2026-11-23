@@ -1,0 +1,75 @@
+# Sailing GPS Map — development and verification
+
+Shared Issues, PRs, approval, **BEGIN**, **NEXT**, and **FINISH** procedures come only from the current merged Homepage [`SUITE_DEVELOPMENT_POLICY.md`](https://github.com/richard-mauri/homepage/blob/main/SUITE_DEVELOPMENT_POLICY.md), retrieved and read in full at the start of each session. See [`AGENTS.md`](AGENTS.md). This document defines only application-specific operations.
+
+## Repository and branches
+
+- Fork: https://github.com/richard-mauri/sailing-gps-map
+- Upstream: https://github.com/bmcbride/gps-map
+- Default integration branch: **`gh-pages`** (the policy's target-repository `main` equivalent).
+- Short-lived Issue-linked development branches and draft PRs target `gh-pages`.
+- A `gh-pages` branch may be a GitHub Pages publishing source. Verify publishing configuration before any merge or runtime/deployment changes; a branch name alone does not establish that Pages is enabled.
+
+## Owner Mac checkout and inspect
+
+Suggested path (confirm actual location before executing):
+
+```bash
+cd ~/projects/sailing-gps-map
+git status --short --branch
+# STOP before switching or pulling if there are uncommitted changes.
+git remote -v
+git fetch origin
+git checkout gh-pages
+git pull --ff-only origin gh-pages
+```
+
+For an **existing** development PR branch, from a verified clean tree:
+
+```bash
+cd ~/projects/sailing-gps-map
+git status --short --branch
+# STOP if uncommitted work is present.
+git fetch origin
+git checkout --track origin/BRANCH-NAME
+# If the branch already exists locally: git checkout BRANCH-NAME
+git pull --ff-only origin BRANCH-NAME
+git status --short --branch
+```
+
+Never force-reset, overwrite dirty files, or assume the owner's local clone matches the GitHub remote. The ChatGPT GitHub connector cannot inspect local Mac changes.
+
+## Checks and CI
+
+There is **no Go build**, no `devbuild.sh`, no `package.json` requirement, and no generated bundle. GitHub Actions runs `.github/workflows/ci.yml` on PRs to `gh-pages`, certain branch pushes, and manual dispatch using Node.js 22.
+
+Run the CI-equivalent local checks from the repository root:
+
+```bash
+node --check assets/js/app.js
+node --check service-worker.js
+node -e "JSON.parse(require('node:fs').readFileSync('manifest.json','utf8')); console.log('manifest.json: valid JSON')"
+```
+
+Check required app files exist, using the inventory in `.github/workflows/ci.yml`. Review `git diff --check`, `git status --short --branch`, staged paths and ahead/behind before local commits. For documentation-only changes also verify Markdown content, local relative links and accuracy of copy-paste commands. GitHub CI checks must be verified against the **latest PR head SHA**, not earlier passing commits.
+
+## Optional local browser preview
+
+For development only, with Python 3 already available on macOS:
+
+```bash
+cd ~/projects/sailing-gps-map
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Then browse to `http://127.0.0.1:8000/` on the **Mac**; stop the foreground server with Ctrl-C. This is not a deployment. Browser service worker/offline and geolocation behavior must be assessed separately. For **iPhone** testing, use an explicitly configured HTTPS preview/site rather than assuming a plain `http://<Mac-LAN-IP>` page supports geolocation or service workers.
+
+## Owner iPhone/Safari acceptance for runtime changes
+
+For changes affecting browser behavior, explicitly test a secure-context build in iPhone Safari: import/retain NOAA raster PMTiles, switch layers, use GPS bullseye, confirm chart scale, restart from Safari bookmark while offline, and verify maps remain available. Protect existing IndexedDB maps, localStorage and service-worker caches; do not clear browser data merely to test. The installed Home Screen PWA has a known separate geolocation denial. Safari background/locked-screen continuous tracking is not guaranteed.
+
+## Storage, deployment and release safeguards
+
+Do not modify the standalone NOAA archive or `~/projects/sailing-go/cache/nautical_tiles/`; never touch the separate SailingGo app. Do not change `manifest.json` root-relative hosting paths, GitHub Pages settings, runtime version, tag or deployment without separately approved scope. CI success is not proof of iPhone acceptance or publication.
+
+For current Issue, branch, PR and exact-head CI see [`CURRENT_WORK.md`](CURRENT_WORK.md) **and verify directly on GitHub**. For completed PR cleanup use Homepage's FINISH procedure, substituting `gh-pages` for the target branch and preserving all local uncommitted work.

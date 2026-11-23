@@ -1,55 +1,38 @@
 # CURRENT_WORK — Sailing GPS Map
 
-**Updated:** 2026-11-23
-**Repository:** https://github.com/richard-mauri/sailing-gps-map
-**Upstream:** https://github.com/bmcbride/gps-map
-**Default / publishing branch:** `gh-pages`
-**Development branch:** `ci/initial-validation`
-**Current phase:** Initial CI validated; draft PR #1 awaiting explicit merge approval; Issue #2 queued for next feature branch
+**Updated:** 2026-11-23  
+**Repository:** https://github.com/richard-mauri/sailing-gps-map  
+**Default integration branch:** `gh-pages`  
+**Active scoped branch:** `docs/issue-3-agent-development-guide`  
+**Active Issue:** [#3 — Adopt agent policy entry point and static-app docs](https://github.com/richard-mauri/sailing-gps-map/issues/3)  
+**Active PR:** [Draft PR #4 — policy entry point and project docs](https://github.com/richard-mauri/sailing-gps-map/pull/4), base `gh-pages`, head `docs/issue-3-agent-development-guide` (verify current SHA and checks live)  
+**Next runtime Issue:** [#2 — Restore last map view and limit GPS locate zoom](https://github.com/richard-mauri/sailing-gps-map/issues/2), open and not implemented.
 
-## Goal
+## Current verified baseline
 
-Develop a lightweight, offline-first iPhone nautical chart viewer for recreational sailing in the Sacramento–San Joaquin Delta and San Francisco Bay. Preserve the existing static Leaflet, PMTiles, IndexedDB and service-worker architecture. Avoid subscriptions, cloud accounts, unnecessary dependencies and native iOS development.
+- [PR #1](https://github.com/richard-mauri/sailing-gps-map/pull/1) (initial CI and earlier handoff) **merged** into `gh-pages` at merge commit `94e8fbf22ed65dd85592a5defd942b82f88f50f0`. Its initial YAML syntax error was fixed before merge, and exact-head CI passed.
+- `gh-pages` is the integration/default branch; this is a separate fork of [bmcbride/gps-map](https://github.com/bmcbride/gps-map). Existing additional upstream branches must be preserved.
+- The static Leaflet + raster PMTiles + localForage/IndexedDB + Workbox application has no Go or npm build. `.github/workflows/ci.yml` checks JavaScript syntax, manifest JSON and required files.
+- Previously verified on **iPhone Safari**: the `sailinggo-noaa-z14-z15.pmtiles` NOAA raster archive imports, displays offline, survives Safari bookmark reopening, and GPS locate works. Safari standalone Home Screen PWA geolocation was denied. Do not revisit that known limitation unless requested.
+- The archive contains 11,693 PNG chart tiles (zoom 14 and 15, approximately 56 MB); do not regenerate it. Preserve `~/projects/sailing-go/cache/nautical_tiles/` and the separate SailingGo application.
+- Browser-stored charts, preferences, service-worker cache and the owner's uncommitted/unpushed Mac files must remain intact. Remote GitHub reads do **not** inspect the owner's local working tree. Exact clone location is not independently verified.
 
-## Verified working baseline
+## Active documentation change (Issue #3)
 
-- The fork uses `gh-pages` as its default branch. Upstream remains https://github.com/bmcbride/gps-map.
-- The application uses `index.html`, `assets/js/app.js`, `manifest.json` and `service-worker.js` and has no required npm build process.
-- On iOS 27.2.1, Safari bookmark launch works with imported NOAA raster PMTiles charts, offline reopening, chart display and GPS positioning.
-- The standalone Home Screen PWA encountered a geolocation-denied error; do not revisit unless requested.
-- Continuous GPS recording with Safari backgrounded or the screen locked is not guaranteed. Design initial trip recording for foreground use.
+Scope: add root `AGENTS.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`; refresh this `CURRENT_WORK.md`. No runtime, build, deployed site, NOAA data or browser storage changes.
 
-## Development and GitHub status
+- `AGENTS.md` instructs agents to retrieve and read the **current full** [Homepage `main` policy](https://github.com/richard-mauri/homepage/blob/main/SUITE_DEVELOPMENT_POLICY.md) before any development changes, and read all five local project docs. The definitions of `BEGIN`, `NEXT`, `FINISH` remain authoritative only in Homepage, not copied here.
+- Homepage policy version 1.1.0 names five apps; this repository's owner-directed adoption is documented in Issue #3. A later Homepage policy scope change, if approved, belongs in a separate Homepage Issue/PR.
+- `DEVELOPMENT.md` documents the static-site Mac checkout, Node syntax/JSON checks, optional local preview and required Safari offline acceptance. `ARCHITECTURE.md` describes only implemented components.
+- `README.md` remains the original upstream user guide, unchanged in this documentation PR.
+- Latest PR SHA, reviews and **exact-head** GitHub Actions check must be verified live before owner handoff; don't treat earlier passing results as verification for the current PR. Owner Mac/iPhone testing is **unverified** for this documentation branch.
+- This is a **draft PR**. No merge, Issue closure, branch deletion, GitHub Pages change, release or deployment is authorized by `NEXT`. Await explicit scoped `FINISH`.
 
-- GitHub connector **write access was restored and verified on 2026-11-23** by successfully creating branch `ci/initial-validation` from `gh-pages`.
-- This branch adds `.github/workflows/ci.yml` and `CURRENT_WORK.md` in **draft PR #1**: https://github.com/richard-mauri/sailing-gps-map/pull/1 (base `gh-pages`, head `ci/initial-validation`; not merged at this handoff).
-- Initial workflow YAML parsing failed on line 36 due to an unquoted colon inside the inline `run:` value. Fixed using a YAML block scalar in commit `2947aa56b0f347d0a5c61d3196ff86f3aa30576e`.
-- **CI subsequently passed:** GitHub Actions showed green checks for both the push workflow (11 s) and PR workflow (25 s) for the corrected commit, confirmed in user-provided screenshot on 2026-11-23. Earlier failed runs are superseded by these passes.
-- **GitHub Issues access is now working.** Created **Issue #2**: https://github.com/richard-mauri/sailing-gps-map/issues/2, "Restore last map view and limit GPS locate zoom". Issue remains open; implementation has not started.
-- Initial CI validates JavaScript syntax, manifest JSON and presence of essential static assets using a GitHub-hosted runner and Node.js 22. Runs on PRs targeting `gh-pages`, pushes to `ci/**`, `feature/**`, `fix/**`, and manual dispatch.
-- CI does not automatically merge or deploy. **Do not merge the CI PR without user approval.**
-- User's November 23 screenshot shows that a local clone of `sailing-gps-map` completed and branch `ci/initial-validation` was checked out in Terminal. Exact local directory path has **not** been independently verified; intended location is `~/projects/sailing-gps-map`. The ChatGPT GitHub connector can modify remote branches/PRs/Issues but does not directly access local Mac files.
+## Next actions
 
-## Immediate next actions
+1. Verify the Issue #3 draft PR on GitHub, inspect its final changed-file inventory and CI run against the exact latest PR head. Fix any failures within this scope.
+2. Owner reviews the draft and follows `DEVELOPMENT.md` handoff steps; seek a separate `FINISH` for this PR when ready.
+3. Only after that, implement Issue #2 on an independent feature branch: save/restore Leaflet center/zoom despite `fitWorld`/`fitBounds`; adjust locate-control zoom, including `keepCurrentZoomLevel`; update Workbox revision and test on iPhone Safari offline.
+4. Later phases, not implemented: GPS instrument panel, foreground trip recorder and GPX export.
 
-1. Review **draft PR #1** (CI already passed for the corrected workflow); obtain explicit user approval before merging into `gh-pages`.
-2. After approval, merge PR #1 and verify resulting `gh-pages` state. Do not assume it has merged.
-3. Address **Issue #2** on a separate feature branch: implement save/restore of map center and Leaflet zoom in local storage, accounting for `map.fitWorld()` and map-selection `map.fitBounds()`.
-4. Reduce GPS bullseye zoom from approximately 18 to approximately 15; validate actual scale on iPhone.
-5. Confirm NOAA chart loading, GPS position and offline Safari startup still work.
-6. Later: compact GPS instrument overlay with local date/time, coordinates, SOG, average speed and fix status; then foreground trip recording, incremental local storage and GPX export.
-
-## Implementation notes
-
-- `assets/js/app.js`: locate control includes `locateOptions: { enableHighAccuracy: true, maxZoom: 18 }` and `keepCurrentZoomLevel: [15, 18]`. Review their interaction before modifying GPS zoom.
-- `manifest.json`: root-relative `start_url` and `scope` may be unsuitable for GitHub Pages under a repository subpath. Investigate before attempting fork deployment.
-- `service-worker.js`: Workbox precaches application files. Evaluate cache revisions after application changes and retest offline.
-- NOAA archive: `sailinggo-noaa-z14-z15.pmtiles`, PMTiles v3 PNG raster, 11,693 tiles, approximately 56 MB. Verified and imported on iPhone. **Do not regenerate unless requested.**
-- Separate operational NOAA tile cache: `~/projects/sailing-go/cache/nautical_tiles/`. **Do not alter.**
-
-## Working rules
-
-- Keep `gh-pages` stable; use isolated branches and reviewable PRs.
-- Maintain this file with current branch, latest verified commit or PR, test results, blockers and immediate next steps at meaningful handoff points.
-- No automatic merge or deployment and no unrelated project modifications.
-- Do not assert tests passed, a PR was merged, or a feature was deployed without verification.
+For procedures, start with [`AGENTS.md`](AGENTS.md), [`DEVELOPMENT.md`](DEVELOPMENT.md), and the **live** Homepage policy. This document is a current snapshot, not an authority over GitHub.
