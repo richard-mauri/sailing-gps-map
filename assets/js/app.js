@@ -188,6 +188,62 @@ function fitChartCoverage(bounds, minNativeZoom) {
   map.setView(chartBounds.getCenter(), zoom, {animate: false});
 }
 
+// Dedicated chart zoom buttons move to exact integer levels (one 2x step).
+// If a chart is active, do not request a lower zoom than its native tiles.
+function activeChartLayer() {
+  return Object.values(layers).find(layer =>
+    layer.options && layer.options.bounds && map.hasLayer(layer));
+}
+
+function chartZoomFloor() {
+  const layer = activeChartLayer();
+  if (!layer) return map.getMinZoom();
+  const nativeMin = Number(layer.options.chartMinZoom);
+  return Number.isFinite(nativeMin) ? Math.max(map.getMinZoom(), nativeMin) : map.getMinZoom();
+}
+
+function chartZoomStep(direction) {
+  if (direction !== 1 && direction !== -1) return;
+  const current = map.getZoom();
+  const floor = chartZoomFloor();
+  const ceiling = map.getMaxZoom();
+  if (direction < 0 && current <= floor) return;
+  const next = direction > 0 ?
+    Math.max(floor, Math.floor(current + 1e-8) + 1) :
+    Math.max(floor, Math.ceil(current - 1e-8) - 1);
+  const target = Math.min(ceiling, next);
+  if (Math.abs(target - current) > 1e-8) {
+    map.setZoom(target, {animate: false});
+  }
+}
+
+// Two independent, touch-sized + / - controls at the top-left.
+L.Control.ChartZoom = L.Control.extend({
+  options: {position: "topleft"},
+  onAdd: () => {
+    const wrap = L.DomUtil.create("div", "chart-zoom-control leaflet-control");
+    for (const [symbol, direction, title] of [
+      ["+", 1, "Zoom In (one chart level)"],
+      ["−", -1, "Zoom Out (one chart level)"]
+    ]) {
+      const btn = L.DomUtil.create("button", "chart-zoom-btn", wrap);
+      btn.type = "button";
+      btn.textContent = symbol;
+      btn.title = title;
+      btn.setAttribute("aria-label", title);
+      L.DomEvent.on(btn, "click", (event) => {
+        L.DomEvent.stop(event);
+        chartZoomStep(direction);
+      });
+    }
+    L.DomEvent.disableClickPropagation(wrap);
+    L.DomEvent.disableScrollPropagation(wrap);
+    return wrap;
+  }
+});
+
+L.control.chartZoom = (options) => new L.Control.ChartZoom(options);
+
 // Fit bounds control
 L.Control.Fitbounds = L.Control.extend({
   onAdd: (map) => {
@@ -240,6 +296,10 @@ const controls = {
     sortLayers: true,
     position: "topright"
   }),
+
+  chartZoomCtrl: L.control.chartZoom({
+    position: "topleft"
+  }).addTo(map),
 
   zoomCtrl: L.control.fitbounds({
     position: "bottomright"
