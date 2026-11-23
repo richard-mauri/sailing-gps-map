@@ -250,7 +250,7 @@ function shouldRecordTrackFix(point, previous, accuracy) {
   if (!trackPointValid(point)) return false;
   if (Number.isFinite(accuracy) && (accuracy < 0 || accuracy > TRACK_MAX_ACCURACY_M)) return false;
   if (!previous) return true;
-  if (point[2] <= previous[2]) return false;
+  if (point[2] < previous[2]) return false;
   return trackDistanceMeters(previous, point) >= TRACK_MIN_DISTANCE_M ||
     point[2] - previous[2] >= TRACK_MAX_GAP_MS;
 }
