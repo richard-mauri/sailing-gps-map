@@ -377,3 +377,56 @@ th, td {
 .saved-views-dialog button:disabled { opacity: .35; cursor: not-allowed; }
 .saved-views-dialog .saved-views-primary { background: #2779bc; color: white; border-color: #2779bc; }
 .saved-views-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+
+/* Compact bottom-left GPS instrument: position, speed and native Leaflet scale. */
+.gps-status-panel {
+  width: max-content;
+  max-width: min(84vw, 360px);
+  min-width: 210px;
+  padding: 7px 10px 6px;
+  box-sizing: border-box;
+  border: 1px solid rgba(0, 0, 0, .16);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .94);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, .3);
+  color: #202020;
+  font: 12px/1.4 system-ui, sans-serif;
+  pointer-events: auto;
+}
+.gps-panel-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px 12px;
+  align-items: baseline;
+}
+.gps-panel-status { font-size: 11px; color: #555; }
+.gps-panel-reading { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gps-panel-speed { font-size: 15px; font-weight: 700; }
+.gps-panel-position {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+.gps-status-panel.gps-stale .gps-panel-status { color: #9c2c13; font-weight: 700; }
+.gps-scale-slot { margin-top: 4px; }
+.gps-scale-slot .leaflet-control-scale {
+  float: none;
+  clear: both;
+  margin: 0;
+  display: inline-block;
+}
+.gps-scale-slot .leaflet-control-scale-line {
+  margin: 0 0 1px;
+  padding: 0 4px;
+  background: transparent;
+  border-color: #444;
+  color: #222;
+  font: 10px/1.15 system-ui, sans-serif;
+}
+@media (max-width: 430px) {
+  .gps-status-panel { max-width: 72vw; min-width: 0; padding: 5px 7px; }
+  .gps-panel-position { font-size: 10px; }
+  .gps-panel-top { gap: 2px 8px; }
+}
