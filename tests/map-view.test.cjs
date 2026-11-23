@@ -618,7 +618,7 @@ test('saved recording deletion is selective and does not touch working draft', (
   assert.equal(items.get('gpsTrackDraft'), draft, 'saved deletion must not erase draft');
   assert.equal(api.discardGpsTrack(), true);
   assert.equal(items.has('gpsTrackDraft'), false);
-  assert.deepEqual(api.readSavedTracks().map(t => t.name), ['Second'],
+  assert.equal(Array.from(api.readSavedTracks(), t => t.name).join(','), 'Second',
     'discard draft does not erase named recordings');
   assert.equal(api.discardGpsTrack(), false, 'cannot discard while idle');
 });
