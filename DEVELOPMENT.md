@@ -48,6 +48,7 @@ Run the CI-equivalent local checks from the repository root:
 ```bash
 node --check assets/js/app.js
 node --check service-worker.js
+node --test tests/map-view.test.cjs
 node -e "JSON.parse(require('node:fs').readFileSync('manifest.json','utf8')); console.log('manifest.json: valid JSON')"
 ```
 
@@ -64,9 +65,13 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 Then browse to `http://127.0.0.1:8000/` on the **Mac**; stop the foreground server with Ctrl-C. This is not a deployment. Browser service worker/offline and geolocation behavior must be assessed separately. For **iPhone** testing, use an explicitly configured HTTPS preview/site rather than assuming a plain `http://<Mac-LAN-IP>` page supports geolocation or service workers.
 
+## Cloudflare Pages preview and production safety
+
+The owner reports Cloudflare Pages now serves this repository, with a custom domain `https://gps.themauris.org`. The repository `gh-pages` branch is configured as the production branch (owner-reported). Treat a merge to `gh-pages` as **potentially triggering an automatic live deployment**; `NEXT` does not authorize such promotion. Keep Issue #2 changes on the feature branch / draft PR until owner Mac and iPhone acceptance and explicit `FINISH`. Cloudflare Pages preview builds, if available, may be used for isolated testing; preview URLs are different origins and do not share stored PMTiles with production.
+
 ## Owner iPhone/Safari acceptance for runtime changes
 
-For changes affecting browser behavior, explicitly test a secure-context build in iPhone Safari: import/retain NOAA raster PMTiles, switch layers, use GPS bullseye, confirm chart scale, restart from Safari bookmark while offline, and verify maps remain available. Protect existing IndexedDB maps, localStorage and service-worker caches; do not clear browser data merely to test. The installed Home Screen PWA has a known separate geolocation denial. Safari background/locked-screen continuous tracking is not guaranteed.
+For changes affecting browser behavior, explicitly test a secure-context build in Mac and iPhone Safari: import/retain NOAA raster PMTiles, switch layers, manually set a chart scale (for example ~3,000 feet), click GPS bullseye and verify **the center changes but the scale does not**, then pan/zoom and reload to verify the last center/zoom restore *after* the chart. Restart from a Safari bookmark while offline and verify maps remain available. Also exercise first use without saved view, and incoming `?map=` links. Protect existing IndexedDB maps, localStorage and service-worker caches; do not clear browser data merely to test. The installed Home Screen PWA has a known separate geolocation denial. Safari background/locked-screen continuous tracking is not guaranteed.
 
 ## Storage, deployment and release safeguards
 
