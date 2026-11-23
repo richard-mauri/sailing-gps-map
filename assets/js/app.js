@@ -227,8 +227,16 @@ function startGpsTrack() {
 
 function stopGpsTrack() {
   if (trackState !== "recording") return false;
-  trackState = "stopped";
-  trackNotice = trackPoints.length ? "" : "Stopped — no GPS fixes collected";
+  if (trackPoints.length === 0) {
+    // There is nothing to save or discard. Release the empty working draft
+    // so Start is immediately available again. No saved tracks are touched.
+    try { localStorage.removeItem(TRACK_DRAFT_KEY); } catch (error) {}
+    trackState = "idle";
+    trackNotice = "No GPS fixes recorded — ready to start";
+  } else {
+    trackState = "stopped";
+    trackNotice = "";
+  }
   updateGpsPanel();
   return true;
 }
@@ -278,7 +286,7 @@ function recordGpsTrackFix(event) {
 
 // Discard works only for a stopped unsaved draft. Never affect saved tracks.
 function discardGpsTrack() {
-  if (trackState !== "stopped") return false;
+  if (trackState !== "stopped" || trackPoints.length === 0) return false;
   try {
     localStorage.removeItem(TRACK_DRAFT_KEY);
   } catch (error) {
@@ -1456,7 +1464,7 @@ function showInfo() {
               <select id="track-saved-select" aria-label="Select a saved track"></select>
               <button type="button" id="track-delete">Delete saved track</button>
             </div>
-            <small>10 m movement or 30 s; fixes with reported accuracy worse than 30 m are skipped. Foreground GPS only.</small>
+            <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground.</small>
           </fieldset>
           <input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}>
           <label for="wakelockCheckbox"> Keep Screen Awake</label><br>
@@ -1476,7 +1484,7 @@ function showInfo() {
         start.disabled = trackState !== "idle";
         stop.disabled = trackState !== "recording";
         save.disabled = trackState !== "stopped" || trackPoints.length === 0;
-        discard.disabled = trackState !== "stopped";
+        discard.disabled = trackState !== "stopped" || trackPoints.length === 0;
         const selected = savedSelect.value;
         savedSelect.replaceChildren();
         for (const entry of readSavedTracks()) {
