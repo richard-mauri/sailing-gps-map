@@ -449,7 +449,7 @@ test('bottom GPS strip formats geographic coordinates and converts m/s to knots'
   const start = appSource.indexOf('const GPS_KNOTS_PER_MPS');
   const end = appSource.indexOf('// This is the *actual* GPS/auto-follow state', start);
   assert.ok(start > 0 && end > start);
-  const ctx = {gpsLocateActive: false, Date, Number, document: undefined};
+  const ctx = {gpsLocateActive: false, Date, Number, document: undefined, recordGpsTrackFix() {}};
   vm.runInNewContext(appSource.slice(start, end) +
     '\n;globalThis.gpsTest = {formatGpsPosition, formatGpsSpeed, gpsPanelData, receiveGpsFix};', ctx);
   const a = ctx.gpsTest;
