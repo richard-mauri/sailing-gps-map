@@ -30,7 +30,7 @@ let gpsRecenterOnNextFix = false;
 // Status strip uses fixes from the existing Locate Control (no second GPS watch).
 // GPS speed is meters/second; present speed-over-ground in nautical knots.
 const GPS_KNOTS_PER_MPS = 1.9438444924;
-const GPS_FIX_STALE_MS = 15000;
+const GPS_FIX_STALE_MS = 60000;
 let gpsLastFix = null;
 let gpsLastFixAt = 0;
 
@@ -49,7 +49,7 @@ function gpsPanelData(now = Date.now()) {
   if (!gpsLocateActive) return {status: "GPS off", position: "—", speed: "—"};
   if (!gpsLastFix || !gpsLastFixAt) return {status: "Acquiring GPS", position: "—", speed: "—"};
   if (now - gpsLastFixAt > GPS_FIX_STALE_MS) {
-    return {status: "GPS stale", position: formatGpsPosition(gpsLastFix.latlng), speed: "—"};
+    return {status: `GPS stale · ${Math.max(1, Math.floor((now - gpsLastFixAt) / 60000))}m old`, position: formatGpsPosition(gpsLastFix.latlng), speed: "—"};
   }
   return {status: "GPS live", position: formatGpsPosition(gpsLastFix.latlng),
     speed: formatGpsSpeed(gpsLastFix.speed)};
@@ -63,7 +63,9 @@ function updateGpsPanel() {
   panel.querySelector(".gps-panel-status").textContent = info.status;
   panel.querySelector(".gps-panel-speed").textContent = info.speed;
   panel.querySelector(".gps-panel-position").textContent = info.position;
-  panel.classList.toggle("gps-stale", info.status === "GPS stale");
+  panel.classList.toggle("gps-stale", info.status.startsWith("GPS stale"));
+  const rec = panel.querySelector(".gps-panel-rec");
+  if (rec) { rec.hidden = trackState !== "recording"; rec.textContent = trackState === "recording" ? "● REC" : ""; }
 }
 
 function receiveGpsFix(event) {
@@ -72,6 +74,7 @@ function receiveGpsFix(event) {
   gpsLastFix = {latlng: {lat: event.latlng.lat, lng: event.latlng.lng},
     speed: event.speed};
   gpsLastFixAt = Date.now();
+  recordGpsTrackFix(event);
   updateGpsPanel();
 }
 
@@ -142,6 +145,144 @@ const map = L.map("map", {
   zoomControl: false,
   attributionControl: false
 });
+
+// Foreground-only track recording reuses the GPS fix stream. A persisted
+// working draft survives a page reload, but is never auto-resumed after reload.
+const TRACK_DRAFT_KEY = "gpsTrackDraft";
+const SAVED_TRACKS_KEY = "gpsSavedTracks";
+const TRACK_POINT_LIMIT = 5000;
+const SAVED_TRACK_LIMIT = 12;
+let trackState = "idle";
+let trackPoints = [];
+let trackPolyline = null;
+let trackNotice = "";
+
+function trackPointValid(point) {
+  return Array.isArray(point) && point.length === 3 &&
+    Number.isFinite(point[0]) && Math.abs(point[0]) <= 90 &&
+    Number.isFinite(point[1]) && Math.abs(point[1]) <= 180 &&
+    Number.isFinite(point[2]) && point[2] > 0;
+}
+
+function readTrackDraft() {
+  try {
+    const data = JSON.parse(localStorage.getItem(TRACK_DRAFT_KEY));
+    if (!data || !Array.isArray(data.points) || data.points.length > TRACK_POINT_LIMIT ||
+        !data.points.every(trackPointValid)) return [];
+    return data.points;
+  } catch (error) {
+    return [];
+  }
+}
+
+function writeTrackDraft(points) {
+  try {
+    localStorage.setItem(TRACK_DRAFT_KEY, JSON.stringify({points}));
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+function readSavedTracks() {
+  try {
+    const records = JSON.parse(localStorage.getItem(SAVED_TRACKS_KEY));
+    if (!Array.isArray(records)) return [];
+    return records.filter(t => t && typeof t.name === "string" &&
+      t.name.length > 0 && t.name.length <= 60 &&
+      Array.isArray(t.points) && t.points.length > 0 &&
+      t.points.length <= TRACK_POINT_LIMIT && t.points.every(trackPointValid))
+      .slice(0, SAVED_TRACK_LIMIT);
+  } catch (error) {
+    return [];
+  }
+}
+
+function renderTrackLine() {
+  if (!trackPolyline || !map) return;
+  trackPolyline.setLatLngs(trackPoints.map(p => [p[0], p[1]]));
+}
+
+function trackStatusText() {
+  if (trackNotice) return trackNotice;
+  if (trackState === "recording") return `Recording · ${trackPoints.length} fixes`;
+  if (trackState === "stopped") return `Stopped · ${trackPoints.length} fixes — Save before starting another`;
+  return "Not recording";
+}
+
+function startGpsTrack() {
+  if (trackState !== "idle") return false;
+  if (!gpsLocateActive) { trackNotice = "Activate GPS bullseye before starting"; return false; }
+  if (!writeTrackDraft([])) { trackNotice = "Browser storage unavailable — recording not started"; return false; }
+  trackPoints = [];
+  trackState = "recording";
+  trackNotice = "";
+  renderTrackLine();
+  updateGpsPanel();
+  return true;
+}
+
+function stopGpsTrack() {
+  if (trackState !== "recording") return false;
+  trackState = "stopped";
+  trackNotice = trackPoints.length ? "" : "Stopped — no GPS fixes collected";
+  updateGpsPanel();
+  return true;
+}
+
+function recordGpsTrackFix(event) {
+  if (trackState !== "recording" || !event?.latlng) return;
+  const point = [event.latlng.lat, event.latlng.lng, Date.now()];
+  if (!trackPointValid(point)) return;
+  if (trackPoints.length >= TRACK_POINT_LIMIT) {
+    stopGpsTrack();
+    trackNotice = "Track limit reached — Save current track";
+    return;
+  }
+  // Commit the draft before changing the displayed track, to prevent silent loss.
+  const next = [...trackPoints, point];
+  if (!writeTrackDraft(next)) {
+    stopGpsTrack();
+    trackNotice = "Storage full — track stopped; save existing fixes";
+    return;
+  }
+  trackPoints = next;
+  renderTrackLine();
+}
+
+function saveGpsTrack(name) {
+  if (trackState !== "stopped" || !trackPoints.length ||
+      typeof name !== "string" || !name.trim() || name.trim().length > 60) return false;
+  const cleanName = name.trim();
+  const saved = readSavedTracks();
+  if (saved.length >= SAVED_TRACK_LIMIT || saved.some(t => t.name === cleanName)) {
+    trackNotice = "Track list full or name already exists"; return false;
+  }
+  try {
+    localStorage.setItem(SAVED_TRACKS_KEY, JSON.stringify([...saved,
+      {name: cleanName, points: trackPoints}]));
+  } catch (error) {
+    trackNotice = "Track could not be saved; draft retained";
+    return false;
+  }
+  // Clear draft only after savedTracks write succeeds.
+  try { localStorage.removeItem(TRACK_DRAFT_KEY); } catch (error) {}
+  trackState = "idle";
+  trackPoints = [];
+  trackNotice = `Saved track: ${cleanName}`;
+  renderTrackLine();
+  updateGpsPanel();
+  return true;
+}
+
+function restoreTrackDraft() {
+  trackPoints = readTrackDraft();
+  if (trackPoints.length) {
+    trackState = "stopped";
+    trackNotice = "Recovered unsaved track — Save before starting another";
+    renderTrackLine();
+  }
+}
 
 // User dragging is intentional inspection; do not pull the chart back until
 // the next bullseye click. Programmatic panTo does not emit dragstart.
@@ -611,6 +752,7 @@ L.Control.GpsPanel = L.Control.extend({
       <span class="gps-panel-reading">SOG <strong class="gps-panel-speed">—</strong> kn</span>
     </div>
     <div class="gps-panel-position">—</div>
+    <div class="gps-panel-rec" hidden aria-label="GPS track recording in progress"></div>
     <div class="gps-scale-slot"></div>`;
     L.DomEvent.disableClickPropagation(panel);
     return panel;
@@ -708,7 +850,9 @@ const controls = {
 
   // Retain Leaflet's original interactive zoom-responsive distance scale.
   scaleCtrl: L.control.scale({
-    position: "bottomleft"
+    position: "bottomleft",
+    metric: false,
+    imperial: true
   }).addTo(map),
 
   fileCtrl: L.control.addfile({
@@ -729,6 +873,10 @@ setInterval(updateGpsPanel, 5000);
 
 // A bullseye click always requests a one-shot recenter, while the position
 // marker continues to update. The plugin's clickBehavior handles cached fixes.
+trackPolyline = L.polyline([], {color: "#d72a45", weight: 3, opacity: 0.9}).addTo(map);
+restoreTrackDraft();
+updateGpsPanel();
+
 controls.locateCtrl._link.addEventListener("click", () => {
   gpsFollowSuspended = false;
   gpsRecenterOnNextFix = !controls.locateCtrl._event;
@@ -1215,12 +1363,51 @@ function showInfo() {
             <option value="continuous" ${gpsFollowMode === "continuous" ? "selected" : ""}>Continuous Follow</option>
           </select><br>
           <small>Dragging the chart pauses following until you tap the GPS bullseye.</small><br>
+          <fieldset class="track-info-controls">
+            <legend>Track Recording</legend>
+            <div id="track-status" role="status"></div>
+            <div class="track-info-buttons">
+              <button type="button" id="track-start">Start</button>
+              <button type="button" id="track-stop">Stop</button>
+              <button type="button" id="track-save">Save</button>
+            </div>
+            <small>Tracks record only while this page receives GPS updates. Save before starting another track.</small>
+          </fieldset>
           <input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}>
           <label for="wakelockCheckbox"> Keep Screen Awake</label><br>
         </form>
       </p>
     `,
     didOpen: () => {
+      const trackStatus = document.getElementById("track-status");
+      const start = document.getElementById("track-start");
+      const stop = document.getElementById("track-stop");
+      const save = document.getElementById("track-save");
+      const redrawTrack = () => {
+        trackStatus.textContent = trackStatusText();
+        start.disabled = trackState !== "idle";
+        stop.disabled = trackState !== "recording";
+        save.disabled = trackState !== "stopped" || trackPoints.length === 0;
+      };
+      start.addEventListener("click", () => { startGpsTrack(); redrawTrack(); });
+      stop.addEventListener("click", () => { stopGpsTrack(); redrawTrack(); });
+      save.addEventListener("click", async () => {
+        const suggested = `Track ${new Date().toLocaleString()}`;
+        const result = await Swal.fire({
+          title: "Save Track",
+          input: "text",
+          inputLabel: "Track name",
+          inputValue: suggested,
+          inputAttributes: {maxlength: "60"},
+          showCancelButton: true,
+          showCloseButton: true,
+          inputValidator: value => !value || !value.trim() ? "Enter a track name" : undefined
+        });
+        if (result.isConfirmed && !saveGpsTrack(result.value)) {
+          await Swal.fire({icon: "warning", text: trackStatusText()});
+        }
+      });
+      redrawTrack();
       document.getElementById("gpsFollowMode").addEventListener("change", (event) => {
         setGpsFollowMode(event.target.value);
       });
