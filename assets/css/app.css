@@ -462,3 +462,27 @@ th, td {
   letter-spacing: .08em;
 }
 .gps-panel-rec[hidden] { display: none; }
+
+/* Track manager fits inside the existing Info dialog on small Safari screens. */
+.track-info-buttons { flex-wrap: wrap; }
+.track-info-buttons button { flex: 1 1 43%; }
+.track-saved-manager {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  margin: 8px 0;
+  font: 13px/1.3 system-ui, sans-serif;
+}
+.track-saved-manager select,
+.track-saved-manager button {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  font: inherit;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+  background: #fff;
+  color: #222;
+}
+.track-saved-manager button:disabled { opacity: .4; }
