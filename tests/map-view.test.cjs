@@ -264,10 +264,18 @@ test('explicit chart zoom buttons step to whole Leaflet zoom levels and respect 
 
 test('zoom buttons are accessible, discrete and independent of GPS locate behavior', () => {
   assert.match(appSource, /chartZoomCtrl:\s*L\.control\.chartZoom/);
-  assert.match(appSource, /position:\s*"topleft"/);
+  assert.match(appSource, /chartZoomCtrl:\s*L\.control\.chartZoom\(\{\s*position:\s*"bottomright"/);
   assert.match(appSource, /btn\.setAttribute\("aria-label", title\)/);
   assert.match(appSource, /chartZoomStep\(direction\)/);
   assert.match(appSource, /L\.DomEvent\.disableClickPropagation\(wrap\)/);
   const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
   assert.match(css, /\.chart-zoom-btn\s*\{[\s\S]*?width:\s*56px;[\s\S]*?height:\s*56px;/);
+});
+
+test('misleading geographic-bound midpoint overview button is absent', () => {
+  assert.doesNotMatch(appSource, /L\.Control\.Fitbounds/);
+  assert.doesNotMatch(appSource, /zoomToChartCoverage\(/);
+  assert.doesNotMatch(appSource, /Zoom To Map/);
+  assert.match(appSource, /function fitChartCoverage\(/,
+    'native-zoom bounded chart initialization remains');
 });
