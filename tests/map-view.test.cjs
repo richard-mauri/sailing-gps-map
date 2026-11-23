@@ -691,3 +691,69 @@ test('Info sample wording and zero-fix Discard visibility reflect the idle state
   assert.match(appSource, /Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground\./);
   assert.doesNotMatch(appSource, /10 m movement or 30 s; fixes with reported accuracy/);
 });
+
+test('Info displays a semantic version rather than an upstream calendar build', () => {
+  assert.match(appSource, /version: "1\.0\.0"/);
+  assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
+  assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
+});
+
+test('chart scale ceiling limits active chart at 300 feet in 100px at latitude', () => {
+  const begin = appSource.indexOf('const CHART_MIN_SCALE_FEET = 300;');
+  const end = appSource.indexOf('// Two independent, touch-sized', begin);
+  assert.ok(begin > 0 && end > begin, 'zoom helpers remain testable');
+  const layer = {options: {bounds: [[37,-123],[39,-121]], chartMinZoom: 14}};
+  const buttons = [{dataset: {direction: '1'}, disabled: false, setAttribute() {}},
+    {dataset: {direction: '-1'}, disabled: false, setAttribute() {}}];
+  const control = {querySelectorAll() { return buttons; }};
+  const map = {
+    zoom: 14, max: 22, lat: 38, chartVisible: true, maxCalls: [],
+    getCenter() { return {lat: this.lat, lng: -121}; },
+    getZoom() { return this.zoom; },
+    getMinZoom() { return 0; },
+    getMaxZoom() { return this.max; },
+    hasLayer(candidate) { return this.chartVisible && candidate === layer; },
+    setZoom(z) { this.zoom = Math.min(this.max, z); },
+    setMaxZoom(z) { this.max = z; this.maxCalls.push(z); this.zoom = Math.min(z, this.zoom); }
+  };
+  const document = {querySelector(selector) {
+    return selector === '.chart-zoom-control' ? control : null;
+  }};
+  const context = {map, layers: {noaa: layer}, Number, Object, Math, String, document};
+  vm.runInNewContext(appSource.slice(begin, end) +
+    '\n;globalThis.zoomAPI = {chartScaleCeiling, syncChartZoomLimits, chartZoomStep, updateChartZoomButtons};', context);
+  const a = context.zoomAPI;
+  a.syncChartZoomLimits();
+  assert.equal(map.max, 17, 'at 38°N do not allow less than 300 ft in the bar');
+  assert.equal(buttons[0].disabled, false);
+  assert.equal(buttons[1].disabled, true, 'minus disabled at NOAA native floor');
+  a.chartZoomStep(1);
+  a.chartZoomStep(1);
+  a.chartZoomStep(1);
+  a.updateChartZoomButtons();
+  assert.equal(map.zoom, 17);
+  assert.equal(buttons[0].disabled, true, 'plus disabled when at limit');
+  assert.equal(buttons[1].disabled, false);
+  map.lat = 70;
+  a.syncChartZoomLimits();
+  assert.ok(map.max < 17, 'higher latitudes have more restrictive zoom limits');
+  assert.ok(map.zoom <= map.max);
+  map.chartVisible = false;
+  a.syncChartZoomLimits();
+  assert.equal(map.max, 22, 'chart-specific limit removed without raster');
+  assert.equal(a.chartScaleCeiling(38), 17);
+  const metersPerPx = 40075016.68557849 * Math.cos(38 * Math.PI / 180) /
+    (256 * 2 ** a.chartScaleCeiling(38));
+  assert.ok(metersPerPx * 100 >= 300 * 0.3048,
+    '300 ft cannot require more than the actual 100px scale width');
+});
+
+test('zoom button disabling and all-input zoom bound are kept in sync', () => {
+  assert.match(appSource, /btn\.dataset\.direction = String\(direction\)/);
+  assert.match(appSource, /button\.disabled = Math\.abs\(chartZoomTarget\(direction\) - map\.getZoom\(\)\)/);
+  assert.match(appSource, /button\.setAttribute\("aria-disabled", String\(button\.disabled\)\)/);
+  assert.match(appSource, /map\.on\("layeradd layerremove zoomend moveend", syncChartZoomLimits\)/);
+  assert.match(appSource, /map\.setMaxZoom\(max\)/);
+  const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
+  assert.match(css, /\.chart-zoom-btn:disabled\s*\{/);
+});
