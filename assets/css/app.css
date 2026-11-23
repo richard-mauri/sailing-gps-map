@@ -311,3 +311,42 @@ th, td {
 .chart-zoom-btn:active {
   background: #e8f2fa;
 }
+
+
+/* One compact bottom-right bookmark; controls are visible only when requested. */
+.saved-views-toggle {
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: white;
+  color: #333;
+  box-shadow: 0 1px 5px rgba(0,0,0,.65);
+  font: 26px/1 system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.saved-views-toggle:focus-visible {
+  outline: 3px solid #2074b6;
+  outline-offset: 2px;
+}
+.saved-views-dialog { display: grid; gap: 9px; font: 14px/1.35 system-ui, sans-serif; }
+.saved-views-navigator { display: flex; align-items: center; gap: 8px; }
+.saved-views-navigator > button { flex: 0 0 44px; height: 44px; }
+.saved-views-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.saved-views-name strong, .saved-views-name small { display: block; }
+.saved-views-name small, #saved-views-capacity { color: #666; }
+.saved-views-dialog button {
+  border: 1px solid #bbb;
+  background: #fff;
+  color: #222;
+  border-radius: 6px;
+  min-height: 40px;
+  padding: 7px;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.saved-views-dialog button:disabled { opacity: .35; cursor: not-allowed; }
+.saved-views-dialog .saved-views-primary { background: #2779bc; color: white; border-color: #2779bc; }
+.saved-views-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
