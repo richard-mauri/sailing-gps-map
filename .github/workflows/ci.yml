@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - gh-pages
+  push:
+    branches:
+      - 'ci/**'
+      - 'feature/**'
+      - 'fix/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate static application
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check application JavaScript syntax
+        run: |
+          node --check assets/js/app.js
+          node --check service-worker.js
+
+      - name: Validate web app manifest JSON
+        run: |
+          node -e "JSON.parse(require('node:fs').readFileSync('manifest.json', 'utf8')); console.log('manifest.json: valid JSON')"
+
+      - name: Check essential application files
+        run: |
+          set -eu
+          for file in \
+            index.html \
+            manifest.json \
+            service-worker.js \
+            assets/js/app.js \
+            assets/css/app.css \
+            assets/img/32.png \
+            assets/img/180.png \
+            assets/img/1024.png \
+            assets/img/maskable-icon.png \
+            assets/vendor/leaflet-1.9.4/leaflet.js \
+            assets/vendor/leaflet-1.9.4/leaflet.css \
+            assets/vendor/leaflet-locatecontrol-0.90.0/L.Control.Locate.min.js \
+            assets/vendor/leaflet-locatecontrol-0.90.0/L.Control.Locate.min.css \
+            assets/vendor/pmtiles-4.4.1/pmtiles.js \
+            assets/vendor/localForage-1.10.0/localforage.min.js \
+            assets/vendor/sweetalert2-11.26.25/sweetalert2.all.min.js; do
+            test -f "$file" || { echo "Missing required file: $file" >&2; exit 1; }
+          done
+          echo 'Required static files: present'
