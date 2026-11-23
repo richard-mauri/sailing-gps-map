@@ -33,7 +33,8 @@ jobs:
           node --check service-worker.js
 
       - name: Validate web app manifest JSON
-        run: node -e "JSON.parse(require('node:fs').readFileSync('manifest.json', 'utf8')); console.log('manifest.json: valid JSON')"
+        run: |
+          node -e "JSON.parse(require('node:fs').readFileSync('manifest.json', 'utf8')); console.log('manifest.json: valid JSON')"
 
       - name: Check essential application files
         run: |
