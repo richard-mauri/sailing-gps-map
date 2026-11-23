@@ -56,12 +56,14 @@ Check required app files exist, using the inventory in `.github/workflows/ci.yml
 
 ## Optional local browser preview
 
-For development only, with Python 3 already available on macOS:
+For development only, with the owner's existing Node.js installation (Python is not required):
 
 ```bash
 cd ~/projects/sailing-gps-map
-python3 -m http.server 8000 --bind 127.0.0.1
+npx --yes http-server . -a 127.0.0.1 -p 8000 -c-1
 ```
+
+This uses a prebuilt npm package if not already cached; it is a development-only download, not an application build. If network access or npm is unavailable, use a previously configured local static file server rather than changing runtime dependencies.
 
 Then browse to `http://127.0.0.1:8000/` on the **Mac**; stop the foreground server with Ctrl-C. This is not a deployment. Browser service worker/offline and geolocation behavior must be assessed separately. For **iPhone** testing, use an explicitly configured HTTPS preview/site rather than assuming a plain `http://<Mac-LAN-IP>` page supports geolocation or service workers.
 
@@ -71,7 +73,7 @@ The owner reports Cloudflare Pages now serves this repository, with a custom dom
 
 ## Owner iPhone/Safari acceptance for runtime changes
 
-For changes affecting browser behavior, explicitly test a secure-context build in Mac and iPhone Safari: import/retain NOAA raster PMTiles, switch layers, manually set a chart scale (for example ~3,000 feet), click GPS bullseye and verify **the center changes but the scale does not**, then pan/zoom and reload to verify the last center/zoom restore *after* the chart. Restart from a Safari bookmark while offline and verify maps remain available. Also exercise first use without saved view, and incoming `?map=` links. Protect existing IndexedDB maps, localStorage and service-worker caches; do not clear browser data merely to test. The installed Home Screen PWA has a known separate geolocation denial. Safari background/locked-screen continuous tracking is not guaranteed.
+For changes affecting browser behavior, explicitly test a secure-context build in Mac and iPhone Safari: import/retain NOAA raster PMTiles, switch layers, manually set a chart scale (for example ~3,000 feet), click GPS bullseye and verify **the center changes but the scale does not**, then choose all three **GPS Follow** options in the Info dialog: Off keeps the map stationary; Follow at Edge (default) pans only when GPS reaches the 10%-edge margin; Continuous Follow pans at every fix. Confirm that manual dragging suspends following and a bullseye tap resumes it. Verify the selected mode survives reload. Use the **Chart Coverage** button below the bullseye and confirm it does not zoom below the imported archive's minimum native zoom (14 for the known NOAA chart; the entire archive may not fit). Then pan/zoom and reload to verify the last center/zoom restore *after* the chart. Restart from a Safari bookmark while offline and verify maps remain available. Also exercise first use without saved view, and incoming `?map=` links. Protect existing IndexedDB maps, localStorage and service-worker caches; do not clear browser data merely to test. The installed Home Screen PWA has a known separate geolocation denial. Safari background/locked-screen continuous tracking is not guaranteed.
 
 ## Storage, deployment and release safeguards
 
