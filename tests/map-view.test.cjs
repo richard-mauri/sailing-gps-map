@@ -656,3 +656,38 @@ test('Info deletion uses selected safe text and requires SweetAlert confirmation
   const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
   assert.match(css, /\.track-saved-manager/);
 });
+
+test('stopping with zero GPS fixes returns to idle and immediately permits restarting', () => {
+  const {api, events, items} = harness();
+  events.get('locateactivate')();
+  assert.equal(api.startGpsTrack(), true);
+  assert.equal(api.readTrackDraft().length, 0);
+  assert.equal(api.stopGpsTrack(), true);
+  assert.match(api.trackStatusText(), /No GPS fixes recorded — ready to start/);
+  assert.equal(items.has('gpsTrackDraft'), false, 'empty draft key removed');
+  assert.equal(api.discardGpsTrack(), false, 'nothing to discard');
+  assert.equal(api.saveGpsTrack('Empty'), false, 'nothing to save');
+  assert.equal(api.startGpsTrack(), true, 'Start can be used again without Discard');
+  assert.equal(api.stopGpsTrack(), true);
+  assert.equal(api.readSavedTracks().length, 0, 'no phantom saved track');
+});
+
+test('stopping with accepted GPS fixes still preserves Save and Discard', () => {
+  const {api, events, items} = harness();
+  events.get('locateactivate')();
+  assert.equal(api.startGpsTrack(), true);
+  api.recordGpsTrackFix({latlng: {lat: 38.03, lng: -121.88}, accuracy: 5});
+  assert.equal(api.stopGpsTrack(), true);
+  assert.match(api.trackStatusText(), /Stopped · 1 fixes/);
+  assert.equal(api.startGpsTrack(), false, 'unsaved draft blocks new recording');
+  assert.equal(api.readTrackDraft().length, 1);
+  assert.equal(api.discardGpsTrack(), true, 'nonempty stopped track may be discarded');
+  assert.equal(items.has('gpsTrackDraft'), false);
+  assert.equal(api.startGpsTrack(), true);
+});
+
+test('Info sample wording and zero-fix Discard visibility reflect the idle state', () => {
+  assert.match(appSource, /discard\.disabled = trackState !== "stopped" \|\| trackPoints\.length === 0/);
+  assert.match(appSource, /Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground\./);
+  assert.doesNotMatch(appSource, /10 m movement or 30 s; fixes with reported accuracy/);
+});
