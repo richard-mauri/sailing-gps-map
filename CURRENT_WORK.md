@@ -4,7 +4,7 @@
 **Repository:** https://github.com/richard-mauri/sailing-gps-map  
 **Integration branch / Cloudflare Pages production source:** `gh-pages`  
 **Verified pre-Issue #8 merged baseline:** `4845afb56831afbddc046b87a20b445c8a577e3a` (documentation PR #7 merge)  
-**Current development:** [Issue #8](https://github.com/richard-mauri/sailing-gps-map/issues/8), branch `feature/issue-8-gps-follow-indicator`, draft PR targeting `gh-pages` (verify PR number and exact head SHA/CI on GitHub). No merge or deployment authorized by NEXT.
+**Current development:** [Issue #8](https://github.com/richard-mauri/sailing-gps-map/issues/8), [draft PR #9](https://github.com/richard-mauri/sailing-gps-map/pull/9), branch `feature/issue-8-gps-follow-indicator`, targeting `gh-pages` (verify latest head SHA/CI on GitHub). No merge or deployment authorized by NEXT.
 
 ## Merged application baseline
 
