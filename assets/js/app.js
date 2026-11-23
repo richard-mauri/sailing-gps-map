@@ -61,6 +61,13 @@ function handleGpsPosition(latlng) {
   }
 }
 
+const map = L.map("map", {
+  zoomSnap: L.Browser.mobile ? 0 : 1,
+  maxZoom: 22,
+  zoomControl: false,
+  attributionControl: false
+});
+
 // User dragging is intentional inspection; do not pull the chart back until
 // the next bullseye click. Programmatic panTo does not emit dragstart.
 map.on("dragstart", () => {
@@ -72,13 +79,6 @@ map.on("locateactivate", () => {
 });
 map.on("locatelocationfound", (event) => {
   handleGpsPosition(event.latlng);
-});
-
-const map = L.map("map", {
-  zoomSnap: L.Browser.mobile ? 0 : 1,
-  maxZoom: 22,
-  zoomControl: false,
-  attributionControl: false
 });
 
 // Map view is a separate preference from the selected PMTiles base layer.
