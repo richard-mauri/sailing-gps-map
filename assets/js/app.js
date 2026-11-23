@@ -268,9 +268,9 @@ function saveGpsTrack(name) {
   // Clear draft only after savedTracks write succeeds.
   try { localStorage.removeItem(TRACK_DRAFT_KEY); } catch (error) {}
   trackState = "idle";
-  trackPoints = [];
   trackNotice = `Saved track: ${cleanName}`;
-  renderTrackLine();
+  // Keep the completed track visible until the next recording starts.
+  // A new recording clears the overlay without disturbing stored tracks.
   updateGpsPanel();
   return true;
 }
@@ -280,8 +280,12 @@ function restoreTrackDraft() {
   if (trackPoints.length) {
     trackState = "stopped";
     trackNotice = "Recovered unsaved track — Save before starting another";
-    renderTrackLine();
+  } else {
+    // Display the most recently saved track until a new recording starts.
+    const saved = readSavedTracks();
+    trackPoints = saved.length ? saved[saved.length - 1].points : [];
   }
+  renderTrackLine();
 }
 
 // User dragging is intentional inspection; do not pull the chart back until
