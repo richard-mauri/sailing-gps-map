@@ -48,7 +48,7 @@ function harness(raw) {
     localStorage
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, readTrackDraft, readSavedTracks, trackStatusText, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
+    '\n;globalThis.testApi = {readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, readTrackDraft, readSavedTracks, trackStatusText, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -563,4 +563,96 @@ test('GPS deactivation stops an active recording without discarding its draft', 
   assert.match(api.trackStatusText(), /GPS stopped/);
   assert.equal(api.saveGpsTrack('Recovered sail'), true);
   assert.equal(api.readSavedTracks().length, 1);
+});
+
+test('10 m OR 30 s sampling is explicit and poor GPS accuracy is rejected', () => {
+  const start = appSource.indexOf('function trackDistanceMeters(');
+  const end = appSource.indexOf('function recordGpsTrackFix(', start);
+  assert.ok(start > 0 && end > start);
+  const ctx = {Number, Math, trackPointValid(point) {
+    return Array.isArray(point) && point.length === 3 &&
+      Number.isFinite(point[0]) && Math.abs(point[0]) <= 90 &&
+      Number.isFinite(point[1]) && Math.abs(point[1]) <= 180 &&
+      Number.isFinite(point[2]) && point[2] > 0;
+  }};
+  vm.runInNewContext(appSource.slice(start, end) +
+    '\n;globalThis.filter = shouldRecordTrackFix;', ctx);
+  const accept = ctx.filter;
+  const initial = [38, -121, 1000];
+  assert.equal(accept(initial, null, 5), true, 'first valid fix is recorded');
+  assert.equal(accept([38.00004, -121, 2000], initial, 5), false,
+    '4 m movement within 1 s should be filtered');
+  assert.equal(accept([38.00010, -121, 2000], initial, 5), true,
+    '11 m movement within 1 s should record');
+  assert.equal(accept([38.00001, -121, 31000], initial, 5), true,
+    '30 s elapsed records even with small movement');
+  assert.equal(accept([38.0002, -121, 31000], initial, 50), false,
+    'poor accuracy must reject even if distance/time triggers');
+  assert.equal(accept([38.0002, -121, 2000], initial, -2), false,
+    'negative reported accuracy invalid');
+  assert.equal(accept([38.0002, -121, 2000], initial, undefined), true,
+    'missing optional accuracy remains supported');
+  assert.equal(accept([38.0002, -121, 1000], initial, 2), false,
+    'duplicate timestamps rejected');
+  assert.equal(accept([95, -121, 31000], initial, 2), false);
+});
+
+test('saved recording deletion is selective and does not touch working draft', () => {
+  const {api, events, items} = harness();
+  events.get('locateactivate')();
+  assert.equal(api.startGpsTrack(), true);
+  api.recordGpsTrackFix({latlng: {lat: 38.1, lng: -121.8}, accuracy: 5});
+  api.stopGpsTrack();
+  assert.equal(api.saveGpsTrack('First'), true);
+  assert.equal(api.startGpsTrack(), true);
+  api.recordGpsTrackFix({latlng: {lat: 38.2, lng: -121.9}, accuracy: 5});
+  api.stopGpsTrack();
+  assert.equal(api.saveGpsTrack('Second'), true);
+  assert.equal(api.startGpsTrack(), true);
+  api.recordGpsTrackFix({latlng: {lat: 38.3, lng: -121.7}, accuracy: 5});
+  api.stopGpsTrack();
+  const draft = items.get('gpsTrackDraft');
+  assert.equal(api.deleteSavedGpsTrack('Missing'), false);
+  assert.equal(api.deleteSavedGpsTrack('First'), true);
+  assert.deepEqual(api.readSavedTracks().map(t => t.name), ['Second']);
+  assert.equal(items.get('gpsTrackDraft'), draft, 'saved deletion must not erase draft');
+  assert.equal(api.discardGpsTrack(), true);
+  assert.equal(items.has('gpsTrackDraft'), false);
+  assert.deepEqual(api.readSavedTracks().map(t => t.name), ['Second'],
+    'discard draft does not erase named recordings');
+  assert.equal(api.discardGpsTrack(), false, 'cannot discard while idle');
+});
+
+test('failed delete keeps saved recordings and failed discard keeps draft', () => {
+  const {api, events, localStorage} = harness();
+  events.get('locateactivate')();
+  api.startGpsTrack();
+  api.recordGpsTrackFix({latlng: {lat: 38, lng: -121}, accuracy: 5});
+  api.stopGpsTrack();
+  api.saveGpsTrack('Safe');
+  const oldSet = localStorage.setItem;
+  localStorage.setItem = () => { throw Error('blocked'); };
+  assert.equal(api.deleteSavedGpsTrack('Safe'), false);
+  assert.equal(api.readSavedTracks().length, 1);
+  localStorage.setItem = oldSet;
+  api.startGpsTrack();
+  api.recordGpsTrackFix({latlng: {lat: 39, lng: -122}, accuracy: 5});
+  api.stopGpsTrack();
+  const oldRemove = localStorage.removeItem;
+  localStorage.removeItem = () => { throw Error('blocked'); };
+  assert.equal(api.discardGpsTrack(), false);
+  assert.equal(api.readTrackDraft().length, 1);
+  localStorage.removeItem = oldRemove;
+  assert.equal(api.discardGpsTrack(), true);
+});
+
+test('Info deletion uses selected safe text and requires SweetAlert confirmation', () => {
+  assert.match(appSource, /id="track-discard"/);
+  assert.match(appSource, /id="track-saved-select"/);
+  assert.match(appSource, /id="track-delete"/);
+  assert.match(appSource, /option\.textContent = entry\.name/);
+  assert.match(appSource, /if \(result\.isConfirmed\) \{\s*discardGpsTrack\(\)/);
+  assert.match(appSource, /result\.isConfirmed && !deleteSavedGpsTrack\(name\)/);
+  const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
+  assert.match(css, /\.track-saved-manager/);
 });
