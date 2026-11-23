@@ -443,3 +443,44 @@ test('bullseye status updates class, tooltips and accessible label without extra
   assert.match(appSource, /map\.on\("locatedeactivate"/);
   assert.match(appSource, /controls\.locateCtrl\._link\.addEventListener\("click"/);
 });
+
+test('bottom GPS strip formats geographic coordinates and converts m/s to knots', () => {
+  const start = appSource.indexOf('const GPS_KNOTS_PER_MPS');
+  const end = appSource.indexOf('// This is the *actual* GPS/auto-follow state', start);
+  assert.ok(start > 0 && end > start);
+  const ctx = {gpsLocateActive: false, Date, Number, document: undefined};
+  vm.runInNewContext(appSource.slice(start, end) +
+    '\n;globalThis.gpsTest = {formatGpsPosition, formatGpsSpeed, gpsPanelData, receiveGpsFix};', ctx);
+  const a = ctx.gpsTest;
+  assert.equal(a.formatGpsPosition({lat: 38.123456, lng: -121.987654}), '38.12346° N  121.98765° W');
+  assert.equal(a.formatGpsPosition({lat: -12.5, lng: 35}), '12.50000° S  35.00000° E');
+  assert.equal(a.formatGpsPosition({lat: 91, lng: 0}), '—');
+  assert.equal(a.formatGpsSpeed(5), '9.7');
+  assert.equal(a.formatGpsSpeed(0), '0.0');
+  assert.equal(a.formatGpsSpeed(null), '—');
+  assert.equal(a.formatGpsSpeed(-2), '—');
+  assert.equal(a.gpsPanelData().status, 'GPS off');
+  ctx.gpsLocateActive = true;
+  assert.equal(a.gpsPanelData().status, 'Acquiring GPS');
+  a.receiveGpsFix({latlng: {lat: 38, lng: -121}, speed: 2});
+  assert.equal(a.gpsPanelData().speed, '3.9');
+  assert.equal(a.gpsPanelData().position, '38.00000° N  121.00000° W');
+  assert.equal(a.gpsPanelData(Date.now() + 16000).status, 'GPS stale');
+  assert.equal(a.gpsPanelData(Date.now() + 16000).speed, '—', 'never show stale speed as live');
+  ctx.gpsLocateActive = false;
+  assert.equal(a.gpsPanelData().status, 'GPS off');
+});
+
+test('GPS status panel reuses Locate Control events and moves existing Leaflet scale into panel', () => {
+  assert.match(appSource, /map\.on\("locatelocationfound", \(event\) => \{\s*receiveGpsFix\(event\)/);
+  assert.match(appSource, /map\.on\("locatedeactivate", \(\) => \{\s*gpsLocateActive = false;\s*gpsLastFix = null/);
+  assert.match(appSource, /L\.Control\.GpsPanel = L\.Control\.extend/);
+  assert.match(appSource, /position: "bottomleft"/);
+  assert.match(appSource, /\.querySelector\("\.gps-scale-slot"\)\s*\.appendChild\(controls\.scaleCtrl\.getContainer\(\)\)/);
+  assert.match(appSource, /setInterval\(updateGpsPanel, 5000\)/);
+  assert.doesNotMatch(appSource, /watchPosition\(/, 'no additional GPS watch');
+  const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
+  assert.match(css, /\.gps-status-panel\s*\{/);
+  assert.match(css, /\.gps-scale-slot \.leaflet-control-scale/);
+  assert.match(css, /@media \(max-width: 430px\)/);
+});
