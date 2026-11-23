@@ -2,7 +2,7 @@
 
 **Repository:** https://github.com/richard-mauri/sailing-gps-map  
 **Upstream:** https://github.com/bmcbride/gps-map  
-**Status:** Existing static offline map viewer; navigation enhancements are not yet implemented.
+**Status:** Static offline map viewer; Issue #2 map-view and GPS recenter enhancements are implemented on a development branch, **not yet merged, deployed or owner-tested**.
 
 ## Components and data flow
 
@@ -18,10 +18,14 @@ Raster **PMTiles** are loaded from selected local files or URLs. The PMTiles lib
 
 ## Runtime behavior and constraints
 
-- The initial map view invokes `map.fitWorld()`. Saved map selection can invoke `map.fitBounds()` through base-layer selection; other imports may also fit bounds. **Last-view persistence is not implemented yet.**
-- The Locate control uses `locateOptions.maxZoom: 18` and `keepCurrentZoomLevel: [15, 18]`. Reducing excessive locate zoom and restoring view are tracked in [Issue #2](https://github.com/richard-mauri/sailing-gps-map/issues/2).
+- The initial map view invokes `map.fitWorld()`. Saved map selection can invoke `map.fitBounds()` through base-layer selection. The saved center/zoom are restored **after** asynchronously loading and selecting a saved map, avoiding startup fit-bounds overrides. Explicit `?map=` URL requests take precedence over the stored view.
+- The Locate control uses `keepCurrentZoomLevel: true` and `flyTo: false`: a locate recenter pans without changing Leaflet zoom at any valid scale. No fixed GPS zoom is imposed. The changes are under review in [Issue #2](https://github.com/richard-mauri/sailing-gps-map/issues/2), not yet merged into `gh-pages`.
 - User-tested iPhone Safari bookmark startup, GPS positioning, imported NOAA raster PMTiles and offline reopening form the baseline. Standalone Home Screen PWA geolocation was denied during testing; do not conflate that behavior with Safari.
 - Continuous position tracking after iOS Safari is backgrounded or the phone locks is **not guaranteed**. This is a recreational sailing aid, not a certified navigation system.
+
+## Hosting
+
+The owner reports the static app deployed through Cloudflare Pages with the hostname `gps.themauris.org`. This is not a server process or a Cloudflare Tunnel. Production-branch `gh-pages` merges may automatically trigger Pages deployment; verify before merging. A new hostname has separate browser IndexedDB/localStorage, so archived charts imported on other origins do not transfer automatically. Owner acceptance of the new hostname and future runtime changes remains a separate test.
 
 ## Dependencies and builds
 
