@@ -4,7 +4,7 @@
 **Repository:** https://github.com/richard-mauri/sailing-gps-map  
 **Integration branch:** `gh-pages`  
 **Verified merged base before this work:** `ace316ed517ae1e57741cd10865745b6252e0a17` — [PR #16](https://github.com/richard-mauri/sailing-gps-map/pull/16) merged and Issue #15 closed.  
-**Active development:** [Issue #17](https://github.com/richard-mauri/sailing-gps-map/issues/17), branch `feature/issue-17-track-show-export`, draft PR targeting `gh-pages` (verify PR number, exact-head checks and current GitHub state).  
+**Active development:** [Issue #17](https://github.com/richard-mauri/sailing-gps-map/issues/17), [draft PR #18](https://github.com/richard-mauri/sailing-gps-map/pull/18), branch `feature/issue-17-track-show-export`, targeting `gh-pages` (verify exact-head checks and current GitHub state).  
 **Other open work:** [Issue #13](https://github.com/richard-mauri/sailing-gps-map/issues/13), [draft docs-only PR #14](https://github.com/richard-mauri/sailing-gps-map/pull/14), branch `docs/issue-13-post-merge-handoff`. PR #14 was opened before the last two runtime feature PRs; its docs may conflict and must be reconciled separately before its FINISH. Do not automatically merge it or replace its contents.
 
 ## Verified baseline and owner observations
