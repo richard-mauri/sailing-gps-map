@@ -152,6 +152,9 @@ const TRACK_DRAFT_KEY = "gpsTrackDraft";
 const SAVED_TRACKS_KEY = "gpsSavedTracks";
 const TRACK_POINT_LIMIT = 5000;
 const SAVED_TRACK_LIMIT = 12;
+const TRACK_MIN_DISTANCE_M = 10;
+const TRACK_MAX_GAP_MS = 30000;
+const TRACK_MAX_ACCURACY_M = 30;
 let trackState = "idle";
 let trackPoints = [];
 let trackPolyline = null;
@@ -230,10 +233,33 @@ function stopGpsTrack() {
   return true;
 }
 
+// A fix is recorded after >=10m movement OR >=30s, subject to accuracy.
+// Missing accuracy is accepted for browsers that omit the optional field;
+// an explicitly poor (>30m) fix is never accepted.
+function trackDistanceMeters(a, b) {
+  const rad = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * rad;
+  const dLng = (b[1] - a[1]) * rad;
+  const q = Math.sin(dLat / 2) ** 2 +
+    Math.cos(a[0] * rad) * Math.cos(b[0] * rad) *
+    Math.sin(dLng / 2) ** 2;
+  return 6371000 * 2 * Math.asin(Math.min(1, Math.sqrt(q)));
+}
+
+function shouldRecordTrackFix(point, previous, accuracy) {
+  if (!trackPointValid(point)) return false;
+  if (Number.isFinite(accuracy) && (accuracy < 0 || accuracy > TRACK_MAX_ACCURACY_M)) return false;
+  if (!previous) return true;
+  if (point[2] <= previous[2]) return false;
+  return trackDistanceMeters(previous, point) >= TRACK_MIN_DISTANCE_M ||
+    point[2] - previous[2] >= TRACK_MAX_GAP_MS;
+}
+
 function recordGpsTrackFix(event) {
   if (trackState !== "recording" || !event?.latlng) return;
   const point = [event.latlng.lat, event.latlng.lng, Date.now()];
-  if (!trackPointValid(point)) return;
+  if (!shouldRecordTrackFix(point, trackPoints[trackPoints.length - 1],
+      event.accuracy)) return;
   if (trackPoints.length >= TRACK_POINT_LIMIT) {
     stopGpsTrack();
     trackNotice = "Track limit reached — Save current track";
@@ -248,6 +274,50 @@ function recordGpsTrackFix(event) {
   }
   trackPoints = next;
   renderTrackLine();
+}
+
+// Discard works only for a stopped unsaved draft. Never affect saved tracks.
+function discardGpsTrack() {
+  if (trackState !== "stopped") return false;
+  try {
+    localStorage.removeItem(TRACK_DRAFT_KEY);
+  } catch (error) {
+    trackNotice = "Could not discard draft; browser storage blocked";
+    return false;
+  }
+  trackState = "idle";
+  trackPoints = [];
+  trackNotice = "Unsaved track discarded";
+  renderTrackLine();
+  updateGpsPanel();
+  return true;
+}
+
+// Delete exactly one named saved track, never the working draft.
+function deleteSavedGpsTrack(name) {
+  if (typeof name !== "string") return false;
+  const saved = readSavedTracks();
+  const index = saved.findIndex(t => t.name === name);
+  if (index < 0) return false;
+  const remaining = saved.filter(t => t.name !== name);
+  try {
+    localStorage.setItem(SAVED_TRACKS_KEY, JSON.stringify(remaining));
+  } catch (error) {
+    trackNotice = "Could not delete saved track; no changes made";
+    return false;
+  }
+  if (trackState === "idle") {
+    // Replace displayed saved route only if it was the one deleted.
+    // A saved track is displayed as the most recently saved by default.
+    const last = saved[saved.length - 1];
+    if (last && last.name === name) {
+      trackPoints = remaining.length ? remaining[remaining.length - 1].points : [];
+      renderTrackLine();
+    }
+  }
+  trackNotice = `Deleted track: ${name}`;
+  updateGpsPanel();
+  return true;
 }
 
 function saveGpsTrack(name) {
@@ -1379,8 +1449,14 @@ function showInfo() {
               <button type="button" id="track-start">Start</button>
               <button type="button" id="track-stop">Stop</button>
               <button type="button" id="track-save">Save</button>
+              <button type="button" id="track-discard">Discard</button>
             </div>
-            <small>Tracks record only while this page receives GPS updates. Save before starting another track.</small>
+            <div class="track-saved-manager">
+              <label for="track-saved-select">Saved tracks</label>
+              <select id="track-saved-select" aria-label="Select a saved track"></select>
+              <button type="button" id="track-delete">Delete saved track</button>
+            </div>
+            <small>10 m movement or 30 s; fixes with reported accuracy worse than 30 m are skipped. Foreground GPS only.</small>
           </fieldset>
           <input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}>
           <label for="wakelockCheckbox"> Keep Screen Awake</label><br>
@@ -1392,14 +1468,55 @@ function showInfo() {
       const start = document.getElementById("track-start");
       const stop = document.getElementById("track-stop");
       const save = document.getElementById("track-save");
+      const discard = document.getElementById("track-discard");
+      const deleteSaved = document.getElementById("track-delete");
+      const savedSelect = document.getElementById("track-saved-select");
       const redrawTrack = () => {
         trackStatus.textContent = trackStatusText();
         start.disabled = trackState !== "idle";
         stop.disabled = trackState !== "recording";
         save.disabled = trackState !== "stopped" || trackPoints.length === 0;
+        discard.disabled = trackState !== "stopped";
+        const selected = savedSelect.value;
+        savedSelect.replaceChildren();
+        for (const entry of readSavedTracks()) {
+          const option = document.createElement("option");
+          option.value = entry.name;
+          option.textContent = entry.name;
+          savedSelect.appendChild(option);
+        }
+        if (Array.from(savedSelect.options).some(option => option.value === selected)) {
+          savedSelect.value = selected;
+        }
+        const hasSaved = savedSelect.options.length > 0;
+        savedSelect.disabled = !hasSaved;
+        deleteSaved.disabled = !hasSaved;
       };
       start.addEventListener("click", () => { startGpsTrack(); redrawTrack(); });
       stop.addEventListener("click", () => { stopGpsTrack(); redrawTrack(); });
+      discard.addEventListener("click", async () => {
+        const result = await Swal.fire({
+          icon: "warning", title: "Discard unsaved track?",
+          text: "This removes only the unsaved recording. Saved tracks are retained.",
+          showCancelButton: true, confirmButtonText: "Discard"
+        });
+        if (result.isConfirmed) {
+          discardGpsTrack();
+          // SweetAlert replaces Info; user can reopen it to continue.
+        }
+      });
+      deleteSaved.addEventListener("click", async () => {
+        const name = savedSelect.value;
+        if (!name || !readSavedTracks().some(t => t.name === name)) return;
+        const result = await Swal.fire({
+          icon: "warning", title: "Delete saved track?",
+          text: `Delete "${name}" permanently from this browser?`,
+          showCancelButton: true, confirmButtonText: "Delete"
+        });
+        if (result.isConfirmed && !deleteSavedGpsTrack(name)) {
+          await Swal.fire({icon: "warning", text: trackStatusText()});
+        }
+      });
       save.addEventListener("click", async () => {
         const suggested = `Track ${new Date().toLocaleString()}`;
         const result = await Swal.fire({
