@@ -4,7 +4,7 @@
 **Repository:** https://github.com/richard-mauri/sailing-gps-map  
 **Integration branch:** `gh-pages`  
 **Verified merged baseline before this docs-only work:** `53b095acd4b003d2bd3af6dfe59f1f4c51739a91`  
-**Active scope:** [Issue #13](https://github.com/richard-mauri/sailing-gps-map/issues/13), branch `docs/issue-13-post-merge-handoff`, draft PR to `gh-pages` (verify PR number, exact head and CI on GitHub).
+**Active scope:** [Issue #13](https://github.com/richard-mauri/sailing-gps-map/issues/13), [draft PR #14](https://github.com/richard-mauri/sailing-gps-map/pull/14) from `docs/issue-13-post-merge-handoff` to `gh-pages` (verify exact latest head and CI on GitHub).
 
 ## Verified GitHub closeout and application state
 
