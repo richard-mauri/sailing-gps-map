@@ -338,6 +338,14 @@ th, td {
 .chart-zoom-btn:active {
   background: #e8f2fa;
 }
+.chart-zoom-btn:disabled {
+  opacity: .42;
+  background: #e0e0e0;
+  color: #777;
+  cursor: not-allowed;
+  box-shadow: 0 1px 3px rgba(0,0,0,.3);
+}
+.chart-zoom-btn:disabled:active { background: #e0e0e0; }
 
 
 /* One compact bottom-right bookmark; controls are visible only when requested. */
