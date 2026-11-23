@@ -1,5 +1,5 @@
 const app = {
-  version: "2026.07.23.3"
+  version: "1.0.0"
 }
 
 const mapStore = localforage.createInstance({
@@ -608,8 +608,23 @@ function fitChartCoverage(bounds, minNativeZoom) {
   map.setView(chartBounds.getCenter(), zoom, {animate: false});
 }
 
+// A 100px Leaflet scale must never represent less than 300 feet when
+// chart imagery is active. EPSG:3857 metres/pixel varies with latitude.
+// Use an integer maximum for consistency with the +/- step buttons and
+// desktop zoomSnap=1; pinch zoom is also constrained via map.setMaxZoom.
+const CHART_MIN_SCALE_FEET = 300;
+const CHART_SCALE_WIDTH_PX = 100;
+const CHART_GLOBAL_MAX_ZOOM = 22;
+function chartScaleCeiling(latitude) {
+  const safeLat = Math.min(85.05112878, Math.abs(Number(latitude) || 0));
+  const circumference = 40075016.68557849 * Math.cos(safeLat * Math.PI / 180);
+  const metersPerPixel = CHART_MIN_SCALE_FEET * 0.3048 / CHART_SCALE_WIDTH_PX;
+  return Math.max(0, Math.min(CHART_GLOBAL_MAX_ZOOM,
+    Math.floor(Math.log2(circumference / (256 * metersPerPixel)))));
+}
+
 // Dedicated chart zoom buttons move to exact integer levels (one 2x step).
-// If a chart is active, do not request a lower zoom than its native tiles.
+// With an active chart: native zoom floor and 300ft display-scale ceiling.
 function activeChartLayer() {
   return Object.values(layers).find(layer =>
     layer.options && layer.options.bounds && map.hasLayer(layer));
@@ -622,18 +637,52 @@ function chartZoomFloor() {
   return Number.isFinite(nativeMin) ? Math.max(map.getMinZoom(), nativeMin) : map.getMinZoom();
 }
 
-function chartZoomStep(direction) {
-  if (direction !== 1 && direction !== -1) return;
+function chartZoomTarget(direction) {
   const current = map.getZoom();
+  if (direction !== 1 && direction !== -1) return current;
   const floor = chartZoomFloor();
   const ceiling = map.getMaxZoom();
-  if (direction < 0 && current <= floor) return;
+  if (direction < 0 && current <= floor + 1e-8) return current;
+  if (direction > 0 && current >= ceiling - 1e-8) return current;
   const next = direction > 0 ?
     Math.max(floor, Math.floor(current + 1e-8) + 1) :
     Math.max(floor, Math.ceil(current - 1e-8) - 1);
-  const target = Math.min(ceiling, next);
+  return Math.max(floor, Math.min(ceiling, next));
+}
+
+function chartZoomStep(direction) {
+  const current = map.getZoom();
+  const target = chartZoomTarget(direction);
   if (Math.abs(target - current) > 1e-8) {
     map.setZoom(target, {animate: false});
+  }
+}
+
+function updateChartZoomButtons() {
+  if (typeof document === "undefined") return;
+  const container = document.querySelector(".chart-zoom-control");
+  if (!container) return;
+  for (const button of container.querySelectorAll(".chart-zoom-btn")) {
+    const direction = Number(button.dataset.direction);
+    button.disabled = Math.abs(chartZoomTarget(direction) - map.getZoom()) <= 1e-8;
+    button.setAttribute("aria-disabled", String(button.disabled));
+  }
+}
+
+let updatingChartZoomLimit = false;
+function syncChartZoomLimits() {
+  if (updatingChartZoomLimit) return;
+  updatingChartZoomLimit = true;
+  try {
+    // Without a raster chart, retain normal global map zoom capability.
+    const max = activeChartLayer() ?
+      chartScaleCeiling(map.getCenter().lat) : CHART_GLOBAL_MAX_ZOOM;
+    if (Math.abs(map.getMaxZoom() - max) > 1e-8) {
+      map.setMaxZoom(max); // Leaflet also clamps wheel/pinch/programmatic zoom.
+    }
+    updateChartZoomButtons();
+  } finally {
+    updatingChartZoomLimit = false;
   }
 }
 
@@ -651,9 +700,11 @@ L.Control.ChartZoom = L.Control.extend({
       btn.textContent = symbol;
       btn.title = title;
       btn.setAttribute("aria-label", title);
+      btn.dataset.direction = String(direction);
       L.DomEvent.on(btn, "click", (event) => {
         L.DomEvent.stop(event);
-        chartZoomStep(direction);
+        if (!btn.disabled) chartZoomStep(direction);
+        updateChartZoomButtons();
       });
     }
     L.DomEvent.disableClickPropagation(wrap);
@@ -950,6 +1001,11 @@ const controls = {
     position: "topleft"
   })
 };
+
+// Keep the buttons and the map-wide pinch/wheel ceiling synchronized when
+// charts are added/switched and when map zoom or latitude changes.
+map.on("layeradd layerremove zoomend moveend", syncChartZoomLimits);
+syncChartZoomLimits();
 
 // Move (do not duplicate) the real scale node into the instrument strip.
 controls.gpsPanelCtrl.getContainer().querySelector(".gps-scale-slot")
