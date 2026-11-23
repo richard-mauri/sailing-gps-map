@@ -1,5 +1,5 @@
 const app = {
-  version: "1.0.0"
+  version: "1.1.0"
 }
 
 const mapStore = localforage.createInstance({
@@ -159,6 +159,9 @@ let trackState = "idle";
 let trackPoints = [];
 let trackPolyline = null;
 let trackNotice = "";
+// Rendering selection is never stored in an existing saved recording.
+let displayedSavedTrackName = null;
+let trackLineVisible = true;
 
 function trackPointValid(point) {
   return Array.isArray(point) && point.length === 3 &&
@@ -203,7 +206,88 @@ function readSavedTracks() {
 
 function renderTrackLine() {
   if (!trackPolyline || !map) return;
-  trackPolyline.setLatLngs(trackPoints.map(p => [p[0], p[1]]));
+  trackPolyline.setLatLngs(trackLineVisible ?
+    trackPoints.map(p => [p[0], p[1]]) : []);
+}
+
+function isSavedTrackDisplayed(name) {
+  return trackState === "idle" && trackLineVisible &&
+    displayedSavedTrackName === name;
+}
+
+// Switching saved tracks never mutates the stored array or an unsaved draft.
+// If recording/stopped with unsaved points, keep its displayed line untouched.
+function showSavedGpsTrack(name) {
+  if (trackState !== "idle") return false;
+  const selected = readSavedTracks().find(t => t.name === name);
+  if (!selected) return false;
+  displayedSavedTrackName = selected.name;
+  trackPoints = selected.points.map(point => [...point]);
+  trackLineVisible = true;
+  trackNotice = `Showing track: ${selected.name}`;
+  renderTrackLine();
+  return true;
+}
+
+function hideGpsTrack() {
+  if (trackState !== "idle" || !displayedSavedTrackName || !trackLineVisible) return false;
+  trackLineVisible = false;
+  trackNotice = `Track hidden: ${displayedSavedTrackName}`;
+  renderTrackLine();
+  return true;
+}
+
+function escapeGpxText(text) {
+  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function savedTrackToGpx(record) {
+  if (!record || typeof record.name !== "string" ||
+      !Array.isArray(record.points) || !record.points.length ||
+      record.points.length > TRACK_POINT_LIMIT ||
+      !record.points.every(trackPointValid)) return null;
+  const points = record.points.map(point =>
+    `    <trkpt lat="${point[0]}" lon="${point[1]}"><time>${new Date(point[2]).toISOString()}</time></trkpt>`);
+  return ['<?xml version="1.0" encoding="UTF-8"?>',
+    '<gpx version="1.1" creator="Sailing GPS Map" xmlns="http://www.topografix.com/GPX/1/1">',
+    '  <trk><name>' + escapeGpxText(record.name) + '</name><trkseg>',
+    ...points, '  </trkseg></trk>', '</gpx>', ''].join("\n");
+}
+
+function filenameForSavedTrack(name) {
+  const safe = String(name).replace(/[^a-z0-9_-]+/gi, "-")
+    .replace(/^-+|-+$/g, "").slice(0, 64);
+  return (safe || "saved-track") + ".gpx";
+}
+
+// A genuine file download (including iPhone Safari Files) rather than a
+// data URL: does not remove, rewrite, or share browser-local track storage.
+function exportSavedGpsTrack(name) {
+  const record = readSavedTracks().find(t => t.name === name);
+  const gpx = savedTrackToGpx(record);
+  if (!gpx || typeof document === "undefined" ||
+      typeof Blob === "undefined" || typeof URL === "undefined" ||
+      typeof URL.createObjectURL !== "function") return false;
+  let url;
+  try {
+    const file = new Blob([gpx], {type: "application/gpx+xml"});
+    url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filenameForSavedTrack(record.name);
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    // Safari needs time to hand off the Blob URL to Downloads/Files.
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return true;
+  } catch (error) {
+    if (url) URL.revokeObjectURL(url);
+    return false;
+  }
 }
 
 function trackStatusText() {
@@ -218,6 +302,8 @@ function startGpsTrack() {
   if (!gpsLocateActive) { trackNotice = "Activate GPS bullseye before starting"; return false; }
   if (!writeTrackDraft([])) { trackNotice = "Browser storage unavailable — recording not started"; return false; }
   trackPoints = [];
+  displayedSavedTrackName = null;
+  trackLineVisible = true;
   trackState = "recording";
   trackNotice = "";
   renderTrackLine();
@@ -295,6 +381,8 @@ function discardGpsTrack() {
   }
   trackState = "idle";
   trackPoints = [];
+  displayedSavedTrackName = null;
+  trackLineVisible = true;
   trackNotice = "Unsaved track discarded";
   renderTrackLine();
   updateGpsPanel();
@@ -305,8 +393,7 @@ function discardGpsTrack() {
 function deleteSavedGpsTrack(name) {
   if (typeof name !== "string") return false;
   const saved = readSavedTracks();
-  const index = saved.findIndex(t => t.name === name);
-  if (index < 0) return false;
+  if (!saved.some(t => t.name === name)) return false;
   const remaining = saved.filter(t => t.name !== name);
   try {
     localStorage.setItem(SAVED_TRACKS_KEY, JSON.stringify(remaining));
@@ -314,14 +401,13 @@ function deleteSavedGpsTrack(name) {
     trackNotice = "Could not delete saved track; no changes made";
     return false;
   }
-  if (trackState === "idle") {
-    // Replace displayed saved route only if it was the one deleted.
-    // A saved track is displayed as the most recently saved by default.
-    const last = saved[saved.length - 1];
-    if (last && last.name === name) {
-      trackPoints = remaining.length ? remaining[remaining.length - 1].points : [];
-      renderTrackLine();
-    }
+  if (displayedSavedTrackName === name && trackState === "idle") {
+    // Deleting the currently displayed saved track hides/removes its line;
+    // it never silently switches to another track or deletes working drafts.
+    displayedSavedTrackName = null;
+    trackLineVisible = false;
+    trackPoints = [];
+    renderTrackLine();
   }
   trackNotice = `Deleted track: ${name}`;
   updateGpsPanel();
@@ -346,6 +432,8 @@ function saveGpsTrack(name) {
   // Clear draft only after savedTracks write succeeds.
   try { localStorage.removeItem(TRACK_DRAFT_KEY); } catch (error) {}
   trackState = "idle";
+  displayedSavedTrackName = cleanName;
+  trackLineVisible = true;
   trackNotice = `Saved track: ${cleanName}`;
   // Keep the completed track visible until the next recording starts.
   // A new recording clears the overlay without disturbing stored tracks.
@@ -355,13 +443,17 @@ function saveGpsTrack(name) {
 
 function restoreTrackDraft() {
   trackPoints = readTrackDraft();
+  displayedSavedTrackName = null;
+  trackLineVisible = true;
   if (trackPoints.length) {
     trackState = "stopped";
     trackNotice = "Recovered unsaved track — Save before starting another";
   } else {
-    // Display the most recently saved track until a new recording starts.
+    // Show newest saved track at startup, with explicit user hide/show afterward.
     const saved = readSavedTracks();
-    trackPoints = saved.length ? saved[saved.length - 1].points : [];
+    const newest = saved[saved.length - 1];
+    displayedSavedTrackName = newest ? newest.name : null;
+    trackPoints = newest ? newest.points.map(point => [...point]) : [];
   }
   renderTrackLine();
 }
@@ -1519,6 +1611,10 @@ function showInfo() {
             <div class="track-saved-manager">
               <label for="track-saved-select">Saved tracks</label>
               <select id="track-saved-select" aria-label="Select a saved track"></select>
+              <div class="track-view-actions">
+                <button type="button" id="track-show">Show track</button>
+                <button type="button" id="track-export">Export GPX</button>
+              </div>
               <button type="button" id="track-delete">Delete saved track</button>
             </div>
             <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground.</small>
@@ -1535,6 +1631,8 @@ function showInfo() {
       const save = document.getElementById("track-save");
       const discard = document.getElementById("track-discard");
       const deleteSaved = document.getElementById("track-delete");
+      const showSaved = document.getElementById("track-show");
+      const exportSaved = document.getElementById("track-export");
       const savedSelect = document.getElementById("track-saved-select");
       const redrawTrack = () => {
         trackStatus.textContent = trackStatusText();
@@ -1556,7 +1654,24 @@ function showInfo() {
         const hasSaved = savedSelect.options.length > 0;
         savedSelect.disabled = !hasSaved;
         deleteSaved.disabled = !hasSaved;
+        exportSaved.disabled = !hasSaved;
+        showSaved.disabled = !hasSaved || trackState !== "idle";
+        showSaved.textContent = hasSaved && isSavedTrackDisplayed(savedSelect.value) ?
+          "Hide track" : "Show track";
       };
+      savedSelect.addEventListener("change", redrawTrack);
+      showSaved.addEventListener("click", () => {
+        const name = savedSelect.value;
+        if (isSavedTrackDisplayed(name)) hideGpsTrack();
+        else showSavedGpsTrack(name);
+        redrawTrack();
+      });
+      exportSaved.addEventListener("click", () => {
+        const name = savedSelect.value;
+        if (!exportSavedGpsTrack(name)) {
+          trackStatus.textContent = "GPX export unavailable — recording preserved";
+        }
+      });
       start.addEventListener("click", () => { startGpsTrack(); redrawTrack(); });
       stop.addEventListener("click", () => { stopGpsTrack(); redrawTrack(); });
       discard.addEventListener("click", async () => {
