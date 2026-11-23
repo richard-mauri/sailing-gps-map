@@ -285,3 +285,29 @@ th, td {
     right: -8%;
   }
 }
+
+/* Chart-level zoom buttons: large, accessible targets independent of pinch. */
+.chart-zoom-control {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chart-zoom-btn {
+  width: 56px;
+  height: 56px;
+  border: none;
+  border-radius: 50%;
+  background: #fff;
+  color: #333;
+  box-shadow: 0 1px 5px rgba(0,0,0,.65);
+  font: 600 30px/1 system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.chart-zoom-btn:focus-visible {
+  outline: 3px solid #2074b6;
+  outline-offset: 2px;
+}
+.chart-zoom-btn:active {
+  background: #e8f2fa;
+}
