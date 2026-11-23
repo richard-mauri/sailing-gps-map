@@ -27,6 +27,14 @@
 - `ARCHITECTURE.md`, `DEVELOPMENT.md`, this file: describe implemented behavior, hosting and owner testing.
 - **Risk:** session storage permissions, service-worker update timing, asynchronous map load and GeoJSON/import bounds, Safari location and chart coverage. Owner screenshot on 2026-11-23 confirmed the old bottom-right four-arrow button displayed a geographically arbitrary-looking partial view, prompting its retirement and move of +/− from upper-left. CI checks are not equivalent to actual Mac/iPhone GPS and offline tests.
 
+## Saved Views popup — owner-approved current development phase
+
+- A **single bottom-right bookmark icon** opens a compact SweetAlert2 popup. The underlying chart remains unobstructed whenever the popup is closed.
+- Up to **eight named center/zoom locations** are saved per browser origin in `localStorage.namedMapViews`. Previous/Next wrap around without moving the map; **Go** applies exact saved center/zoom, closes the popup and suspends automatic GPS following until bullseye is tapped.
+- Save Current prompts for a name, does not overwrite when full. Explicit Replace/Delete require confirmation, and Rename is available. Names are displayed through `textContent` for injection safety. Invalid storage is ignored, and storage errors do not destroy imported charts.
+- Added regression tests for persistence, wraparound, exact restoration, capacity, safe replacement, deletion, bad records, and popup wiring; revised Workbox JS/CSS cache entries.
+- This is **part of existing Issue #2 and draft PR #5**, not a separately merged or deployed feature. Owner Mac/iPhone UI, GPS and offline acceptance **not yet performed for this revision**.
+
 ## Verification / handoff state
 
 - Owner reports local Mac test of the *earlier* GPS keep-zoom version: bullseye preserved zoom but sometimes snapped back; button below it reset to a blank zoomed-out view. This new follow-mode and chart-floor revision **has not been tested by the owner** on Mac or iPhone Safari. Requested behavior and PR are revised accordingly.
@@ -36,7 +44,7 @@
 
 ## Immediate next actions
 
-1. Validate GitHub Actions checks against the **latest exact head SHA** of Issue #2 draft PR #5, and fix any failures on that same branch. Node regression tests previously exposed and corrected a map-construction ordering bug. The new zoom-control tests also caught an overview-test boundary mismatch, corrected without weakening tests; final exact-head CI must pass. A passing check on any earlier commit is not sufficient for the current revision.
+1. Validate GitHub Actions checks against the **latest exact head SHA** of Issue #2 draft PR #5, including the new eight-slot Saved Views regression tests; fix any failures on that same branch. Node regression tests previously exposed and corrected a map-construction ordering bug. The new zoom-control tests also caught an overview-test boundary mismatch, corrected without weakening tests; final exact-head CI must pass. A passing check on any earlier commit is not sufficient for the current revision.
 2. Owner safely fetches the revised branch and tests Mac Safari plus secure iPhone preview (Cloudflare Pages branch preview if available): bottom-right +/− 1-level zoom stepping and NOAA z14 minimum, fractional pinch rounding, GPS Off/Edge/Continuous setting and persistence, first/repeated bullseye clicks at unchanged zoom, manual pan pause and resume, absence of the misleading four-arrow Chart Coverage control, last view restoration, PMTiles import and offline Safari. Do **not** assume a production `gps.themauris.org` code change until approved deployment.
 3. After owner approval, `FINISH` the scoped PR: verify exact head, merge, close completed Issue #2, safely clean up only this branch, and give owner restoration commands. GitHub Pages/Cloudflare promotion implications require owner awareness/approval.
 4. Later, separate Issues: GPS instrument overlay, foreground trip recording and GPX export.
