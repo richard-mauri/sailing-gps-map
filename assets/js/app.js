@@ -123,6 +123,105 @@ map.on("moveend", () => {
   }
 });
 
+// Named map views are stored separately from imported charts, GPS preferences,
+// and the automatic last-view location. The eight slots form a circular list.
+const SAVED_VIEWS_KEY = "namedMapViews";
+const SAVED_VIEWS_LIMIT = 8;
+let savedViewsCursor = 0;
+
+function validSavedView(view) {
+  return view && typeof view.name === "string" &&
+    view.name.trim().length > 0 && view.name.length <= 40 &&
+    Number.isFinite(view.lat) && view.lat >= -90 && view.lat <= 90 &&
+    Number.isFinite(view.lng) && view.lng >= -180 && view.lng <= 180 &&
+    Number.isFinite(view.zoom) && view.zoom >= 0 && view.zoom <= map.getMaxZoom();
+}
+
+function readNamedViews() {
+  try {
+    const data = JSON.parse(localStorage.getItem(SAVED_VIEWS_KEY));
+    if (!Array.isArray(data)) return [];
+    return data.filter(validSavedView).slice(0, SAVED_VIEWS_LIMIT).map(view => ({
+      name: view.name.trim(),
+      lat: view.lat,
+      lng: view.lng,
+      zoom: view.zoom
+    }));
+  } catch (error) {
+    return [];
+  }
+}
+
+function writeNamedViews(views) {
+  if (!Array.isArray(views) || views.length > SAVED_VIEWS_LIMIT ||
+      !views.every(validSavedView)) return false;
+  try {
+    localStorage.setItem(SAVED_VIEWS_KEY, JSON.stringify(views));
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+function captureNamedView(name) {
+  const label = typeof name === "string" ? name.trim().slice(0, 40) : "";
+  const center = map.getCenter();
+  const view = {name: label, lat: center.lat, lng: center.lng, zoom: map.getZoom()};
+  return validSavedView(view) ? view : null;
+}
+
+function saveNamedView(name, replaceIndex = null) {
+  const views = readNamedViews();
+  const view = captureNamedView(name);
+  if (!view) return false;
+  if (replaceIndex === null) {
+    if (views.length === SAVED_VIEWS_LIMIT) return false;
+    views.push(view);
+    if (!writeNamedViews(views)) return false;
+    savedViewsCursor = views.length - 1;
+  } else {
+    if (!Number.isInteger(replaceIndex) || replaceIndex < 0 ||
+        replaceIndex >= views.length) return false;
+    views[replaceIndex] = view;
+    if (!writeNamedViews(views)) return false;
+    savedViewsCursor = replaceIndex;
+  }
+  return true;
+}
+
+function renameNamedView(index, name) {
+  const views = readNamedViews();
+  const label = typeof name === "string" ? name.trim().slice(0, 40) : "";
+  if (!views[index] || !label) return false;
+  views[index].name = label;
+  return writeNamedViews(views);
+}
+
+function deleteNamedView(index) {
+  const views = readNamedViews();
+  if (!Number.isInteger(index) || index < 0 || index >= views.length) return false;
+  views.splice(index, 1);
+  if (!writeNamedViews(views)) return false;
+  savedViewsCursor = views.length ? Math.min(index, views.length - 1) : 0;
+  return true;
+}
+
+function cycleNamedView(direction) {
+  const views = readNamedViews();
+  if (!views.length || (direction !== 1 && direction !== -1)) return null;
+  savedViewsCursor = (savedViewsCursor + direction + views.length) % views.length;
+  return views[savedViewsCursor];
+}
+
+function goToNamedView(index) {
+  const view = readNamedViews()[index];
+  if (!view) return false;
+  // Navigating to a bookmarked area intentionally suspends auto-GPS following.
+  gpsFollowSuspended = true;
+  map.setView([view.lat, view.lng], view.zoom, {animate: false});
+  return true;
+}
+
 map.on("load", (e) => {
   loadSavedMaps();
 });
@@ -244,6 +343,155 @@ L.Control.ChartZoom = L.Control.extend({
 
 L.control.chartZoom = (options) => new L.Control.ChartZoom(options);
 
+// A single compact control opens a modal; no persistent panel obscures charts.
+L.Control.SavedViews = L.Control.extend({
+  options: {position: "bottomright"},
+  onAdd: () => {
+    const wrap = L.DomUtil.create("div", "leaflet-control");
+    const button = L.DomUtil.create("button", "saved-views-toggle", wrap);
+    button.type = "button";
+    button.textContent = "🔖";
+    button.title = "Saved Views";
+    button.setAttribute("aria-label", "Saved Views");
+    L.DomEvent.on(button, "click", (event) => {
+      L.DomEvent.stop(event);
+      showSavedViews();
+    });
+    L.DomEvent.disableClickPropagation(wrap);
+    L.DomEvent.disableScrollPropagation(wrap);
+    return wrap;
+  }
+});
+L.control.savedViews = options => new L.Control.SavedViews(options);
+
+// Keep all user-entered names out of HTML; populate textContent only.
+function showSavedViews() {
+  const views = readNamedViews();
+  if (views.length) savedViewsCursor = Math.min(savedViewsCursor, views.length - 1);
+  else savedViewsCursor = 0;
+  Swal.fire({
+    title: "Saved Views",
+    width: "min(340px, 94vw)",
+    showConfirmButton: false,
+    showCloseButton: true,
+    html: `
+      <div class="saved-views-dialog">
+        <div class="saved-views-navigator">
+          <button type="button" id="saved-prev" aria-label="Previous saved view">◀</button>
+          <div class="saved-views-name">
+            <strong id="saved-view-name">No saved views</strong>
+            <small id="saved-view-details">Save your current map center and zoom</small>
+          </div>
+          <button type="button" id="saved-next" aria-label="Next saved view">▶</button>
+        </div>
+        <button type="button" id="saved-go" class="saved-views-primary">Go to view</button>
+        <div class="saved-views-actions">
+          <button type="button" id="saved-add">Save current</button>
+          <button type="button" id="saved-replace">Replace</button>
+          <button type="button" id="saved-rename">Rename</button>
+          <button type="button" id="saved-delete">Delete</button>
+        </div>
+        <small id="saved-views-capacity"></small>
+      </div>
+    `,
+    didOpen: () => {
+      const el = id => document.getElementById(id);
+      const redraw = () => {
+        const entries = readNamedViews();
+        if (entries.length) savedViewsCursor %= entries.length;
+        else savedViewsCursor = 0;
+        const current = entries[savedViewsCursor];
+        el("saved-view-name").textContent = current ? current.name : "No saved views";
+        el("saved-view-details").textContent = current ?
+          `Zoom ${current.zoom.toFixed(2)} · ${savedViewsCursor + 1} of ${entries.length}` :
+          "Save your current map center and zoom";
+        el("saved-views-capacity").textContent =
+          `${entries.length} of ${SAVED_VIEWS_LIMIT} saved · wraps around`;
+        for (const id of ["saved-prev", "saved-next", "saved-go", "saved-replace",
+                            "saved-rename", "saved-delete"]) {
+          el(id).disabled = !current;
+        }
+        el("saved-add").disabled = entries.length >= SAVED_VIEWS_LIMIT;
+      };
+      const notifyFailure = () => Swal.fire({
+        icon: "error", title: "Saved Views",
+        text: "Couldn't save the change. Check browser storage permissions.",
+        confirmButtonText: "OK"
+      });
+      el("saved-prev").addEventListener("click", () => {
+        cycleNamedView(-1);
+        redraw();
+      });
+      el("saved-next").addEventListener("click", () => {
+        cycleNamedView(1);
+        redraw();
+      });
+      el("saved-go").addEventListener("click", () => {
+        if (goToNamedView(savedViewsCursor)) Swal.close();
+      });
+      el("saved-add").addEventListener("click", async () => {
+        const suggested = `View ${readNamedViews().length + 1}`;
+        const result = await Swal.fire({
+          title: "Save current map view",
+          input: "text", inputValue: suggested,
+          inputAttributes: {maxlength: "40", "aria-label": "Saved view name"},
+          showCancelButton: true,
+          inputValidator: value => !value.trim() ? "Enter a view name" : undefined
+        });
+        if (result.isConfirmed) {
+          if (saveNamedView(result.value)) showSavedViews();
+          else notifyFailure();
+        } else {
+          showSavedViews();
+        }
+      });
+      el("saved-replace").addEventListener("click", async () => {
+        const selected = readNamedViews()[savedViewsCursor];
+        if (!selected) return;
+        const result = await Swal.fire({
+          title: "Replace saved view?",
+          text: `Overwrite "${selected.name}" with the map's current center and zoom?`,
+          showCancelButton: true, confirmButtonText: "Replace"
+        });
+        if (result.isConfirmed) {
+          if (saveNamedView(selected.name, savedViewsCursor)) showSavedViews();
+          else notifyFailure();
+        } else showSavedViews();
+      });
+      el("saved-rename").addEventListener("click", async () => {
+        const selected = readNamedViews()[savedViewsCursor];
+        if (!selected) return;
+        const result = await Swal.fire({
+          title: "Rename saved view",
+          input: "text", inputValue: selected.name,
+          inputAttributes: {maxlength: "40", "aria-label": "Saved view name"},
+          showCancelButton: true,
+          inputValidator: value => !value.trim() ? "Enter a view name" : undefined
+        });
+        if (result.isConfirmed) {
+          if (renameNamedView(savedViewsCursor, result.value)) showSavedViews();
+          else notifyFailure();
+        } else showSavedViews();
+      });
+      el("saved-delete").addEventListener("click", async () => {
+        const selected = readNamedViews()[savedViewsCursor];
+        if (!selected) return;
+        const result = await Swal.fire({
+          title: "Delete saved view?",
+          text: `Delete "${selected.name}"? The map itself will be unchanged.`,
+          showCancelButton: true, confirmButtonText: "Delete",
+          confirmButtonColor: "#d33"
+        });
+        if (result.isConfirmed) {
+          if (deleteNamedView(savedViewsCursor)) showSavedViews();
+          else notifyFailure();
+        } else showSavedViews();
+      });
+      redraw();
+    }
+  });
+}
+
 // Save map control
 L.Control.Savemap = L.Control.extend({
   onAdd: (map) => {
@@ -266,6 +514,10 @@ const controls = {
     sortLayers: true,
     position: "topright"
   }),
+
+  savedViewsCtrl: L.control.savedViews({
+    position: "bottomright"
+  }).addTo(map),
 
   // Put the dedicated + / - controls under the GPS control on the right.
   chartZoomCtrl: L.control.chartZoom({
