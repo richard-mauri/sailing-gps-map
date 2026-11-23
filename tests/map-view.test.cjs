@@ -1,0 +1,367 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const appSource = fs.readFileSync(path.join(__dirname, '../assets/js/app.js'), 'utf8');
+
+// Exercise the actual view-state functions and listener in app.js with a
+// minimal Leaflet/storage harness; no browser, npm packages or map data needed.
+function harness(raw) {
+  const events = new Map();
+  const items = new Map();
+  if (raw !== undefined) items.set('savedMapView', raw);
+  const localStorage = {
+    getItem(key) { return items.has(key) ? items.get(key) : null; },
+    setItem(key, value) { items.set(key, String(value)); }
+  };
+  const map = {
+    center: {lat: 38.02, lng: -121.9},
+    zoom: 4,
+    pans: [],
+    on(name, listener) { events.set(name, listener); },
+    latLngToContainerPoint(latlng) { return {x: latlng.lng, y: latlng.lat}; },
+    getSize() { return {x: 100, y: 100}; },
+    panTo(latlng) {
+      this.pans.push(latlng);
+      this.center = {lat: latlng.lat, lng: latlng.lng};
+      events.get('moveend')?.();
+    },
+    getCenter() { return this.center; },
+    getZoom() { return this.zoom; },
+    getMaxZoom() { return 22; },
+    setView(center, zoom) {
+      this.center = {lat: center[0], lng: center[1]};
+      this.zoom = zoom;
+      events.get('moveend')?.();
+    }
+  };
+  const boundary = appSource.indexOf('map.on("load"');
+  assert.ok(boundary > 0, 'expected map-load boundary in app.js');
+  const context = {
+    L: {Browser: {mobile: false}, map() { return map; }},
+    localforage: {createInstance() { return {}; }},
+    localStorage
+  };
+  vm.runInNewContext(appSource.slice(0, boundary) +
+    '\n;globalThis.testApi = {readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
+  return {map, items, events, api: context.testApi, localStorage};
+}
+
+test('initial fitWorld and pre-load map moves do not overwrite saved view', () => {
+  const saved = JSON.stringify({lat: 37.94, lng: -122.01, zoom: 13.5});
+  const {map, items, events, api} = harness(saved);
+  map.center = {lat: 0, lng: 0};
+  map.zoom = 1;
+  events.get('moveend')();
+  assert.equal(items.get('savedMapView'), saved);
+  api.restoreSavedMapView();
+  assert.equal(map.center.lat, 37.94);
+  assert.equal(map.center.lng, -122.01);
+  assert.equal(map.zoom, 13.5);
+});
+
+test('post-load panning and zooming save exact numeric values', () => {
+  const {map, items, events, api} = harness();
+  api.restoreSavedMapView();
+  map.center = {lat: 38.0332, lng: -121.8912};
+  map.zoom = 11.75;
+  events.get('moveend')();
+  assert.deepEqual(JSON.parse(items.get('savedMapView')),
+    {lat: 38.0332, lng: -121.8912, zoom: 11.75});
+});
+
+test('missing, invalid and out-of-range saved values fail safely', () => {
+  for (const raw of [undefined, '{bad', 'null',
+    JSON.stringify({lat: 100, lng: 0, zoom: 5}),
+    JSON.stringify({lat: 38, lng: -121, zoom: 23}),
+    JSON.stringify({lat: '38', lng: -121, zoom: 5})]) {
+    const {map, api} = harness(raw);
+    assert.equal(api.readSavedMapView(), null);
+    api.restoreSavedMapView();
+    assert.equal(map.zoom, 4);
+  }
+});
+
+test('GPS locate control preserves zoom without bounding-box fit', () => {
+  assert.match(appSource, /keepCurrentZoomLevel:\s*true/);
+  assert.doesNotMatch(appSource, /keepCurrentZoomLevel:\s*\[/);
+  const locateConfig = appSource.slice(appSource.indexOf('locateCtrl:'),
+    appSource.indexOf('attributionCtrl:'));
+  assert.doesNotMatch(locateConfig, /initialZoomLevel:\s*\d/);
+  assert.doesNotMatch(locateConfig, /maxZoom:\s*18/);
+  const locateLibrary = fs.readFileSync(path.join(__dirname,
+    '../assets/vendor/leaflet-locatecontrol-0.90.0/L.Control.Locate.min.js'), 'utf8');
+  assert.match(locateLibrary, /_shouldKeepCurrentZoom\(\)/);
+  assert.match(locateLibrary, /"panTo"/);
+});
+
+test('map restore follows async saved-map selection and not explicit map links', () => {
+  const urlHandler = appSource.slice(appSource.indexOf('function handleURLparams('),
+    appSource.indexOf('// function fetchFile'));
+  assert.match(urlHandler, /switchBaseLayer\(localStorage\.getItem\("map"\)\);[\s\S]*restoreSavedMapView\(\)/);
+  assert.match(urlHandler, /if \(urlParams\.has\("map"\)\)\s*\{[\s\S]*mapViewReady = true/);
+});
+
+test('default follow mode is edge and persists independently of saved map view', () => {
+  const {api, items} = harness();
+  assert.equal(api.readGpsFollowMode(), 'edge');
+  api.setGpsFollowMode('continuous');
+  assert.equal(items.get('gpsFollowMode'), 'continuous');
+  api.setGpsFollowMode('not-a-mode');
+  assert.equal(items.get('gpsFollowMode'), 'continuous');
+  api.setGpsFollowMode('off');
+  assert.equal(items.get('gpsFollowMode'), 'off');
+  assert.equal(items.has('savedMapView'), false);
+});
+
+test('edge following pans only near 10% inset; no zoom changes', () => {
+  const {map, events, api} = harness();
+  api.setGpsFollowMode('edge');
+  api.handleGpsPosition({lat: 50, lng: 50});
+  assert.equal(map.pans.length, 0);
+  api.handleGpsPosition({lat: 12, lng: 40});
+  assert.equal(map.pans.length, 0);
+  api.handleGpsPosition({lat: 9, lng: 50});
+  assert.equal(map.pans.length, 1);
+  assert.equal(map.zoom, 4);
+  events.get('dragstart')();
+  api.handleGpsPosition({lat: 98, lng: 97});
+  assert.equal(map.pans.length, 1, 'manual drag suspends automatic following');
+  events.get('locateactivate')();
+  api.handleGpsPosition({lat: 55, lng: 60});
+  assert.equal(map.pans.length, 2, 'bullseye initial activation centers once');
+  assert.equal(map.zoom, 4);
+});
+
+test('off mode never auto-pans, while continuous mode follows each fix until drag', () => {
+  const {map, events, api} = harness();
+  api.setGpsFollowMode('off');
+  api.handleGpsPosition({lat: 1, lng: 1});
+  assert.equal(map.pans.length, 0);
+  api.setGpsFollowMode('continuous');
+  api.handleGpsPosition({lat: 50, lng: 50});
+  api.handleGpsPosition({lat: 51, lng: 51});
+  assert.equal(map.pans.length, 2);
+  events.get('dragstart')();
+  api.handleGpsPosition({lat: 52, lng: 52});
+  assert.equal(map.pans.length, 2);
+});
+
+test('GPS library is not allowed to auto-recenter; locates remain active', () => {
+  const locateConfig = appSource.slice(appSource.indexOf('locateCtrl:'),
+    appSource.indexOf('attributionCtrl:'));
+  assert.match(locateConfig, /setView:\s*false/);
+  assert.match(locateConfig, /keepCurrentZoomLevel:\s*true/);
+  assert.match(locateConfig, /inView:\s*"setView"/);
+  assert.match(locateConfig, /outOfView:\s*"setView"/);
+  assert.doesNotMatch(locateConfig, /setView:\s*"untilPan"/);
+  assert.match(appSource, /controls\.locateCtrl\._link\.addEventListener\("click"/);
+  assert.doesNotMatch(appSource, /map\.setMaxBounds\(/);
+  assert.doesNotMatch(appSource, /_isOutsideMapBounds\s*=\s*function/);
+});
+
+test('chart coverage overview honors the native minimum zoom metadata', () => {
+  const overview = appSource.slice(appSource.indexOf('function fitChartCoverage('),
+    appSource.indexOf('// Dedicated chart zoom buttons'));
+  assert.match(overview, /map\.getBoundsZoom\(chartBounds\)/);
+  assert.match(overview, /Math\.max\(candidateZoom, floor\)/);
+  assert.match(overview, /map\.setView\(chartBounds\.getCenter\(\), zoom/);
+  assert.match(appSource, /chartMinZoom:\s*Number\(value\.minZoom\)/);
+  assert.match(appSource, /fitChartCoverage\(bounds, e\.layer\.options\.chartMinZoom\)/);
+  assert.doesNotMatch(appSource, /map\.fitBounds\(map\.bounds/);
+});
+
+test('Info dialog exposes three selectable GPS follow modes', () => {
+  for (const mode of ['off', 'edge', 'continuous']) {
+    assert.match(appSource, new RegExp('<option value="' + mode + '"'));
+  }
+  assert.match(appSource, /setGpsFollowMode\(event\.target\.value\)/);
+});
+
+test('chart overview executes zoom clamp for NOAA and other archive floors', () => {
+  const overview = appSource.slice(appSource.indexOf('function fitChartCoverage('),
+    appSource.indexOf('// Dedicated chart zoom buttons'));
+  const fakeBounds = {
+    getCenter() { return {lat: 38, lng: -122}; }
+  };
+  const calls = [];
+  const map = {
+    fit: 4,
+    getBoundsZoom() { return this.fit; },
+    getMaxZoom() { return 22; },
+    setView(center, zoom) { calls.push({center, zoom}); }
+  };
+  // Run the real helper with a minimal Leaflet API.
+  const context = {L: {latLngBounds() { return fakeBounds; }}, map, Number};
+  vm.runInNewContext(overview + '\n;globalThis.runFit = fitChartCoverage;', context);
+  context.runFit([[-1, -1], [1, 1]], 14);
+  assert.equal(calls.at(-1).zoom, 14, 'NOAA z14 native floor');
+  map.fit = 11;
+  context.runFit([[-1, -1], [1, 1]], 8);
+  assert.equal(calls.at(-1).zoom, 11, 'other archives keep valid fit');
+  map.fit = 2;
+  context.runFit([[-1, -1], [1, 1]], 5);
+  assert.equal(calls.at(-1).zoom, 5, 'other archives clamp to their own metadata');
+});
+
+
+test('explicit chart zoom buttons step to whole Leaflet zoom levels and respect chart floor', () => {
+  const begin = appSource.indexOf('function activeChartLayer()');
+  const end = appSource.indexOf('// Two independent, touch-sized', begin);
+  assert.ok(begin > 0 && end > begin);
+  const snippet = appSource.slice(begin, end);
+  const layer = {options: {bounds: [[37,-123],[39,-121]], chartMinZoom: 14}};
+  const calls = [];
+  const map = {
+    zoom: 14,
+    getZoom() { return this.zoom; },
+    getMinZoom() { return 0; },
+    getMaxZoom() { return 22; },
+    hasLayer(candidate) { return candidate === layer; },
+    setZoom(level) { this.zoom = level; calls.push(level); }
+  };
+  const context = {map, layers: {noaa: layer}, Number, Object, Math};
+  vm.runInNewContext(snippet + '\n;globalThis.zoomStep = chartZoomStep;', context);
+  const step = context.zoomStep;
+
+  step(-1);
+  assert.equal(map.zoom, 14, 'no blank zoom below NOAA level 14');
+  step(1);
+  assert.equal(map.zoom, 15, 'one click, one integer zoom level');
+  step(1);
+  assert.equal(map.zoom, 16, 'overzoom of a raster is still allowed');
+  map.zoom = 15.6;
+  step(-1);
+  assert.equal(map.zoom, 15, 'fractional pinch zoom rounds down on minus');
+  map.zoom = 15.2;
+  step(1);
+  assert.equal(map.zoom, 16, 'fractional pinch zoom rounds up on plus');
+  map.zoom = 10;
+  step(1);
+  assert.equal(map.zoom, 14, 'recovery from a previously stored empty zoom');
+  map.zoom = 22;
+  step(1);
+  assert.equal(map.zoom, 22, 'upper limit respected');
+  assert.ok(calls.length >= 4);
+
+  // The same buttons must obey a different archive's native zoom.
+  layer.options.chartMinZoom = 8;
+  map.zoom = 8;
+  step(-1);
+  assert.equal(map.zoom, 8);
+  map.zoom = 9;
+  step(-1);
+  assert.equal(map.zoom, 8);
+  // Without an active archive, the controls should operate normally.
+  map.hasLayer = () => false;
+  map.zoom = 8;
+  step(-1);
+  assert.equal(map.zoom, 7);
+});
+
+test('zoom buttons are accessible, discrete and independent of GPS locate behavior', () => {
+  assert.match(appSource, /chartZoomCtrl:\s*L\.control\.chartZoom/);
+  assert.match(appSource, /chartZoomCtrl:\s*L\.control\.chartZoom\(\{\s*position:\s*"bottomright"/);
+  assert.match(appSource, /btn\.setAttribute\("aria-label", title\)/);
+  assert.match(appSource, /chartZoomStep\(direction\)/);
+  assert.match(appSource, /L\.DomEvent\.disableClickPropagation\(wrap\)/);
+  const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
+  assert.match(css, /\.chart-zoom-btn\s*\{[\s\S]*?width:\s*56px;[\s\S]*?height:\s*56px;/);
+});
+
+test('misleading geographic-bound midpoint overview button is absent', () => {
+  assert.doesNotMatch(appSource, /L\.Control\.Fitbounds/);
+  assert.doesNotMatch(appSource, /zoomToChartCoverage\(/);
+  assert.doesNotMatch(appSource, /Zoom To Map/);
+  assert.match(appSource, /function fitChartCoverage\(/,
+    'native-zoom bounded chart initialization remains');
+});
+
+test('eight named map views capture exact center and zoom without overwriting existing views', () => {
+  const {api, map, items} = harness();
+  for (let i = 1; i <= 8; i++) {
+    map.center = {lat: 37 + i / 100, lng: -121 - i / 100};
+    map.zoom = 14 + i / 10;
+    assert.equal(api.saveNamedView('Location ' + i), true);
+  }
+  assert.equal(api.readNamedViews().length, 8);
+  assert.equal(api.saveNamedView('Ninth'), false);
+  assert.equal(api.readNamedViews()[0].name, 'Location 1');
+  assert.equal(api.readNamedViews()[7].name, 'Location 8');
+  assert.equal(api.readNamedViews()[7].zoom, 14.8);
+  assert.equal(items.has('namedMapViews'), true);
+  assert.equal(items.has('savedMapView'), false, 'automatic last view remains independent');
+});
+
+test('circular named-view cursor wraps and navigation restores selected map zoom', () => {
+  const {api, map} = harness();
+  for (const [i, name] of ['Pittsburg', 'Suisun Bay', 'Carquinez'].entries()) {
+    map.center = {lat: 38 + i / 10, lng: -122 - i / 10};
+    map.zoom = 14 + i;
+    assert.equal(api.saveNamedView(name), true);
+  }
+  assert.equal(api.cycleNamedView(1).name, 'Pittsburg', 'last slot wraps to first');
+  assert.equal(api.cycleNamedView(-1).name, 'Carquinez', 'first slot wraps to last');
+  map.zoom = 20;
+  assert.equal(api.goToNamedView(0), true);
+  assert.equal(map.zoom, 14);
+  assert.equal(map.center.lat, 38);
+  assert.equal(api.goToNamedView(100), false);
+});
+
+test('saved views can be explicitly replaced, renamed and deleted', () => {
+  const {api, map} = harness();
+  assert.equal(api.saveNamedView('Old'), true);
+  map.zoom = 19;
+  assert.equal(api.saveNamedView('New', 0), true);
+  assert.equal(api.readNamedViews()[0].zoom, 19);
+  assert.equal(api.renameNamedView(0, 'Renamed'), true);
+  assert.equal(api.readNamedViews()[0].name, 'Renamed');
+  assert.equal(api.renameNamedView(0, '   '), false);
+  assert.equal(api.saveNamedView('Invalid', 3), false);
+  assert.equal(api.deleteNamedView(0), true);
+  assert.equal(api.readNamedViews().length, 0);
+  assert.equal(api.deleteNamedView(0), false);
+});
+
+test('saved-view storage validation rejects malformed records and blocked writes', () => {
+  const {api, items, localStorage, map} = harness();
+  items.set('namedMapViews', '{malformed');
+  assert.equal(api.readNamedViews().length, 0);
+  items.set('namedMapViews', JSON.stringify([
+    {name: 'Good', lat: 38, lng: -122, zoom: 15},
+    {name: '<img src=x onerror=alert(1)>', lat: NaN, lng: -122, zoom: 15},
+    {name: 'Bad', lat: 92, lng: -122, zoom: 15},
+    {name: 'Bad zoom', lat: 38, lng: -122, zoom: 44}
+  ]));
+  assert.equal(api.readNamedViews().length, 1);
+  const tooMany = Array.from({length: 9}, (_, i) =>
+    ({name: 'x'+i, lat: 38, lng: -122, zoom: 15}));
+  assert.equal(api.writeNamedViews(tooMany), false);
+  localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+  assert.equal(api.saveNamedView('Safe failure'), false);
+  map.center = {lat: 99, lng: 1};
+  assert.equal(api.captureNamedView('Nope'), null);
+});
+
+test('Saved Views popup stays hidden until a single bookmark control opens it', () => {
+  assert.match(appSource, /savedViewsCtrl:\s*L\.control\.savedViews\(\{\s*position:\s*"bottomright"/);
+  assert.match(appSource, /button\.setAttribute\("aria-label", "Saved Views"\)/);
+  assert.match(appSource, /L\.DomEvent\.disableClickPropagation\(wrap\)/);
+  assert.match(appSource, /function showSavedViews\(\) \{/);
+  assert.match(appSource, /showConfirmButton:\s*false/);
+  assert.match(appSource, /showCloseButton:\s*true/);
+  assert.match(appSource, /el\("saved-view-name"\)\.textContent/);
+  assert.match(appSource, /el\("saved-go"\)\.addEventListener/);
+  assert.match(appSource, /el\("saved-prev"\)\.addEventListener/);
+  assert.match(appSource, /el\("saved-next"\)\.addEventListener/);
+  assert.match(appSource, /el\("saved-replace"\)\.addEventListener/);
+  assert.match(appSource, /el\("saved-rename"\)\.addEventListener/);
+  assert.match(appSource, /el\("saved-delete"\)\.addEventListener/);
+  const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
+  assert.match(css, /\.saved-views-toggle\s*\{[\s\S]*?width:\s*56px;/);
+});

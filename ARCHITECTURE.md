@@ -2,7 +2,7 @@
 
 **Repository:** https://github.com/richard-mauri/sailing-gps-map  
 **Upstream:** https://github.com/bmcbride/gps-map  
-**Status:** Existing static offline map viewer; navigation enhancements are not yet implemented.
+**Status:** Static offline map viewer; Issue #2 map-view and GPS recenter enhancements are implemented on a development branch, **not yet merged, deployed or owner-tested**.
 
 ## Components and data flow
 
@@ -18,10 +18,23 @@ Raster **PMTiles** are loaded from selected local files or URLs. The PMTiles lib
 
 ## Runtime behavior and constraints
 
-- The initial map view invokes `map.fitWorld()`. Saved map selection can invoke `map.fitBounds()` through base-layer selection; other imports may also fit bounds. **Last-view persistence is not implemented yet.**
-- The Locate control uses `locateOptions.maxZoom: 18` and `keepCurrentZoomLevel: [15, 18]`. Reducing excessive locate zoom and restoring view are tracked in [Issue #2](https://github.com/richard-mauri/sailing-gps-map/issues/2).
+- The initial map view invokes `map.fitWorld()`. Saved map selection can invoke `map.fitBounds()` through base-layer selection. The saved center/zoom are restored **after** asynchronously loading and selecting a saved map, avoiding startup fit-bounds overrides. Explicit `?map=` URL requests take precedence over the stored view.
+- The Locate control keeps geolocation watching and drawing its marker/accuracy circle, but has `setView: false`. Application handling of `locatelocationfound` implements user-selectable `Off` (stationary map), `Follow at Edge` (default; pan to GPS only inside a 10%-of-viewport edge margin), and `Continuous Follow` (pan on each fix). These modes are saved under `localStorage.gpsFollowMode`. Manually dragging suspends following until the bullseye is clicked again; clicking always recenters once without changing zoom. Continuous geolocation requires Safari permission and an active foreground browser. No fixed GPS zoom is imposed. These changes are under review in [Issue #2](https://github.com/richard-mauri/sailing-gps-map/issues/2), not yet merged into `gh-pages`.
+- The chart layer still uses `fitChartCoverage()` on selection/import to constrain initial fit-to-bounds to the archive's saved native minimum zoom (14 for NOAA). The former four-arrow Chart Coverage button was **removed** because midpoint-of-bounds at minimum native zoom only showed an arbitrary-looking partial area rather than the archive's actual tile coverage. An overview pyramid is separate future work; no lower-resolution tiles were created. The previous movement `setMaxBounds()` restriction remains removed.
+- A separate **bottom-right discrete + / − zoom control**, grouped beneath the GPS control, jumps to the next whole Leaflet zoom level per tap (about 2× scale per level). With an active chart, **−** stops at the recorded minimum native zoom (14 for NOAA), while **+** permits raster overzoom up to Leaflet level 22. From a previously saved below-native view, **+** jumps directly to the lowest supported chart level. Pinch zoom remains optional. Zoom buttons do not change the geographic center or follow mode.
+- A separate **bottom-right discrete + / − zoom control** jumps to the next whole integer Leaflet level per tap (about 2× scale per level). On the active chart, **−** stops at the recorded minimum native zoom (14 for the NOAA archive), while **+** permits deliberate overzoom up to Leaflet maxZoom 22. From a previously saved lower-than-native view, **+** jumps straight to the minimum covered zoom. Fractional pinch zoom remains optional. Zoom buttons do not change map center or GPS-follow mode.
 - User-tested iPhone Safari bookmark startup, GPS positioning, imported NOAA raster PMTiles and offline reopening form the baseline. Standalone Home Screen PWA geolocation was denied during testing; do not conflate that behavior with Safari.
 - Continuous position tracking after iOS Safari is backgrounded or the phone locks is **not guaranteed**. This is a recreational sailing aid, not a certified navigation system.
+
+## Saved Views
+
+A single 56px bookmark control in the bottom-right group opens a dismissible **SweetAlert2 popup**; there is no always-visible panel or new service. A fixed eight-slot circular list of named map views lives under `localStorage.namedMapViews`, separate from `savedMapView` (automatic last view), `gpsFollowMode` (tracking preference) and the `map` selected-layer key. Each record stores a validated name (at most 40 characters), latitude, longitude and numeric Leaflet zoom. Controls browse previous/next with wraparound without moving the map; **Go** applies the selected center/zoom and closes the dialog. Save, explicit Replace, Rename and Delete manage entries. Full capacity disables ordinary Save rather than evicting an earlier position. Replacing and deleting require confirmation. The app uses `textContent` for user-provided names to avoid HTML injection. Invalid/malformed stored data is rejected safely; blocked localStorage writes fail without mutating the archive. Going to a view suspends automatic GPS following until the next bullseye click. It does not import or reselect a PMTiles archive.
+
+Browser storage remains per-origin, so local preview saved views are distinct from those at `gps.themauris.org`. These changes are implemented on the draft PR branch but are **not yet merged or deployed**.
+
+## Hosting
+
+The owner reports the static app deployed through Cloudflare Pages with the hostname `gps.themauris.org`. This is not a server process or a Cloudflare Tunnel. Production-branch `gh-pages` merges may automatically trigger Pages deployment; verify before merging. A new hostname has separate browser IndexedDB/localStorage, so archived charts imported on other origins do not transfer automatically. Owner acceptance of the new hostname and future runtime changes remains a separate test.
 
 ## Dependencies and builds
 

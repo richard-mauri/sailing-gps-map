@@ -48,6 +48,7 @@ Run the CI-equivalent local checks from the repository root:
 ```bash
 node --check assets/js/app.js
 node --check service-worker.js
+node --test tests/map-view.test.cjs
 node -e "JSON.parse(require('node:fs').readFileSync('manifest.json','utf8')); console.log('manifest.json: valid JSON')"
 ```
 
@@ -55,18 +56,28 @@ Check required app files exist, using the inventory in `.github/workflows/ci.yml
 
 ## Optional local browser preview
 
-For development only, with Python 3 already available on macOS:
+For development only, with the owner's existing Node.js installation (Python is not required):
 
 ```bash
 cd ~/projects/sailing-gps-map
-python3 -m http.server 8000 --bind 127.0.0.1
+npx --yes http-server . -a 127.0.0.1 -p 8000 -c-1
 ```
+
+This uses a prebuilt npm package if not already cached; it is a development-only download, not an application build. If network access or npm is unavailable, use a previously configured local static file server rather than changing runtime dependencies.
 
 Then browse to `http://127.0.0.1:8000/` on the **Mac**; stop the foreground server with Ctrl-C. This is not a deployment. Browser service worker/offline and geolocation behavior must be assessed separately. For **iPhone** testing, use an explicitly configured HTTPS preview/site rather than assuming a plain `http://<Mac-LAN-IP>` page supports geolocation or service workers.
 
+## Cloudflare Pages preview and production safety
+
+The owner reports Cloudflare Pages now serves this repository, with a custom domain `https://gps.themauris.org`. The repository `gh-pages` branch is configured as the production branch (owner-reported). Treat a merge to `gh-pages` as **potentially triggering an automatic live deployment**; `NEXT` does not authorize such promotion. Keep Issue #2 changes on the feature branch / draft PR until owner Mac and iPhone acceptance and explicit `FINISH`. Cloudflare Pages preview builds, if available, may be used for isolated testing; preview URLs are different origins and do not share stored PMTiles with production.
+
 ## Owner iPhone/Safari acceptance for runtime changes
 
-For changes affecting browser behavior, explicitly test a secure-context build in iPhone Safari: import/retain NOAA raster PMTiles, switch layers, use GPS bullseye, confirm chart scale, restart from Safari bookmark while offline, and verify maps remain available. Protect existing IndexedDB maps, localStorage and service-worker caches; do not clear browser data merely to test. The installed Home Screen PWA has a known separate geolocation denial. Safari background/locked-screen continuous tracking is not guaranteed.
+For changes affecting browser behavior, explicitly test a secure-context build in Mac and iPhone Safari: import/retain NOAA raster PMTiles, switch layers, manually set a chart scale (for example ~3,000 feet), click GPS bullseye and verify **the center changes but the scale does not**, then choose all three **GPS Follow** options in the Info dialog: Off keeps the map stationary; Follow at Edge (default) pans only when GPS reaches the 10%-edge margin; Continuous Follow pans at every fix. Confirm that manual dragging suspends following and a bullseye tap resumes it. Verify the selected mode survives reload. The former four-arrow Chart Coverage control has been removed; it misleadingly centered on the archive's bounding box without providing a whole-chart overview. Confirm the remaining right-side stack includes Info, GPS, and the + / − buttons. Test the bottom-right **+ / −** buttons: each click advances one integer Leaflet zoom level; at NOAA z14, **−** cannot zoom out to a blank level, while **+** advances 14 → 15 → 16 (16 is raster overzoom). After a fractional pinch zoom, verify **+** rounds up and **−** rounds down to the next integer; neither button moves the center. If an old saved view is below z14, **+** should return directly to z14. Then pan/zoom and reload to verify the last center/zoom restore *after* the chart. Restart from a Safari bookmark while offline and verify maps remain available. Also exercise first use without saved view, and incoming `?map=` links. Protect existing IndexedDB maps, localStorage and service-worker caches; do not clear browser data merely to test. The installed Home Screen PWA has a known separate geolocation denial. Safari background/locked-screen continuous tracking is not guaranteed.
+
+## Saved Views acceptance (Issue #2 draft PR)
+
+On a Mac Safari local Node preview or an iPhone Safari HTTPS branch preview, tap the small bottom-right **bookmark** button to open Saved Views. Confirm the popup is compact and dismisses via close or outside tap; with zero views, Go/Previous/Next/Replace/Rename/Delete must be disabled. Save two views with clearly different locations and zoom levels; close and reopen the popup to check persistence. Use Previous/Next to wrap past first/last **without moving the map**; use Go to change **both center and zoom** and automatically close the popup. Verify saving an eighth view works but a ninth cannot silently overwrite one. Explicitly Replace, Rename and Delete and confirm their persistence across page reload. Dragging afterward and returning via Saved Views must not trigger unwanted GPS-follow snap-back; a GPS bullseye click resumes the selected follow mode. Imported PMTiles must remain intact. Saved Views are localStorage data per origin, so testing on localhost and `gps.themauris.org` uses different collections; don't clear Safari storage as a test shortcut. A browser with blocked localStorage should remain usable.
 
 ## Storage, deployment and release safeguards
 

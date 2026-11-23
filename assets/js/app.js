@@ -10,12 +10,217 @@ const mapStore = localforage.createInstance({
 let layers = {};
 let wakeLock = null;
 
+// Follow preference belongs to the local browser origin; imported maps are untouched.
+const GPS_FOLLOW_KEY = "gpsFollowMode";
+const GPS_FOLLOW_MODES = ["off", "edge", "continuous"];
+const GPS_EDGE_MARGIN = 0.10;
+function readGpsFollowMode() {
+  try {
+    const stored = localStorage.getItem(GPS_FOLLOW_KEY);
+    return GPS_FOLLOW_MODES.includes(stored) ? stored : "edge";
+  } catch (error) {
+    return "edge";
+  }
+}
+let gpsFollowMode = readGpsFollowMode();
+let gpsFollowSuspended = false;
+let gpsRecenterOnNextFix = false;
+
+function setGpsFollowMode(mode) {
+  if (!GPS_FOLLOW_MODES.includes(mode)) return;
+  gpsFollowMode = mode;
+  gpsFollowSuspended = false;
+  try {
+    localStorage.setItem(GPS_FOLLOW_KEY, mode);
+  } catch (error) {
+    // The preference is best-effort when storage is blocked.
+  }
+}
+
+// A position is considered near the edge before it actually leaves the display.
+function gpsPositionNearEdge(latlng) {
+  const point = map.latLngToContainerPoint(latlng);
+  const size = map.getSize();
+  return point.x <= size.x * GPS_EDGE_MARGIN ||
+    point.x >= size.x * (1 - GPS_EDGE_MARGIN) ||
+    point.y <= size.y * GPS_EDGE_MARGIN ||
+    point.y >= size.y * (1 - GPS_EDGE_MARGIN);
+}
+
+function handleGpsPosition(latlng) {
+  if (!latlng) return;
+  if (gpsRecenterOnNextFix) {
+    gpsRecenterOnNextFix = false;
+    map.panTo(latlng, {animate: false});
+    return;
+  }
+  if (gpsFollowSuspended || gpsFollowMode === "off") return;
+  if (gpsFollowMode === "continuous" ||
+      (gpsFollowMode === "edge" && gpsPositionNearEdge(latlng))) {
+    map.panTo(latlng, {animate: false});
+  }
+}
+
 const map = L.map("map", {
   zoomSnap: L.Browser.mobile ? 0 : 1,
   maxZoom: 22,
   zoomControl: false,
   attributionControl: false
 });
+
+// User dragging is intentional inspection; do not pull the chart back until
+// the next bullseye click. Programmatic panTo does not emit dragstart.
+map.on("dragstart", () => {
+  gpsFollowSuspended = true;
+});
+map.on("locateactivate", () => {
+  gpsFollowSuspended = false;
+  gpsRecenterOnNextFix = true;
+});
+map.on("locatelocationfound", (event) => {
+  handleGpsPosition(event.latlng);
+});
+
+// Map view is a separate preference from the selected PMTiles base layer.
+// Do not save the initial fitWorld()/fitBounds() view during async map loading.
+const MAP_VIEW_KEY = "savedMapView";
+let mapViewReady = false;
+
+function readSavedMapView() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(MAP_VIEW_KEY));
+    if (!saved ||
+        !Number.isFinite(saved.lat) || saved.lat < -90 || saved.lat > 90 ||
+        !Number.isFinite(saved.lng) || saved.lng < -180 || saved.lng > 180 ||
+        !Number.isFinite(saved.zoom) || saved.zoom < 0 || saved.zoom > 22) {
+      return null;
+    }
+    return saved;
+  } catch (error) {
+    return null;
+  }
+}
+
+function restoreSavedMapView() {
+  const saved = readSavedMapView();
+  mapViewReady = true;
+  if (saved) {
+    map.setView([saved.lat, saved.lng], saved.zoom, {animate: false});
+  }
+}
+
+map.on("moveend", () => {
+  if (!mapViewReady) return;
+  const center = map.getCenter();
+  try {
+    localStorage.setItem(MAP_VIEW_KEY, JSON.stringify({
+      lat: center.lat,
+      lng: center.lng,
+      zoom: map.getZoom()
+    }));
+  } catch (error) {
+    // Browsers may restrict storage; keep the map usable without persistence.
+  }
+});
+
+// Named map views are stored separately from imported charts, GPS preferences,
+// and the automatic last-view location. The eight slots form a circular list.
+const SAVED_VIEWS_KEY = "namedMapViews";
+const SAVED_VIEWS_LIMIT = 8;
+let savedViewsCursor = 0;
+
+function validSavedView(view) {
+  return view && typeof view.name === "string" &&
+    view.name.trim().length > 0 && view.name.length <= 40 &&
+    Number.isFinite(view.lat) && view.lat >= -90 && view.lat <= 90 &&
+    Number.isFinite(view.lng) && view.lng >= -180 && view.lng <= 180 &&
+    Number.isFinite(view.zoom) && view.zoom >= 0 && view.zoom <= map.getMaxZoom();
+}
+
+function readNamedViews() {
+  try {
+    const data = JSON.parse(localStorage.getItem(SAVED_VIEWS_KEY));
+    if (!Array.isArray(data)) return [];
+    return data.filter(validSavedView).slice(0, SAVED_VIEWS_LIMIT).map(view => ({
+      name: view.name.trim(),
+      lat: view.lat,
+      lng: view.lng,
+      zoom: view.zoom
+    }));
+  } catch (error) {
+    return [];
+  }
+}
+
+function writeNamedViews(views) {
+  if (!Array.isArray(views) || views.length > SAVED_VIEWS_LIMIT ||
+      !views.every(validSavedView)) return false;
+  try {
+    localStorage.setItem(SAVED_VIEWS_KEY, JSON.stringify(views));
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+function captureNamedView(name) {
+  const label = typeof name === "string" ? name.trim().slice(0, 40) : "";
+  const center = map.getCenter();
+  const view = {name: label, lat: center.lat, lng: center.lng, zoom: map.getZoom()};
+  return validSavedView(view) ? view : null;
+}
+
+function saveNamedView(name, replaceIndex = null) {
+  const views = readNamedViews();
+  const view = captureNamedView(name);
+  if (!view) return false;
+  if (replaceIndex === null) {
+    if (views.length === SAVED_VIEWS_LIMIT) return false;
+    views.push(view);
+    if (!writeNamedViews(views)) return false;
+    savedViewsCursor = views.length - 1;
+  } else {
+    if (!Number.isInteger(replaceIndex) || replaceIndex < 0 ||
+        replaceIndex >= views.length) return false;
+    views[replaceIndex] = view;
+    if (!writeNamedViews(views)) return false;
+    savedViewsCursor = replaceIndex;
+  }
+  return true;
+}
+
+function renameNamedView(index, name) {
+  const views = readNamedViews();
+  const label = typeof name === "string" ? name.trim().slice(0, 40) : "";
+  if (!views[index] || !label) return false;
+  views[index].name = label;
+  return writeNamedViews(views);
+}
+
+function deleteNamedView(index) {
+  const views = readNamedViews();
+  if (!Number.isInteger(index) || index < 0 || index >= views.length) return false;
+  views.splice(index, 1);
+  if (!writeNamedViews(views)) return false;
+  savedViewsCursor = views.length ? Math.min(index, views.length - 1) : 0;
+  return true;
+}
+
+function cycleNamedView(direction) {
+  const views = readNamedViews();
+  if (!views.length || (direction !== 1 && direction !== -1)) return null;
+  savedViewsCursor = (savedViewsCursor + direction + views.length) % views.length;
+  return views[savedViewsCursor];
+}
+
+function goToNamedView(index) {
+  const view = readNamedViews()[index];
+  if (!view) return false;
+  // Navigating to a bookmarked area intentionally suspends auto-GPS following.
+  gpsFollowSuspended = true;
+  map.setView([view.lat, view.lng], view.zoom, {animate: false});
+  return true;
+}
 
 map.on("load", (e) => {
   loadSavedMaps();
@@ -30,19 +235,10 @@ map.on("baselayerchange", (e) => {
   });
   if (e.layer.options.bounds) {
     let bounds = e.layer.options.bounds;
-    map.setMaxBounds(null);
-    map.once("moveend", () => {
-      map.setMaxBounds(L.latLngBounds(bounds).pad(0.25));
-    });
-    map.fitBounds(bounds, {animate: false});
+    // Metadata bounds describe chart coverage, not a GPS movement limit.
+    // Clamp chart overview to its minimum native tile zoom.
     map.bounds = bounds;
-    controls.locateCtrl._isOutsideMapBounds = function() {
-      let llbounds = L.latLngBounds([bounds[0]], [bounds[1]]);
-      if (this._event === undefined) {
-        return false;
-      }
-      return !llbounds.contains(this._event.latlng);
-    }
+    fitChartCoverage(bounds, e.layer.options.chartMinZoom);
   }
 });
 
@@ -80,24 +276,220 @@ L.control.addfile = (opts) => {
   return new L.Control.AddFile(opts);
 }
 
-// Fit bounds control
-L.Control.Fitbounds = L.Control.extend({
-  onAdd: (map) => {
-    const div = L.DomUtil.create("div", "leaflet-bar leaflet-control");
-    div.innerHTML = `
-      <a class="leaflet-bar-part leaflet-bar-part-single fit-bounds-btn" title="Zoom To Map" onclick="if (map.bounds) {map.fitBounds(map.bounds, {animate: false})};">
-        <i class="icon-zoom_out_map"></i>
-      </a>
-    `;
-    L.DomEvent.on(div, "click", (e) => {
-      L.DomEvent.stopPropagation(e);
-    });
-    return div
+// A complete overview requires low-zoom tiles. Without them, fit as much
+// coverage as possible while staying at the archive's native minimum zoom.
+function fitChartCoverage(bounds, minNativeZoom) {
+  if (!bounds) return;
+  const chartBounds = L.latLngBounds(bounds);
+  const candidateZoom = map.getBoundsZoom(chartBounds);
+  const floor = Number.isFinite(minNativeZoom) ? minNativeZoom : 0;
+  const zoom = Math.min(map.getMaxZoom(), Math.max(candidateZoom, floor));
+  map.setView(chartBounds.getCenter(), zoom, {animate: false});
+}
+
+// Dedicated chart zoom buttons move to exact integer levels (one 2x step).
+// If a chart is active, do not request a lower zoom than its native tiles.
+function activeChartLayer() {
+  return Object.values(layers).find(layer =>
+    layer.options && layer.options.bounds && map.hasLayer(layer));
+}
+
+function chartZoomFloor() {
+  const layer = activeChartLayer();
+  if (!layer) return map.getMinZoom();
+  const nativeMin = Number(layer.options.chartMinZoom);
+  return Number.isFinite(nativeMin) ? Math.max(map.getMinZoom(), nativeMin) : map.getMinZoom();
+}
+
+function chartZoomStep(direction) {
+  if (direction !== 1 && direction !== -1) return;
+  const current = map.getZoom();
+  const floor = chartZoomFloor();
+  const ceiling = map.getMaxZoom();
+  if (direction < 0 && current <= floor) return;
+  const next = direction > 0 ?
+    Math.max(floor, Math.floor(current + 1e-8) + 1) :
+    Math.max(floor, Math.ceil(current - 1e-8) - 1);
+  const target = Math.min(ceiling, next);
+  if (Math.abs(target - current) > 1e-8) {
+    map.setZoom(target, {animate: false});
+  }
+}
+
+// Two independent, touch-sized + / - controls beside the bottom-right GPS control.
+L.Control.ChartZoom = L.Control.extend({
+  options: {position: "bottomright"},
+  onAdd: () => {
+    const wrap = L.DomUtil.create("div", "chart-zoom-control leaflet-control");
+    for (const [symbol, direction, title] of [
+      ["+", 1, "Zoom In (one chart level)"],
+      ["−", -1, "Zoom Out (one chart level)"]
+    ]) {
+      const btn = L.DomUtil.create("button", "chart-zoom-btn", wrap);
+      btn.type = "button";
+      btn.textContent = symbol;
+      btn.title = title;
+      btn.setAttribute("aria-label", title);
+      L.DomEvent.on(btn, "click", (event) => {
+        L.DomEvent.stop(event);
+        chartZoomStep(direction);
+      });
+    }
+    L.DomEvent.disableClickPropagation(wrap);
+    L.DomEvent.disableScrollPropagation(wrap);
+    return wrap;
   }
 });
 
-L.control.fitbounds = (opts) => {
-  return new L.Control.Fitbounds(opts);
+L.control.chartZoom = (options) => new L.Control.ChartZoom(options);
+
+// A single compact control opens a modal; no persistent panel obscures charts.
+L.Control.SavedViews = L.Control.extend({
+  options: {position: "bottomright"},
+  onAdd: () => {
+    const wrap = L.DomUtil.create("div", "leaflet-control");
+    const button = L.DomUtil.create("button", "saved-views-toggle", wrap);
+    button.type = "button";
+    button.textContent = "🔖";
+    button.title = "Saved Views";
+    button.setAttribute("aria-label", "Saved Views");
+    L.DomEvent.on(button, "click", (event) => {
+      L.DomEvent.stop(event);
+      showSavedViews();
+    });
+    L.DomEvent.disableClickPropagation(wrap);
+    L.DomEvent.disableScrollPropagation(wrap);
+    return wrap;
+  }
+});
+L.control.savedViews = options => new L.Control.SavedViews(options);
+
+// Keep all user-entered names out of HTML; populate textContent only.
+function showSavedViews() {
+  const views = readNamedViews();
+  if (views.length) savedViewsCursor = Math.min(savedViewsCursor, views.length - 1);
+  else savedViewsCursor = 0;
+  Swal.fire({
+    title: "Saved Views",
+    width: "min(340px, 94vw)",
+    showConfirmButton: false,
+    showCloseButton: true,
+    html: `
+      <div class="saved-views-dialog">
+        <div class="saved-views-navigator">
+          <button type="button" id="saved-prev" aria-label="Previous saved view">◀</button>
+          <div class="saved-views-name">
+            <strong id="saved-view-name">No saved views</strong>
+            <small id="saved-view-details">Save your current map center and zoom</small>
+          </div>
+          <button type="button" id="saved-next" aria-label="Next saved view">▶</button>
+        </div>
+        <button type="button" id="saved-go" class="saved-views-primary">Go to view</button>
+        <div class="saved-views-actions">
+          <button type="button" id="saved-add">Save current</button>
+          <button type="button" id="saved-replace">Replace</button>
+          <button type="button" id="saved-rename">Rename</button>
+          <button type="button" id="saved-delete">Delete</button>
+        </div>
+        <small id="saved-views-capacity"></small>
+      </div>
+    `,
+    didOpen: () => {
+      const el = id => document.getElementById(id);
+      const redraw = () => {
+        const entries = readNamedViews();
+        if (entries.length) savedViewsCursor %= entries.length;
+        else savedViewsCursor = 0;
+        const current = entries[savedViewsCursor];
+        el("saved-view-name").textContent = current ? current.name : "No saved views";
+        el("saved-view-details").textContent = current ?
+          `Zoom ${current.zoom.toFixed(2)} · ${savedViewsCursor + 1} of ${entries.length}` :
+          "Save your current map center and zoom";
+        el("saved-views-capacity").textContent =
+          `${entries.length} of ${SAVED_VIEWS_LIMIT} saved · wraps around`;
+        for (const id of ["saved-prev", "saved-next", "saved-go", "saved-replace",
+                            "saved-rename", "saved-delete"]) {
+          el(id).disabled = !current;
+        }
+        el("saved-add").disabled = entries.length >= SAVED_VIEWS_LIMIT;
+      };
+      const notifyFailure = () => Swal.fire({
+        icon: "error", title: "Saved Views",
+        text: "Couldn't save the change. Check browser storage permissions.",
+        confirmButtonText: "OK"
+      });
+      el("saved-prev").addEventListener("click", () => {
+        cycleNamedView(-1);
+        redraw();
+      });
+      el("saved-next").addEventListener("click", () => {
+        cycleNamedView(1);
+        redraw();
+      });
+      el("saved-go").addEventListener("click", () => {
+        if (goToNamedView(savedViewsCursor)) Swal.close();
+      });
+      el("saved-add").addEventListener("click", async () => {
+        const suggested = `View ${readNamedViews().length + 1}`;
+        const result = await Swal.fire({
+          title: "Save current map view",
+          input: "text", inputValue: suggested,
+          inputAttributes: {maxlength: "40", "aria-label": "Saved view name"},
+          showCancelButton: true,
+          inputValidator: value => !value.trim() ? "Enter a view name" : undefined
+        });
+        if (result.isConfirmed) {
+          if (saveNamedView(result.value)) showSavedViews();
+          else notifyFailure();
+        } else {
+          showSavedViews();
+        }
+      });
+      el("saved-replace").addEventListener("click", async () => {
+        const selected = readNamedViews()[savedViewsCursor];
+        if (!selected) return;
+        const result = await Swal.fire({
+          title: "Replace saved view?",
+          text: `Overwrite "${selected.name}" with the map's current center and zoom?`,
+          showCancelButton: true, confirmButtonText: "Replace"
+        });
+        if (result.isConfirmed) {
+          if (saveNamedView(selected.name, savedViewsCursor)) showSavedViews();
+          else notifyFailure();
+        } else showSavedViews();
+      });
+      el("saved-rename").addEventListener("click", async () => {
+        const selected = readNamedViews()[savedViewsCursor];
+        if (!selected) return;
+        const result = await Swal.fire({
+          title: "Rename saved view",
+          input: "text", inputValue: selected.name,
+          inputAttributes: {maxlength: "40", "aria-label": "Saved view name"},
+          showCancelButton: true,
+          inputValidator: value => !value.trim() ? "Enter a view name" : undefined
+        });
+        if (result.isConfirmed) {
+          if (renameNamedView(savedViewsCursor, result.value)) showSavedViews();
+          else notifyFailure();
+        } else showSavedViews();
+      });
+      el("saved-delete").addEventListener("click", async () => {
+        const selected = readNamedViews()[savedViewsCursor];
+        if (!selected) return;
+        const result = await Swal.fire({
+          title: "Delete saved view?",
+          text: `Delete "${selected.name}"? The map itself will be unchanged.`,
+          showCancelButton: true, confirmButtonText: "Delete",
+          confirmButtonColor: "#d33"
+        });
+        if (result.isConfirmed) {
+          if (deleteNamedView(savedViewsCursor)) showSavedViews();
+          else notifyFailure();
+        } else showSavedViews();
+      });
+      redraw();
+    }
+  });
 }
 
 // Save map control
@@ -123,19 +515,30 @@ const controls = {
     position: "topright"
   }),
 
-  zoomCtrl: L.control.fitbounds({
+  savedViewsCtrl: L.control.savedViews({
+    position: "bottomright"
+  }).addTo(map),
+
+  // Put the dedicated + / - controls under the GPS control on the right.
+  chartZoomCtrl: L.control.chartZoom({
     position: "bottomright"
   }).addTo(map),
 
   locateCtrl: L.control.locate({
     icon: "icon-gps_fixed",
     iconLoading: "spinner icon-gps_fixed",
-    setView: "untilPan",
+    // The plugin draws/tracks location; our application handles all panning.
+    setView: false,
+    clickBehavior: {
+      inView: "setView",
+      outOfView: "setView",
+      inViewNotFollowing: "setView"
+    },
     cacheLocation: true,
     position: "bottomright",
     flyTo: false,
-    // initialZoomLevel: 18,
-    keepCurrentZoomLevel: [15, 18],
+    // GPS locate pans to position while preserving the user-selected scale.
+    keepCurrentZoomLevel: true,
     circleStyle: {
       interactive: false
     },
@@ -154,8 +557,7 @@ const controls = {
       }
     },
     locateOptions: {
-      enableHighAccuracy: true,
-      maxZoom: 18
+      enableHighAccuracy: true
     },
     onLocationOutsideMapBounds(control) {
       control.stop();
@@ -203,6 +605,13 @@ const controls = {
   })
 };
 
+// A bullseye click always requests a one-shot recenter, while the position
+// marker continues to update. The plugin's clickBehavior handles cached fixes.
+controls.locateCtrl._link.addEventListener("click", () => {
+  gpsFollowSuspended = false;
+  gpsRecenterOnNextFix = !controls.locateCtrl._event;
+}, true);
+
 function switchBaseLayer(name) {
   let basemaps = Object.keys(layers);
   for (const layer of basemaps) {
@@ -223,12 +632,15 @@ function loadSavedMaps() {
     handleURLparams(keys);
   }).catch((err) => {
     console.log(err);
+    restoreSavedMapView();
   });
 }
 
 function handleURLparams(keys) {
   let urlParams = new URLSearchParams(window.location.search);
   if (urlParams.has("map")) {
+    // An explicit shared-map URL takes precedence over the last saved view.
+    mapViewReady = true;
     let key = urlParams.get("map");
     key = key.includes("www.dropbox.com") ? key.replace("www.dropbox.com", "dl.dropboxusercontent.com") : key;
     if (keys.includes(key)) {
@@ -312,6 +724,8 @@ function handleURLparams(keys) {
     } else {
       showInfo();
     }
+    // Base-layer selection may call fitBounds(); restore only afterward.
+    restoreSavedMapView();
   }
 }
 
@@ -500,6 +914,7 @@ function createRasterLayer(key, value, addToMap) {
     updateWhenIdle: false,
     maxZoom: map.getMaxZoom(),
     maxNativeZoom: Number(value.maxZoom),
+    chartMinZoom: Number(value.minZoom),
     detectRetina: true,
     attribution: value.attribution,
     version: value.version
@@ -508,7 +923,7 @@ function createRasterLayer(key, value, addToMap) {
   addRasterLayer(layer, value);
   if (addToMap) {
     map.addLayer(layer);
-    map.fitBounds(value.bounds);
+    fitChartCoverage(value.bounds, layer.options.chartMinZoom);
   }
 }
 
@@ -669,12 +1084,22 @@ function showInfo() {
       <p>Version: <b>${app.version}</b></p>
       <p>
         <form>
+          <label for="gpsFollowMode">GPS Follow:</label>
+          <select id="gpsFollowMode">
+            <option value="off" ${gpsFollowMode === "off" ? "selected" : ""}>Off (stationary map)</option>
+            <option value="edge" ${gpsFollowMode === "edge" ? "selected" : ""}>Follow at Edge (10% margin)</option>
+            <option value="continuous" ${gpsFollowMode === "continuous" ? "selected" : ""}>Continuous Follow</option>
+          </select><br>
+          <small>Dragging the chart pauses following until you tap the GPS bullseye.</small><br>
           <input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}>
           <label for="wakelockCheckbox"> Keep Screen Awake</label><br>
         </form>
       </p>
     `,
     didOpen: () => {
+      document.getElementById("gpsFollowMode").addEventListener("change", (event) => {
+        setGpsFollowMode(event.target.value);
+      });
       const checkbox = document.getElementById("wakelockCheckbox");
       checkbox.addEventListener("change", (e) => {
         if (e.target.checked) {
