@@ -206,3 +206,68 @@ test('chart overview executes zoom clamp for NOAA and other archive floors', () 
   context.runFit([[-1, -1], [1, 1]], 5);
   assert.equal(calls.at(-1).zoom, 5, 'other archives clamp to their own metadata');
 });
+
+
+test('explicit chart zoom buttons step to whole Leaflet zoom levels and respect chart floor', () => {
+  const begin = appSource.indexOf('function activeChartLayer()');
+  const end = appSource.indexOf('// Two independent, touch-sized', begin);
+  assert.ok(begin > 0 && end > begin);
+  const snippet = appSource.slice(begin, end);
+  const layer = {options: {bounds: [[37,-123],[39,-121]], chartMinZoom: 14}};
+  const calls = [];
+  const map = {
+    zoom: 14,
+    getZoom() { return this.zoom; },
+    getMinZoom() { return 0; },
+    getMaxZoom() { return 22; },
+    hasLayer(candidate) { return candidate === layer; },
+    setZoom(level) { this.zoom = level; calls.push(level); }
+  };
+  const context = {map, layers: {noaa: layer}, Number, Object, Math};
+  vm.runInNewContext(snippet + '\n;globalThis.zoomStep = chartZoomStep;', context);
+  const step = context.zoomStep;
+
+  step(-1);
+  assert.equal(map.zoom, 14, 'no blank zoom below NOAA level 14');
+  step(1);
+  assert.equal(map.zoom, 15, 'one click, one integer zoom level');
+  step(1);
+  assert.equal(map.zoom, 16, 'overzoom of a raster is still allowed');
+  map.zoom = 15.6;
+  step(-1);
+  assert.equal(map.zoom, 15, 'fractional pinch zoom rounds down on minus');
+  map.zoom = 15.2;
+  step(1);
+  assert.equal(map.zoom, 16, 'fractional pinch zoom rounds up on plus');
+  map.zoom = 10;
+  step(1);
+  assert.equal(map.zoom, 14, 'recovery from a previously stored empty zoom');
+  map.zoom = 22;
+  step(1);
+  assert.equal(map.zoom, 22, 'upper limit respected');
+  assert.ok(calls.length >= 4);
+
+  // The same buttons must obey a different archive's native zoom.
+  layer.options.chartMinZoom = 8;
+  map.zoom = 8;
+  step(-1);
+  assert.equal(map.zoom, 8);
+  map.zoom = 9;
+  step(-1);
+  assert.equal(map.zoom, 8);
+  // Without an active archive, the controls should operate normally.
+  map.hasLayer = () => false;
+  map.zoom = 8;
+  step(-1);
+  assert.equal(map.zoom, 7);
+});
+
+test('zoom buttons are accessible, discrete and independent of GPS locate behavior', () => {
+  assert.match(appSource, /chartZoomCtrl:\s*L\.control\.chartZoom/);
+  assert.match(appSource, /position:\s*"topleft"/);
+  assert.match(appSource, /btn\.setAttribute\("aria-label", title\)/);
+  assert.match(appSource, /chartZoomStep\(direction\)/);
+  assert.match(appSource, /L\.DomEvent\.disableClickPropagation\(wrap\)/);
+  const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
+  assert.match(css, /\.chart-zoom-btn\s*\{[\s\S]*?width:\s*56px;[\s\S]*?height:\s*56px;/);
+});
