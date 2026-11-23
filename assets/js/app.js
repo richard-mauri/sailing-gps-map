@@ -304,6 +304,11 @@ map.on("locateactivate", () => {
   updateGpsBullseye();
 });
 map.on("locatedeactivate", () => {
+  // Never show REC when the existing GPS watch has been stopped.
+  if (trackState === "recording") {
+    stopGpsTrack();
+    trackNotice = "GPS stopped — track preserved; Save before starting another";
+  }
   gpsLocateActive = false;
   gpsLastFix = null;
   gpsLastFixAt = 0;
