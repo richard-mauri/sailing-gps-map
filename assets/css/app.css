@@ -507,7 +507,12 @@ th, td {
 /* Imported route summary and Files picker on touch-sized devices. */
 .gps-panel-track-summary {margin-top: 3px; font-size: 12px; font-weight: 700;}
 #track-selected-summary {font-size: 12px; font-weight: 600; min-height: 1em;}
-#track-import {min-height: 44px;}
+/* Native file inputs retain trusted browser activation and keyboard access. */
+.compact-info-form .gpx-picker { display: grid; gap: 3px; min-width: 0; margin: 4px 0; }
+.compact-info-form .gpx-picker label { font-weight: 600; font-size: 13px; }
+.compact-info-form .gpx-picker input[type="file"] { box-sizing: border-box; display: block; width: 100%; min-width: 0; min-height: 44px; padding: 4px; font: 16px system-ui, sans-serif; border: 1px solid #bbb; border-radius: 6px; background: #fff; color: #222; }
+.compact-info-form .gpx-picker input[type="file"]::file-selector-button { min-height: 34px; }
+.compact-info-form .gpx-picker input[type="file"]:disabled { opacity: .4; }
 
 /* Compact Info dialog: selectors stay within the available width. */
 .compact-info-popup { max-width: calc(100vw - 24px); padding-bottom: 8px; }
