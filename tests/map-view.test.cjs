@@ -954,3 +954,36 @@ test('compact selectors preserve disabled-action guard and offline rotation load
   assert.ok(sw.includes(vendor));
   assert.ok(fs.existsSync(path.join(__dirname,'..',vendor)));
 });
+
+test('Info map chooser switches registered basemaps without fitting or clearing overlays', () => {
+  const start=appSource.indexOf('function switchBaseLayer(name)');
+  const end=appSource.indexOf('function loadSavedMaps()',start);
+  const noaa={options:{key:'noaa'}}, usgs={options:{key:'usgs'}};
+  const events=[], added=[];
+  const ctx={savedMapDetails:new Map([['noaa',{}],['usgs',{}]]),layers:{noaa,usgs},map:{hasLayer:()=>false,addLayer:l=>added.push(l),fire:(name,e)=>events.push([name,e.layer])}};
+  vm.runInNewContext(appSource.slice(start,end)+';globalThis.switchMap=switchBaseLayer;',ctx);
+  assert.equal(ctx.switchMap('unknown'),false);
+  assert.equal(ctx.switchMap('usgs'),true);
+  assert.deepEqual(added,[usgs]);
+  assert.deepEqual(events,[['baselayerchange',usgs]]);
+  assert.match(appSource,/id="info-map-select"/);
+  assert.match(appSource,/id="info-map-action"/);
+  assert.match(appSource,/id="info-overlays"/);
+  assert.doesNotMatch(appSource,/L\.control\.layers\(/);
+});
+test('rotation diagnostic is loopback-only and bypasses location events and recording', () => {
+  const start=appSource.indexOf('// Local browser diagnostic only:');
+  const end=appSource.indexOf('// Add file control',start);
+  assert.ok(start>=0 && end>start);
+  const make=hostname=>{
+    const map={bearing:0,setBearing(b){this.bearing=b},getBearing(){return this.bearing}};
+    const ctx={window:{location:{hostname}},map,gpsLocateActive:false,document:{querySelector:()=>null},applyMapOrientation:()=>map.setBearing(0)};
+    vm.runInNewContext(appSource.slice(start,end),ctx);return ctx;
+  };
+  assert.equal(make('gps.themauris.org').window.testTrackUp,undefined);
+  const ctx=make('127.0.0.1');
+  assert.equal(ctx.window.testTrackUp(90),270);
+  assert.equal(ctx.window.testTrackUp(null),0);
+  ctx.gpsLocateActive=true;
+  assert.throws(()=>ctx.window.testTrackUp(180),/Stop GPS/);
+});
