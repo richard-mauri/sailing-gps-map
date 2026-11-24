@@ -1754,10 +1754,14 @@ function showInfo() {
     title: "Sailing GPS Map",
     html: `
       <div class="compact-info-header"><img class="info-boat-photo" src="data:image/jpeg;base64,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" alt="Sailboat under sail">Version: <b>${app.version}</b> · <a href='javascript: showCredits();'>Open Source Credits</a></div>
-        <form class="compact-info-form">
+        <form class="compact-info-form" onsubmit="return false;">
+          <details class="info-section" id="info-section-maps"><summary>Maps</summary><div class="info-section-body">
           <div class="info-setting-row"><label for="info-map-select">Map</label><select id="info-map-select" aria-label="Choose imported map"></select></div>
           <div class="info-setting-row"><label for="info-map-action">Map actions</label><select id="info-map-action"><option value="">Map actions</option><option value="delete">Delete selected map</option></select></div>
           <div id="info-overlays" hidden></div>
+          <div class="gpx-picker"><label class="gpx-picker-button" for="info-map-import-file"><span>Import Map</span><input type="file" id="info-map-import-file" aria-label="Import Map"></label></div>
+          </div></details>
+          <details class="info-section" id="info-section-gps"><summary>GPS &amp; Orientation</summary><div class="info-section-body">
           <div class="info-setting-row"><label for="gpsFollowMode">GPS Follow</label>
           <select id="gpsFollowMode">
             <option value="off" ${gpsFollowMode === "off" ? "selected" : ""}>Off (stationary map)</option>
@@ -1769,8 +1773,8 @@ function showInfo() {
             <option value="track" ${mapOrientation === "track" ? "selected" : ""}>Track-up</option>
           </select></div>
           <small>Dragging pauses GPS follow until the bullseye is tapped.</small>
-          <fieldset class="track-info-controls">
-            <legend>Track Recording</legend>
+          </div></details>
+          <details class="info-section" id="info-section-recording"><summary>Track Recording</summary><div class="info-section-body">
             <div id="track-status" role="status"></div>
             <select id="recording-action" aria-label="Recording actions">
               <option value="">Recording actions</option>
@@ -1779,6 +1783,9 @@ function showInfo() {
               <option id="track-save" value="save">Save</option>
               <option id="track-discard" value="discard">Discard</option>
             </select>
+            <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground.</small>
+          </div></details>
+          <details class="info-section" id="info-section-tracks"><summary>Saved Tracks</summary><div class="info-section-body">
             <div class="track-saved-manager">
               <label for="track-saved-select">Saved tracks</label>
               <select id="track-saved-select" aria-label="Select a saved track"></select>
@@ -1794,10 +1801,8 @@ function showInfo() {
               <div class="gpx-import-result" id="track-import-result" role="status" aria-live="polite"></div>
             </div>
             </div>
-            <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground.</small>
-          </fieldset>
-          <fieldset class="track-info-controls">
-            <legend>Waypoints</legend>
+          </div></details>
+          <details class="info-section" id="info-section-waypoints"><summary>Waypoints</summary><div class="info-section-body">
             <div id="waypoint-status" role="status"></div>
             <label for="waypoint-filter">Visibility</label>
             <select id="waypoint-filter"><option value="all">Show all</option><option value="none">Hide all</option></select>
@@ -1815,11 +1820,21 @@ function showInfo() {
               <div class="gpx-import-result" id="waypoint-import-result" role="status" aria-live="polite"></div>
             </div>
             <small>Right-click or hold the chart to add a pin. GPX transfers waypoints between browsers; tracks are separate.</small>
-          </fieldset>
+          </div></details>
+          <details class="info-section" id="info-section-settings"><summary>Settings</summary><div class="info-section-body">
           <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}> Keep Screen Awake</label>
+          </div></details>
         </form>
     `,
     didOpen: () => {
+      const mapImport = document.getElementById("info-map-import-file");
+      mapImport.addEventListener("change", () => {
+        const file = mapImport.files?.[0];
+        mapImport.value = "";
+        if (!file) return;
+        Swal.close();
+        handleFile(file);
+      });
       const mapSelect = document.getElementById("info-map-select");
       const mapAction = document.getElementById("info-map-action");
       const placeholder = document.createElement("option");
@@ -1994,17 +2009,13 @@ function showInfo() {
     //   checkboxState = checkbox.checked;
     // },
     showCloseButton: true,
-    showConfirmButton: true,
-    confirmButtonText: "Import Map",
-    confirmButtonColor: "#3085d6",
+    showConfirmButton: false,
     cancelButtonText: "Learn More",
     showCancelButton: true,
     reverseButtons: true,
     footer: `<span style='font-size:smaller;'><i>Maps made available through this app are provided for informational and planning purposes only. Not responsible for the misuse or misrepresentation of any maps or this app.</i></span>`
   }).then((result) => {
-    if (result.isConfirmed) {
-      fileInput.click();
-    } else if (result.dismiss === Swal.DismissReason.cancel) {
+    if (result.dismiss === Swal.DismissReason.cancel) {
       window.open("https://github.com/bmcbride/gps-map", "_blank");
     }
   });
