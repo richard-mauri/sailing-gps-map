@@ -81,6 +81,7 @@ function receiveGpsFix(event) {
     speed: event.speed};
   gpsLastFixAt = Date.now();
   recordGpsTrackFix(event);
+  updateTrackOrientation(event);
   updateGpsPanel();
 }
 
@@ -149,8 +150,51 @@ const map = L.map("map", {
   zoomSnap: L.Browser.mobile ? 0 : 1,
   maxZoom: 22,
   zoomControl: false,
-  attributionControl: false
+  attributionControl: false,
+  rotate: true,
+  bearing: 0,
+  dragRotate: false,
+  touchRotate: false,
+  shiftKeyRotate: false,
+  rotateControl: false,
+  preventPageGestures: false
 });
+
+const ORIENTATION_KEY = "mapOrientation";
+function readMapOrientation() {
+  try { return localStorage.getItem(ORIENTATION_KEY) === "track" ? "track" : "north"; }
+  catch (error) { return "north"; }
+}
+let mapOrientation = readMapOrientation();
+let lastReliableCourse = null;
+function updateTrackOrientation(event) {
+  if (!event || !Number.isFinite(event.heading) || event.heading < 0 || event.heading >= 360 ||
+      !Number.isFinite(event.speed) || event.speed * GPS_MPH_PER_MPS < 1 ||
+      (Number.isFinite(event.accuracy) && (event.accuracy < 0 || event.accuracy > 30))) return;
+  const course = event.heading;
+  if (lastReliableCourse === null) lastReliableCourse = course;
+  else {
+    const delta = (course - lastReliableCourse + 540) % 360 - 180;
+    lastReliableCourse = (lastReliableCourse + 0.3 * delta + 360) % 360;
+  }
+  if (mapOrientation === "track") applyMapOrientation();
+}
+function applyMapOrientation() {
+  const bearing = mapOrientation === "track" && lastReliableCourse !== null ? (360 - lastReliableCourse) % 360 : 0;
+  if (typeof map.setBearing === "function") map.setBearing(bearing);
+  if (typeof document !== "undefined") {
+    const north = document.querySelector(".map-north-needle");
+    if (north) north.style.transform = `rotate(${bearing}deg)`;
+  }
+}
+function setMapOrientation(mode) {
+  if (mode !== "north" && mode !== "track") return;
+  if (mode === "track" && typeof map.setBearing !== "function") return;
+  mapOrientation = mode;
+  try { localStorage.setItem(ORIENTATION_KEY, mode); } catch (error) {}
+  applyMapOrientation();
+}
+
 
 // Foreground-only track recording reuses the GPS fix stream. A persisted
 // working draft survives a page reload, but is never auto-resumed after reload.
@@ -583,6 +627,8 @@ map.on("locatedeactivate", () => {
   gpsLocateActive = false;
   gpsLastFix = null;
   gpsLastFixAt = 0;
+  lastReliableCourse = null;
+  applyMapOrientation();
   updateGpsPanel();
   gpsFollowSuspended = false;
   gpsRecenterOnNextFix = false;
@@ -757,6 +803,16 @@ map.on("baselayerchange", (e) => {
 });
 
 map.fitWorld();
+if (typeof map.setBearing === "function") {
+  const northIndicator = L.control({position: "topleft"});
+  northIndicator.onAdd = () => {
+    const el = L.DomUtil.create("div", "map-north-indicator");
+    el.setAttribute("aria-label", "True north indicator");
+    el.innerHTML = '<span class="map-north-needle">↑<br>N</span>';
+    return el;
+  };
+  northIndicator.addTo(map);
+}
 
 // Add file control
 L.Control.AddFile = L.Control.extend({
@@ -1684,50 +1740,52 @@ function hideLoader() {
 function showInfo() {
   Swal.fire({
     customClass: {
-      icon: "info-icon",
+      popup: "compact-info-popup",
       title: "info-title"
     },
-    iconHtml: "<img src='assets/img/87.png'>",
-    title: "gpsmap.app",
+    title: "Sailing GPS Map",
     html: `
-      A simple, offline capable map viewer with GPS integration. <a href='javascript: showCredits();'>Open Source Credits</a>
-      <p>Version: <b>${app.version}</b></p>
-      <p>
-        <form>
-          <label for="gpsFollowMode">GPS Follow:</label>
+      <div class="compact-info-header">Version: <b>${app.version}</b> · <a href='javascript: showCredits();'>Open Source Credits</a></div>
+        <form class="compact-info-form">
+          <div class="info-setting-row"><label for="gpsFollowMode">GPS Follow</label>
           <select id="gpsFollowMode">
             <option value="off" ${gpsFollowMode === "off" ? "selected" : ""}>Off (stationary map)</option>
             <option value="edge" ${gpsFollowMode === "edge" ? "selected" : ""}>Follow at Edge (10% margin)</option>
             <option value="continuous" ${gpsFollowMode === "continuous" ? "selected" : ""}>Continuous Follow</option>
-          </select><br>
-          <small>Dragging the chart pauses following until you tap the GPS bullseye.</small><br>
+          </select></div>
+          <div class="info-setting-row"><label for="map-orientation">Orientation</label><select id="map-orientation" ${typeof map.setBearing !== "function" ? "disabled" : ""}>
+            <option value="north" ${mapOrientation === "north" ? "selected" : ""}>North-up</option>
+            <option value="track" ${mapOrientation === "track" ? "selected" : ""}>Track-up</option>
+          </select></div>
+          <small>Dragging pauses GPS follow until the bullseye is tapped.</small>
           <fieldset class="track-info-controls">
             <legend>Track Recording</legend>
             <div id="track-status" role="status"></div>
-            <div class="track-info-buttons">
-              <button type="button" id="track-start">Start</button>
-              <button type="button" id="track-stop">Stop</button>
-              <button type="button" id="track-save">Save</button>
-              <button type="button" id="track-discard">Discard</button>
-            </div>
+            <select id="recording-action" aria-label="Recording actions">
+              <option value="">Recording actions</option>
+              <option id="track-start" value="start">Start</option>
+              <option id="track-stop" value="stop">Stop</option>
+              <option id="track-save" value="save">Save</option>
+              <option id="track-discard" value="discard">Discard</option>
+            </select>
             <div class="track-saved-manager">
               <label for="track-saved-select">Saved tracks</label>
               <select id="track-saved-select" aria-label="Select a saved track"></select>
-              <div class="track-view-actions">
-                <button type="button" id="track-show">Show track</button>
-                <button type="button" id="track-export">Export GPX</button>
-              </div>
-              <button type="button" id="track-import">Import GPX</button>
+              <select id="saved-track-action" aria-label="Saved track actions">
+                <option value="">Saved track actions</option>
+                <option id="track-show" value="show">Show track</option>
+                <option id="track-export" value="export">Export GPX</option>
+                <option id="track-import" value="import">Import GPX</option>
+                <option id="track-delete" value="delete">Delete saved track</option>
+              </select>
               <input type="file" id="track-import-file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
               <div id="track-selected-summary" role="status"></div>
-              <button type="button" id="track-delete">Delete saved track</button>
             </div>
             <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground.</small>
           </fieldset>
           <input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}>
           <label for="wakelockCheckbox"> Keep Screen Awake</label><br>
         </form>
-      </p>
     `,
     didOpen: () => {
       const trackStatus = document.getElementById("track-status");
@@ -1768,7 +1826,17 @@ function showInfo() {
           "Hide track" : "Show track";
         selectedSummary.textContent = displayedTrackSummary();
       };
-      importButton.addEventListener("click", () => importFile.click());
+      const actionHandlers = new Map();
+      const bindAction = (option, handler) => actionHandlers.set(option, handler);
+      for (const id of ["recording-action", "saved-track-action"]) {
+        const select = document.getElementById(id);
+        select.addEventListener("change", () => {
+          const option = select.selectedOptions[0];
+          select.value = "";
+          if (option && !option.disabled) actionHandlers.get(option)?.();
+        });
+      }
+      bindAction(importButton, () => importFile.click());
       importFile.addEventListener("change", async () => {
         const file = importFile.files?.[0];
         importFile.value = "";
@@ -1788,21 +1856,21 @@ function showInfo() {
         }
       });
       savedSelect.addEventListener("change", redrawTrack);
-      showSaved.addEventListener("click", () => {
+      bindAction(showSaved, () => {
         const name = savedSelect.value;
         if (isSavedTrackDisplayed(name)) hideGpsTrack();
         else showSavedGpsTrack(name);
         redrawTrack();
       });
-      exportSaved.addEventListener("click", () => {
+      bindAction(exportSaved, () => {
         const name = savedSelect.value;
         if (!exportSavedGpsTrack(name)) {
           trackStatus.textContent = "GPX export unavailable — recording preserved";
         }
       });
-      start.addEventListener("click", () => { startGpsTrack(); redrawTrack(); });
-      stop.addEventListener("click", () => { stopGpsTrack(); redrawTrack(); });
-      discard.addEventListener("click", async () => {
+      bindAction(start, () => { startGpsTrack(); redrawTrack(); });
+      bindAction(stop, () => { stopGpsTrack(); redrawTrack(); });
+      bindAction(discard, async () => {
         const result = await Swal.fire({
           icon: "warning", title: "Discard unsaved track?",
           text: "This removes only the unsaved recording. Saved tracks are retained.",
@@ -1813,7 +1881,7 @@ function showInfo() {
           // SweetAlert replaces Info; user can reopen it to continue.
         }
       });
-      deleteSaved.addEventListener("click", async () => {
+      bindAction(deleteSaved, async () => {
         const name = savedSelect.value;
         if (!name || !readSavedTracks().some(t => t.name === name)) return;
         const result = await Swal.fire({
@@ -1825,7 +1893,7 @@ function showInfo() {
           await Swal.fire({icon: "warning", text: trackStatusText()});
         }
       });
-      save.addEventListener("click", async () => {
+      bindAction(save, async () => {
         const suggested = `Track ${new Date().toLocaleString()}`;
         const result = await Swal.fire({
           title: "Save Track",
@@ -1845,6 +1913,7 @@ function showInfo() {
       document.getElementById("gpsFollowMode").addEventListener("change", (event) => {
         setGpsFollowMode(event.target.value);
       });
+      document.getElementById("map-orientation").addEventListener("change", event => setMapOrientation(event.target.value));
       const checkbox = document.getElementById("wakelockCheckbox");
       checkbox.addEventListener("change", (e) => {
         if (e.target.checked) {
@@ -1881,6 +1950,7 @@ function showCredits() {
     showConfirmButton: false,
     title: "Open Source Credits",
     html: `<a href='https://leafletjs.com/' target='_blank'>Leaflet JS</a><br>
+          <a href='https://github.com/tomickigrzegorz/leaflet-rotate' target='_blank'>Leaflet Rotate (MIT)</a><br>
           <a href='https://github.com/domoritz/leaflet-locatecontrol' target='_blank'>Leaflet Locate</a><br>
           <a href='https://docs.protomaps.com/pmtiles/' target='_blank'>Protomaps PMTiles</a><br>
           <a href='https://localforage.github.io/localForage/' target='_blank'>localForage</a><br>
