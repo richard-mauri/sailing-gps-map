@@ -8,7 +8,7 @@ workbox.setConfig({
 workbox.precaching.precacheAndRoute([
   {url: 'index.html', revision: '11.24.26.3'},
   {url: 'manifest.json', revision: '02.19.25.1'},
-  {url: 'assets/js/app.js', revision: '11.24.26.15'},
+  {url: 'assets/js/app.js', revision: '11.24.26.16'},
   {url: 'assets/js/waypoints.js', revision: '11.24.26.5'},
   {url: 'assets/js/waypoints-ui.js', revision: '11.24.26.5'},
   {url: 'assets/css/app.css', revision: '11.24.26.8'},
