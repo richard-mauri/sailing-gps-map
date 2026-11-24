@@ -163,3 +163,6 @@ In normal iPhone Safari HTTPS preview and Mac Safari, open Info, tap the native 
 
 ### v1.4.1 — Issue #30 / PR #31
 FINISH applies the PATCH increment from 1.4.0 to 1.4.1, synchronizes the version assertion, and increments the app.js Workbox revision to 11.24.26.10. The owner authorized FINISH; actual Safari native chooser acceptance was not separately reported. Verify on normal Safari without clearing site data. Final exact-head CI and merge evidence are recorded in PR #31.
+
+## Issue #32 — compact Info acceptance
+On Mac and normal iPhone Safari, verify both compact GPX buttons open the native picker by direct interaction and no native filename placeholder appears. Cancel and retry; import valid and invalid files, verify independent nearby success/error messages, same-file retry and saved-track selection after import. Select two tracks with different metrics while showing only one; Info must describe the selected record, while the map strip describes the displayed record. Hide the line and verify Info still shows selected metrics. Test keyboard focus, touch, scrolling and stored-data retention; no clearing site data.
