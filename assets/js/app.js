@@ -700,7 +700,7 @@ function validSavedView(view) {
     view.name.trim().length > 0 && view.name.length <= 40 &&
     Number.isFinite(view.lat) && view.lat >= -90 && view.lat <= 90 &&
     Number.isFinite(view.lng) && view.lng >= -180 && view.lng <= 180 &&
-    Number.isFinite(view.zoom) && view.zoom >= 0 && view.zoom <= map.getMaxZoom();
+    Number.isFinite(view.zoom) && view.zoom >= 0 && view.zoom <= 22;
 }
 
 function readNamedViews() {
@@ -727,6 +727,63 @@ function writeNamedViews(views) {
   } catch (error) {
     return false;
   }
+}
+
+// Strict snapshot for transfers: never silently discard malformed stored views.
+function readNamedViewsForTransfer() {
+  try {
+    const raw = localStorage.getItem(SAVED_VIEWS_KEY);
+    const views = raw === null ? [] : JSON.parse(raw);
+    if (!Array.isArray(views) || views.length > SAVED_VIEWS_LIMIT || !views.every(validSavedView)) return null;
+    return {raw, views: views.map(v => ({name:v.name.trim(), lat:v.lat, lng:v.lng, zoom:v.zoom}))};
+  } catch (_) { return null; }
+}
+
+function savedViewsJson() {
+  const snapshot = readNamedViewsForTransfer();
+  return snapshot ? JSON.stringify({format:"sailing-gps-map-saved-views", version:1, views:snapshot.views}, null, 2) : null;
+}
+
+function importNamedViewsJson(text) {
+  const fail = error => ({ok:false,error,imported:0,skipped:0,rejected:0});
+  if (typeof text !== "string" || text.length > 65536) return fail("Invalid or oversized Saved Views file");
+  let data;
+  try { data = JSON.parse(text); } catch (_) { return fail("Invalid Saved Views JSON"); }
+  if (!data || data.format !== "sailing-gps-map-saved-views" || data.version !== 1 ||
+      !Array.isArray(data.views) || data.views.length > 256) return fail("Unsupported Saved Views file");
+  const snapshot = readNamedViewsForTransfer();
+  if (!snapshot) return fail("Existing Saved Views unreadable — nothing imported");
+  const merged = [...snapshot.views];
+  let imported=0, skipped=0, rejected=0;
+  for (const v of data.views) {
+    if (!validSavedView(v)) { rejected++; continue; }
+    const view = {name:v.name.trim(),lat:v.lat,lng:v.lng,zoom:v.zoom};
+    if (merged.some(x => x.name.toLowerCase() === view.name.toLowerCase() ||
+      (x.lat === view.lat && x.lng === view.lng && x.zoom === view.zoom))) { skipped++; continue; }
+    if (merged.length >= SAVED_VIEWS_LIMIT) { rejected++; continue; }
+    merged.push(view); imported++;
+  }
+  if (imported) {
+    try {
+      if (localStorage.getItem(SAVED_VIEWS_KEY) !== snapshot.raw || !writeNamedViews(merged))
+        return fail("Saved Views storage changed or blocked — nothing imported");
+    } catch (_) { return fail("Saved Views storage unavailable — nothing imported"); }
+  }
+  return {ok:true,imported,skipped,rejected};
+}
+
+function exportNamedViews() {
+  const json = savedViewsJson();
+  if (json === null) return false;
+  let url;
+  try {
+    url = URL.createObjectURL(new Blob([json], {type:"application/json"}));
+    const link = document.createElement("a");
+    link.href=url; link.download="saved-views.json"; link.style.display="none";
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return true;
+  } catch (_) { if (url) URL.revokeObjectURL(url); return false; }
 }
 
 function captureNamedView(name) {
@@ -1745,6 +1802,81 @@ function hideLoader() {
   document.getElementById("progress-bar").style.display = "none";
 }
 
+// The bookmark shortcut and Info share the same storage and navigation functions.
+function bindInfoSavedViews() {
+  const el = id => document.getElementById(id);
+  const select=el("info-view-select"), action=el("info-view-action"), result=el("info-views-result");
+  const fileInput=el("info-views-import"), exportButton=el("info-views-export");
+  const redraw = () => {
+    const snapshot=readNamedViewsForTransfer();
+    const entries=snapshot?.views || [];
+    select.replaceChildren();
+    entries.forEach((v,i) => {
+      const option=document.createElement("option");
+      option.value=String(i); option.textContent=v.name; select.appendChild(option);
+    });
+    savedViewsCursor=entries.length ? Math.min(savedViewsCursor,entries.length-1) : 0;
+    if (entries.length) select.value=String(savedViewsCursor);
+    select.disabled=!entries.length;
+    for (const option of action.options) {
+      option.disabled=!snapshot || (option.value==="save" ? entries.length>=SAVED_VIEWS_LIMIT :
+        option.value!=="" && !entries.length);
+    }
+    fileInput.disabled=!snapshot; exportButton.disabled=!snapshot || !entries.length;
+    el("info-views-capacity").textContent=snapshot ? entries.length+" of "+SAVED_VIEWS_LIMIT+" saved views" :
+      "Saved Views storage unreadable";
+  };
+  select.addEventListener("change",()=>{savedViewsCursor=Number(select.value);});
+  exportButton.addEventListener("click",()=>{result.textContent=exportNamedViews() ? "Saved Views export prepared" : "Could not export Saved Views";});
+  fileInput.addEventListener("change",async()=>{
+    const file=fileInput.files?.[0]; fileInput.value="";
+    if (!file) return;
+    if (!/\.json$/i.test(file.name) || file.size>65536) {result.textContent="Choose a JSON file no larger than 64 KB";return;}
+    try {
+      const imported=importNamedViewsJson(await file.text());
+      redraw();
+      result.textContent=imported.ok ? "Imported "+imported.imported+", skipped "+imported.skipped+", rejected "+imported.rejected : imported.error;
+    } catch (_) {result.textContent="Could not read Saved Views file";}
+  });
+  action.addEventListener("change",async()=>{
+    const value=action.value; action.value="";
+    const snapshot=readNamedViewsForTransfer();
+    if (!snapshot) return;
+    const index=Number(select.value), selected=snapshot.views[index];
+    if (value==="go") {if(selected && goToNamedView(index)) Swal.close();return;}
+    if (value==="save" && snapshot.views.length>=SAVED_VIEWS_LIMIT) return;
+    if (value!=="save" && !selected) return;
+    let response;
+    if (value==="save" || value==="rename") {
+      response=await Swal.fire({title:value==="save"?"Save current map view":"Rename saved view",input:"text",
+        inputValue:value==="save"?"View "+(snapshot.views.length+1):selected.name,
+        inputAttributes:{maxlength:"40"},showCancelButton:true,
+        inputValidator:v=>!v.trim()?"Enter a view name":undefined});
+    } else if (value==="replace" || value==="delete") {
+      response=await Swal.fire({title:value==="replace"?"Replace saved view?":"Delete saved view?",
+        text:value==="replace"?"Overwrite "+selected.name+" with the current map center and zoom?":"Delete "+selected.name+"? The map is unchanged.",
+        showCancelButton:true,confirmButtonText:value==="replace"?"Replace":"Delete"});
+    } else return;
+    let ok=true;
+    if (response.isConfirmed) {
+      const latest=readNamedViewsForTransfer();
+      ok=!!latest && latest.raw===snapshot.raw;
+      if (ok) {
+        if(value==="save") ok=saveNamedView(response.value);
+        else if(value==="rename") ok=renameNamedView(index,response.value);
+        else if(value==="replace") ok=saveNamedView(selected.name,index);
+        else ok=deleteNamedView(index);
+      }
+    }
+    showInfo();
+    const section=document.getElementById("info-section-views");
+    if(section) section.open=true;
+    const notice=document.getElementById("info-views-result");
+    if(notice && !ok) notice.textContent="Saved Views change failed — existing views preserved";
+  });
+  redraw();
+}
+
 function showInfo() {
   Swal.fire({
     customClass: {
@@ -1820,6 +1952,19 @@ function showInfo() {
               <div class="gpx-import-result" id="waypoint-import-result" role="status" aria-live="polite"></div>
             </div>
             <small>Right-click or hold the chart to add a pin. GPX transfers waypoints between browsers; tracks are separate.</small>
+          </div></details>
+          <details class="info-section" id="info-section-views"><summary>Saved Views</summary><div class="info-section-body">
+            <div id="info-views-capacity" role="status"></div>
+            <label for="info-view-select">Saved views</label>
+            <select id="info-view-select"></select>
+            <select id="info-view-action" aria-label="Saved view actions">
+              <option value="">Saved view actions</option><option value="go">Go to view</option>
+              <option value="save">Save current view</option><option value="replace">Replace</option>
+              <option value="rename">Rename</option><option value="delete">Delete</option>
+            </select>
+            <button type="button" class="info-view-export" id="info-views-export">Export Views JSON</button>
+            <div class="gpx-picker"><label class="gpx-picker-button" for="info-views-import"><span>Import Views JSON</span><input type="file" id="info-views-import" aria-label="Import Views JSON" aria-describedby="info-views-result"></label></div>
+            <div class="gpx-import-result" id="info-views-result" role="status" aria-live="polite"></div>
           </div></details>
           <details class="info-section" id="info-section-settings"><summary>Settings</summary><div class="info-section-body">
           <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}> Keep Screen Awake</label>
@@ -1991,6 +2136,7 @@ function showInfo() {
       });
       redrawTrack();
       globalThis.bindWaypointInfo?.();
+      bindInfoSavedViews();
       document.getElementById("gpsFollowMode").addEventListener("change", (event) => {
         setGpsFollowMode(event.target.value);
       });
