@@ -96,3 +96,5 @@ The Info dialog exposes separate visible native file inputs for tracks and waypo
 
 ## Compact Info GPX controls and selected statistics — Issue #32
 The native file input is still the directly activated control, but is transparent over a compact labeled button surface. Focus remains on the actual input, with a visible focus outline. No scripted click or restrictive accept filter. Each GPX importer has a separate live result line immediately below its button, blank before selection. The Info track metrics now describe the selected saved record, independent of whether it is displayed; the map instrument still describes only the visible saved track. No parser or storage schema changes.
+
+The Info dialog groups the existing controls into six independent native details/summary sections, initially closed on each opening. Section toggling only affects presentation; it does not detach controls or mutate GPS, recording, map or storage state. The Maps section contains a direct native file input calling the existing handleFile path after closing Info; cancellation leaves Info open. Learn More, photo, version, credits and disclaimer remain.
