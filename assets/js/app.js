@@ -1,5 +1,5 @@
 const app = {
-  version: "1.2.0"
+  version: "1.2.1"
 }
 
 const mapStore = localforage.createInstance({
@@ -750,9 +750,9 @@ map.on("baselayerchange", (e) => {
   if (e.layer.options.bounds) {
     let bounds = e.layer.options.bounds;
     // Metadata bounds describe chart coverage, not a GPS movement limit.
-    // Clamp chart overview to its minimum native tile zoom.
+    // Retain the current geographic viewport.
     map.bounds = bounds;
-    fitChartCoverage(bounds, e.layer.options.chartMinZoom);
+    // Preserve the current viewport when switching basemaps.
   }
 });
 
