@@ -1,17 +1,11 @@
 # CURRENT_WORK — Sailing GPS Map
 
 **Updated:** 2026-11-24
-**Repository:** https://github.com/richard-mauri/sailing-gps-map
-**Integration branch:** `gh-pages`
-**Verified baseline:** `bf4ab0d5cf25b4476fb24f4dbdffa4a5a59452d0` — PR #25 merged; Info still reports 1.2.1.
-**Active scope:** [Issue #26](https://github.com/richard-mauri/sailing-gps-map/issues/26), branch `fix/issue-26-version-1.3.0`, version-only correction to 1.3.0 for the already merged MINOR feature increment. Owner explicitly authorized version update. No additional version increment at FINISH. Exact-head CI and owner-authorized merge pending; PR is authoritative for final SHA/run.
+**Baseline:** gh-pages v1.3.0, b62458d66c8563a60a9a031667bc25316813c5eb (PR #27; prior exact-head CI #268).
+**Active scope:** [Issue #28](https://github.com/richard-mauri/sailing-gps-map/issues/28), branch `feature/issue-28-offline-waypoints`. Homepage merged policy v1.2.2 read. NEXT authorizes implementation and draft PR, not promotion.
 
-PR #25 (Issue #24 closed) delivered Track-up, north indicator, compact Info, owner boat photo, map selector/deletion and GeoJSON overlay controls in Info, loopback rotation diagnostic. CI #258 passed head 9c576686; owner confirmed North-up tracking on iPhone. Track-up live behavior and saved-track retention on production remain unverified. Previous track missing from preview dropdown may reflect separate origin storage; save code appends. No track logic change in this correction. Verify prior tracks in production before recording a uniquely named new one.
+**Candidate:** Offline waypoint pins, five categories, GPS marking, inspection/edit/delete, visibility, GPX one/all import/export, bounded validation and merge. New waypoint store and filter separate from existing browser keys. Files: waypoint model/UI scripts, app.js, CSS, index.html, service-worker.js, CI, waypoint tests and affected docs. Runtime version stays 1.3.0 until FINISH authorizes MINOR 1.4.0; preview cache revisions changed for modified assets.
 
-**Files:** app.js version 1.2.1 → 1.3.0; service-worker.js app revision 11.24.26.4 → 11.24.26.5; DEVELOPMENT.md, CURRENT_WORK.md and tests/map-view.test.cjs (literal version assertion synchronized to 1.3.0). No new behavior or storage migration. Current merged Homepage policy v1.2.0 read; no duplicate increment at FINISH.
+**Verification:** existing regression suite plus waypoint tests; exact PR head and CI run authoritative in PR body. Owner Mac/iPhone secure-context acceptance pending; preview storage separate from production. Actual production saved-track retention remains unverified; never clear site data. No new network dependencies.
 
-**Protected data:** localForage maps/saved_maps, NOAA/USGS archives, gpsSavedTracks, gpsTrackDraft, map, savedMapView, namedMapViews, gpsFollowMode, mapOrientation, GPX backups and browser state. Never clear Safari site data. Mac owner-local status inaccessible. No Cloudflare/DNS/tunnel configuration, private credentials, SailingGo cache, tag or release changes.
-
-**Verification:** CI #264 failed only on the prior literal version assertion; corrected in fd22b793. Required CI on exact final head, verify Info displays 1.3.0 after service worker update. Owner iPhone USGS import and viewport preservation previously confirmed; offline reopening remains unverified. Preview origin storage separate from production.
-
-**Future scope:** optional online Streets, Hybrid vector road overlay, lower-zoom NOAA overview remain unapproved. Standalone USGS Go v6 archive 186.1 MB, 11,693 z14–15 tiles matching NOAA footprint; archives remain in owner Downloads, not committed.
+**Data safety:** NOAA/USGS archives, localForage maps, existing tracks/drafts/views/settings and SailingGo cache untouched by intended changes. Owner-local tree inaccessible to remote agent; owner checks local work. No production configuration, deployment, tag, release or merge authorized.
