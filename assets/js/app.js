@@ -1780,6 +1780,24 @@ function showInfo() {
             </div>
             <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground.</small>
           </fieldset>
+          <fieldset class="track-info-controls">
+            <legend>Waypoints</legend>
+            <div id="waypoint-status" role="status"></div>
+            <label for="waypoint-filter">Visibility</label>
+            <select id="waypoint-filter"><option value="all">Show all</option><option value="none">Hide all</option></select>
+            <label for="waypoint-select">Saved waypoints</label>
+            <select id="waypoint-select"></select>
+            <select id="waypoint-action" aria-label="Waypoint actions">
+              <option value="">Waypoint actions</option>
+              <option value="mark">Mark current GPS position</option>
+              <option value="inspect">Inspect / edit / delete</option>
+              <option value="export-one">Export selected GPX</option>
+              <option value="export-all">Export all GPX</option>
+              <option value="import">Import waypoint GPX</option>
+            </select>
+            <input type="file" id="waypoint-import-file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+            <small>Right-click or hold the chart to add a pin. GPX transfers waypoints between browsers; tracks are separate.</small>
+          </fieldset>
           <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}> Keep Screen Awake</label>
         </form>
     `,
@@ -1939,6 +1957,7 @@ function showInfo() {
         }
       });
       redrawTrack();
+      globalThis.bindWaypointInfo?.();
       document.getElementById("gpsFollowMode").addEventListener("change", (event) => {
         setGpsFollowMode(event.target.value);
       });
