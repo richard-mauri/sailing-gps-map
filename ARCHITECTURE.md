@@ -93,3 +93,6 @@ Imported raster maps are listed in Info with a separate confirmed deletion actio
 
 ## Native GPX file selection — Issue #30
 The Info dialog exposes separate visible native file inputs for tracks and waypoints, each explicitly labeled and directly activated by the browser. Neither picker depends on a select change event or scripted click. File-type filtering occurs in the existing validated change handlers rather than a restrictive native accept filter (to accommodate iOS Files type recognition); non-GPX and oversized files remain rejected. Both inputs reset after selection for retry. The waypoint picker is disabled if its collection cannot be read. No parser or storage schema changes.
+
+## Compact Info GPX controls and selected statistics — Issue #32
+The native file input is still the directly activated control, but is transparent over a compact labeled button surface. Focus remains on the actual input, with a visible focus outline. No scripted click or restrictive accept filter. Each GPX importer has a separate live result line immediately below its button, blank before selection. The Info track metrics now describe the selected saved record, independent of whether it is displayed; the map instrument still describes only the visible saved track. No parser or storage schema changes.
