@@ -1,0 +1,218 @@
+/* Map and Info UI for the offline waypoint store. */
+(function () {
+  "use strict";
+  const W = globalThis.GpsWaypoints;
+  let state = W.read(localStorage);
+  let filter = "all";
+  try {
+    const stored = localStorage.getItem("gpsWaypointFilter");
+    if (stored === "none" || stored === "all" || Object.hasOwn(W.categories, stored)) filter = stored;
+  } catch (_) {}
+  const group = L.layerGroup().addTo(map);
+  const refresh = () => {
+    group.clearLayers();
+    for (const w of state.records) {
+      if (filter === "none" || (filter !== "all" && filter !== w.category)) continue;
+      const category = W.categories[w.category];
+      const icon = L.divIcon({className: "gps-waypoint-icon",
+        html: '<span style="background:' + category.color + '">' + category.icon + '</span>',
+        iconSize: [34, 34], iconAnchor: [17, 17]});
+      const marker = L.marker([w.lat, w.lon], {icon, title: w.name, alt: w.name,
+        bubblingMouseEvents: false, rotation: 0, rotateWithView: false});
+      marker.on("click", () => inspect(w.id));
+      marker.addTo(group);
+    }
+  };
+  const report = text => Swal.fire({icon: "warning", title: "Waypoints", text});
+  function reload() { state = W.read(localStorage); refresh(); }
+  function apply(result) {
+    if (!result.ok) { report(result.error); return false; }
+    state = {ok: true, records: result.records}; refresh(); return true;
+  }
+  function setFilter(value) {
+    try { localStorage.setItem("gpsWaypointFilter", value); }
+    catch (_) { return false; }
+    filter = value; refresh(); return true;
+  }
+  async function edit(position, id) {
+    reload();
+    if (!state.ok) return report(state.error);
+    const before = state;
+    const existing = id ? before.records.find(w => w.id === id) : null;
+    if (id && !existing) return report("Waypoint no longer exists");
+    if (!id && before.records.length >= W.LIMIT) return report("Waypoint collection is full");
+    const lat = existing ? existing.lat : position.lat;
+    const lon = existing ? existing.lon : position.lon;
+    if (!W.coordinate(lat, lon)) return report("Invalid waypoint position");
+    const result = await Swal.fire({
+      title: existing ? "Edit waypoint" : "Add waypoint",
+      html: '<div class="waypoint-editor"><p id="wp-coordinates"></p>' +
+        '<label for="wp-name">Name</label><input id="wp-name" maxlength="80" class="swal2-input">' +
+        '<label for="wp-category">Category</label><select id="wp-category"></select>' +
+        '<label for="wp-notes">Notes (optional)</label><textarea id="wp-notes" maxlength="1000"></textarea></div>',
+      showCancelButton: true, showCloseButton: true, confirmButtonText: "Save",
+      didOpen: () => {
+        const popup = Swal.getPopup();
+        popup.querySelector("#wp-coordinates").textContent = lat.toFixed(6) + ", " + lon.toFixed(6);
+        popup.querySelector("#wp-name").value = existing?.name || "";
+        popup.querySelector("#wp-notes").value = existing?.notes || "";
+        const select = popup.querySelector("#wp-category");
+        for (const [key, cat] of Object.entries(W.categories)) select.add(new Option(cat.label, key));
+        select.value = existing?.category || "general";
+      },
+      preConfirm: () => {
+        const popup = Swal.getPopup();
+        const category = popup.querySelector("#wp-category").value;
+        const fields = {lat, lon, category, name: popup.querySelector("#wp-name").value.trim(),
+          notes: popup.querySelector("#wp-notes").value,
+          symbol: existing?.category === category ? existing.symbol : undefined};
+        const record = W.create(fields, existing?.id, existing?.created);
+        if (!record) { Swal.showValidationMessage("Enter a valid name and notes"); return false; }
+        const saved = W.save(localStorage, before, record, !!existing);
+        if (!saved.ok) { Swal.showValidationMessage(saved.error); return false; }
+        state = {ok: true, records: saved.records}; refresh(); return true;
+      }
+    });
+    return result.isConfirmed;
+  }
+  async function inspect(id) {
+    reload();
+    if (!state.ok) return report(state.error);
+    const before = state;
+    const w = before.records.find(item => item.id === id);
+    if (!w) return report("Waypoint no longer exists");
+    const result = await Swal.fire({
+      titleText: w.name,
+      html: '<div class="waypoint-editor"><p id="wp-detail"></p><p id="wp-created"></p><p id="wp-description"></p>' +
+        '<button type="button" id="wp-export">Export GPX</button></div>',
+      showCancelButton: true, showDenyButton: true, showCloseButton: true,
+      confirmButtonText: "Edit", denyButtonText: "Delete", cancelButtonText: "Close",
+      didOpen: () => {
+        const popup = Swal.getPopup();
+        popup.querySelector("#wp-detail").textContent = W.categories[w.category].label + " · " + w.lat.toFixed(6) + ", " + w.lon.toFixed(6);
+        popup.querySelector("#wp-created").textContent = "Created: " + w.created;
+        popup.querySelector("#wp-description").textContent = w.notes;
+        popup.querySelector("#wp-export").onclick = () => {
+          if (!download([w], w.name)) Swal.showValidationMessage("GPX export unavailable");
+        };
+      }
+    });
+    if (result.isConfirmed) return edit(null, id);
+    if (result.isDenied) {
+      const confirm = await Swal.fire({title: "Delete waypoint?", text: w.name,
+        icon: "warning", showCancelButton: true, confirmButtonText: "Delete"});
+      if (confirm.isConfirmed) apply(W.remove(localStorage, before, id));
+    }
+  }
+  function download(records, name) {
+    const xml = W.toGpx(records);
+    if (!xml) return false;
+    let url;
+    try {
+      const blob = new Blob([xml], {type: "application/gpx+xml"});
+      url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url; link.download = filenameForSavedTrack(name);
+      link.style.display = "none"; document.body.appendChild(link);
+      link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      return true;
+    } catch (_) { if (url) URL.revokeObjectURL(url); return false; }
+  }
+  function bindInfo() {
+    reload();
+    const select = document.getElementById("waypoint-select");
+    const visibility = document.getElementById("waypoint-filter");
+    const action = document.getElementById("waypoint-action");
+    const fileInput = document.getElementById("waypoint-import-file");
+    const status = document.getElementById("waypoint-status");
+    const update = () => {
+      const chosen = select.value;
+      select.replaceChildren();
+      for (const w of state.records) select.add(new Option(w.name + " — " + W.categories[w.category].label, w.id));
+      if (state.records.some(w => w.id === chosen)) select.value = chosen;
+      select.disabled = !state.records.length;
+      for (const option of action.options) {
+        option.disabled = !state.ok || (["inspect", "export-one", "export-all"].includes(option.value) && !state.records.length);
+      }
+      status.textContent = state.ok ? state.records.length + " saved waypoints" : state.error;
+    };
+    for (const [key, cat] of Object.entries(W.categories)) visibility.add(new Option(cat.label, key));
+    visibility.value = filter;
+    visibility.onchange = () => {
+      if (!setFilter(visibility.value)) {
+        visibility.value = filter; status.textContent = "Could not save visibility preference";
+      }
+    };
+    action.onchange = () => {
+      const value = action.value; action.value = "";
+      if (value === "mark") {
+        const position = W.currentPosition(gpsLocateActive, gpsLastFix, gpsLastFixAt, Date.now(), GPS_FIX_STALE_MS);
+        if (!position) { status.textContent = "A current valid GPS fix is required"; return; }
+        edit(position);
+      } else if (value === "inspect") inspect(select.value);
+      else if (value === "import") fileInput.click();
+      else if (value === "export-all" || value === "export-one") {
+        const latest = W.read(localStorage);
+        const records = value === "export-all" ? latest.records : latest.records.filter(w => w.id === select.value);
+        if (!latest.ok || !download(records, value === "export-all" ? "waypoints" : records[0]?.name)) status.textContent = "GPX export unavailable";
+      }
+    };
+    fileInput.onchange = async () => {
+      const file = fileInput.files?.[0]; fileInput.value = "";
+      if (!file) return;
+      if (file.size > W.MAX_BYTES || !/\.gpx$/i.test(file.name)) {
+        status.textContent = "Choose a GPX file no larger than 2 MB"; return;
+      }
+      try {
+        const parsed = W.parseGpx(await file.text());
+        if (parsed.error) { status.textContent = parsed.error; return; }
+        const result = W.merge(localStorage, W.read(localStorage), parsed.records, parsed.rejected);
+        if (result.ok) { state = {ok: true, records: result.records}; refresh(); update(); }
+        status.textContent = (result.ok ? "" : result.error + " · ") +
+          "Imported " + result.imported + ", skipped " + result.skipped + ", rejected " + result.rejected;
+      } catch (_) { status.textContent = "Could not import GPX; existing waypoints preserved"; }
+    };
+    update();
+  }
+  // Leaflet contextmenu is used only for mouse input. Touch holds are tracked
+  // separately and cancelled on motion, multiple fingers, zoom or drag.
+  const container = map.getContainer();
+  const isChart = target => target && !target.closest(".leaflet-control, .leaflet-marker-icon, .leaflet-interactive, .leaflet-popup");
+  let hold = null, timer = null, touchUntil = 0;
+  function cancelHold() { clearTimeout(timer); timer = null; hold = null; }
+  container.addEventListener("touchstart", event => {
+    touchUntil = Date.now() + 1200;
+    cancelHold();
+    if (event.touches.length !== 1 || !isChart(event.target) || Swal.isVisible()) return;
+    const t = event.touches[0];
+    hold = {x: t.clientX, y: t.clientY, id: t.identifier};
+    timer = setTimeout(() => {
+      if (!hold || Swal.isVisible()) return;
+      const point = map.mouseEventToContainerPoint({clientX: hold.x, clientY: hold.y});
+      const latlng = map.containerPointToLatLng(point);
+      cancelHold(); touchUntil = Date.now() + 1200;
+      edit({lat: latlng.lat, lon: map.wrapLatLng(latlng).lng});
+    }, 650);
+  }, {passive: true});
+  container.addEventListener("touchmove", event => {
+    if (!hold) return;
+    const t = event.touches[0];
+    if (event.touches.length !== 1 || t.identifier !== hold.id ||
+        Math.hypot(t.clientX - hold.x, t.clientY - hold.y) > 9) cancelHold();
+  }, {passive: true});
+  for (const event of ["touchend", "touchcancel"]) container.addEventListener(event, () => {
+    touchUntil = Date.now() + 1200; cancelHold();
+  }, {passive: true});
+  map.on("dragstart zoomstart movestart", cancelHold);
+  map.on("contextmenu", event => {
+    if (Date.now() < touchUntil || Swal.isVisible() || !isChart(event.originalEvent?.target)) return;
+    if (event.originalEvent?.button !== 2) return;
+    edit({lat: event.latlng.lat, lon: map.wrapLatLng(event.latlng).lng});
+  });
+  window.addEventListener("storage", event => {
+    if (event.key === W.KEY) reload();
+  });
+  globalThis.bindWaypointInfo = bindInfo;
+  refresh();
+})();

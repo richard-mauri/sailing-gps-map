@@ -1,0 +1,140 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const W = require("../assets/js/waypoints.js");
+const time = "2026-11-24T20:00:00.000Z";
+function record(id = "a", overrides = {}) {
+  return W.create({lat: 38.02, lon: -121.9, name: "Anchor", category: "anchorage", notes: "", ...overrides}, id, time);
+}
+function storage(initial = {}) {
+  const data = new Map(Object.entries(initial));
+  return {data, fail: false, getItem(k) {return data.get(k) ?? null;},
+    setItem(k,v) {if (this.fail) throw Error("quota"); data.set(k,v);}};
+}
+test("valid categories, zero coordinates, unicode and bounded fields", () => {
+  for (const category of Object.keys(W.categories)) assert.ok(record(category, {category, lat: 0, lon: 0, name: "🐟"}));
+  for (const invalid of [{lat: 91},{lon: -181},{lat:"38"},{lat:NaN},{name:" "},{name:"x".repeat(81)},{notes:"\u0000"},{category:"__proto__"},{notes:"\ud800"}]) assert.equal(record("bad",invalid),null);
+});
+test("create, edit, reload and delete preserve other storage", () => {
+  const s = storage({gpsSavedTracks:"tracks",gpsTrackDraft:"draft",map:"chart"});
+  assert.ok(W.save(s,W.read(s),record()).ok);
+  const before = W.read(s);
+  assert.equal(before.records[0].id,"a");
+  assert.ok(W.save(s,before,record("a",{name:"Updated"}),true).ok);
+  assert.equal(W.read(s).records[0].name,"Updated");
+  assert.ok(W.remove(s,W.read(s),"a").ok);
+  assert.deepEqual(W.read(s).records,[]);
+  assert.equal(s.data.get("gpsSavedTracks"),"tracks");
+  assert.equal(s.data.get("gpsTrackDraft"),"draft");
+  assert.equal(s.data.get("map"),"chart");
+});
+test("corrupt storage, duplicate IDs, stale writes and quota failures preserve data", () => {
+  const s = storage({[W.KEY]:"{bad"});
+  assert.equal(W.read(s).ok,false);
+  assert.equal(W.save(s,W.read(s),record()).ok,false);
+  assert.equal(s.data.get(W.KEY),"{bad");
+  s.data.delete(W.KEY);
+  const stale = W.read(s);
+  assert.ok(W.save(s,stale,record()).ok);
+  const raw = s.data.get(W.KEY);
+  assert.equal(W.save(s,stale,record("b")).ok,false);
+  assert.equal(W.save(s,W.read(s),record()).ok,false);
+  s.fail = true;
+  assert.equal(W.remove(s,W.read(s),"a").ok,false);
+  assert.equal(s.data.get(W.KEY),raw);
+});
+test("merge skips ID and normalized name/coordinate duplicates, rejects invalid records", () => {
+  const s = storage();
+  assert.ok(W.save(s,W.read(s),record()).ok);
+  const result = W.merge(s,W.read(s),[record("a",{name:"Different"}),record("b",{name:" anchor ",lat:38.0200001}),record("c",{name:"New"}),{}],1);
+  assert.deepEqual([result.imported,result.skipped,result.rejected],[1,2,2]);
+  assert.equal(W.read(s).records[0].name,"Anchor");
+  s.fail = true;
+  const raw = s.data.get(W.KEY);
+  const failed = W.merge(s,W.read(s),[record("d",{name:"Another"})]);
+  assert.equal(failed.ok,false);
+  assert.equal(failed.imported,0);
+  assert.equal(s.data.get(W.KEY),raw);
+});
+test("capacity is bounded without eviction", () => {
+  const s=storage(), records=Array.from({length:W.LIMIT},(_,i)=>record("id"+i,{name:"Pin "+i}));
+  assert.ok(W.write(s,W.read(s),records).ok);
+  assert.equal(W.save(s,W.read(s),record("overflow")).ok,false);
+  const result=W.merge(s,W.read(s),[record("overflow")]);
+  assert.equal(result.rejected,1);
+  assert.equal(W.read(s).records.length,W.LIMIT);
+});
+test("GPX export preserves fields and escapes XML", () => {
+  const w=record("id",{name:"A < B & \"C\"",notes:"<script>&\r\nhello",symbol:"Custom & icon"});
+  const xml=W.toGpx([w]);
+  assert.match(xml,/<gpx xmlns="http:\/\/www.topografix.com\/GPX\/1\/1"/);
+  assert.match(xml,/<wpt lat="38.02" lon="-121.9">/);
+  assert.match(xml,/<name>A &lt; B &amp; &quot;C&quot;<\/name>/);
+  assert.match(xml,/<desc>&lt;script&gt;&amp;&#13;\nhello<\/desc>/);
+  assert.match(xml,/<sym>Custom &amp; icon<\/sym>/);
+  assert.match(xml,/<type>Anchorage<\/type>/);
+  assert.match(xml,/<sgm:id>id<\/sgm:id>/);
+  assert.match(xml,/<time>2026-11-24T20:00:00.000Z<\/time>/);
+  assert.doesNotMatch(xml,/<trk>|<script>/);
+  assert.equal(W.toGpx([]),null);
+});
+// DOM fixture exercises the same traversal and validation used by Safari.
+// Real browser XML parser and file picker are additionally owner acceptance.
+const NS="http://www.topografix.com/GPX/1/1", EXT="urn:sailing-gps-map:waypoints:1";
+function node(name, value="", children=[], attrs={}, ns=NS) {
+  return {localName:name,namespaceURI:ns,textContent:value,children,getAttribute:k=>attrs[k]??null};
+}
+function parser(children, error=false) {
+  return class {parseFromString(){return {documentElement:node("gpx","",children),getElementsByTagNameNS:()=>error?[{}]:[]};}};
+}
+function wpt(children=[],attrs={lat:"38.02",lon:"-121.9"}) {return node("wpt","",children,attrs);}
+test("GPX parse preserves waypoint metadata and ignores track elements", () => {
+  const w=record("id",{name:"A < B & C",notes:"Note",symbol:"Custom"});
+  const nodes=[node("trk","",[node("trkpt")]),wpt([
+    node("name",w.name),node("desc",w.notes),node("sym",w.symbol),node("type","Anchorage"),node("time",w.created),
+    node("extensions","",[node("id",w.id,[],{},EXT)])
+  ])];
+  const parsed=W.parseGpx(W.toGpx([w]),parser(nodes),time,()=> "new");
+  assert.deepEqual(parsed.records,[w]);
+  assert.equal(parsed.rejected,0);
+});
+test("third-party optional metadata, invalid coordinates, DTD, malformed and oversized inputs", () => {
+  const parsed=W.parseGpx("<gpx/>",parser([wpt(),wpt([],{lat:"",lon:"0"}),wpt([],{lat:"1e2",lon:"0"})]),time,()=> "generated");
+  assert.equal(parsed.records[0].category,"general");
+  assert.equal(parsed.records[0].name,"Imported waypoint");
+  assert.equal(parsed.records[0].created,time);
+  assert.equal(parsed.rejected,2);
+  for(const xml of ["<!DOCTYPE gpx><gpx/>","<!ENTITY x 'x'>","x".repeat(W.MAX_BYTES+1)]) assert.ok(W.parseGpx(xml,parser([wpt()])).error);
+  assert.ok(W.parseGpx("<gpx/>",parser([],true)).error);
+  assert.ok(W.parseGpx("<gpx/>",parser([node("trk")])).error);
+  assert.ok(W.parseGpx("<gpx/>",parser(Array.from({length:501},()=>wpt()))).error);
+});
+test("mark requires a live in-range GPS fix, not center", () => {
+  const fix={latlng:{lat:38,lng:-121}};
+  assert.deepEqual(W.currentPosition(true,fix,1000,2000,60000),{lat:38,lon:-121});
+  assert.equal(W.currentPosition(false,fix,1000,2000,60000),null);
+  assert.equal(W.currentPosition(true,fix,1000,62000,60000),null);
+  assert.equal(W.currentPosition(true,{latlng:{lat:91,lng:0}},1000,2000,60000),null);
+});
+test("UI and offline wiring preserve track import and separate waypoint controls", () => {
+  const read=p=>fs.readFileSync(path.join(__dirname,"..",p),"utf8");
+  const app=read("assets/js/app.js"),ui=read("assets/js/waypoints-ui.js"),html=read("index.html"),sw=read("service-worker.js");
+  for(const id of ["waypoint-select","waypoint-filter","waypoint-action","waypoint-import-file","track-import-file"]) assert.ok(app.includes('id="'+id+'"'));
+  assert.match(app,/globalThis\.bindWaypointInfo\?\.\(\)/);
+  assert.match(ui,/L\.layerGroup\(\)\.addTo\(map\)/);
+  assert.match(ui,/bubblingMouseEvents: false/);
+  assert.match(ui,/touches\.length !== 1/);
+  assert.match(ui,/dragstart zoomstart movestart/);
+  assert.match(ui,/W\.currentPosition\(gpsLocateActive, gpsLastFix, gpsLastFixAt/);
+  assert.match(ui,/textContent = w\.notes/);
+  assert.ok(html.indexOf("assets/js/waypoints.js")<html.indexOf("assets/js/app.js"));
+  assert.ok(html.indexOf("assets/js/app.js")<html.indexOf("assets/js/waypoints-ui.js"));
+  for(const p of ["assets/js/waypoints.js","assets/js/waypoints-ui.js"]) assert.ok(sw.includes(p));
+});
+
+test('GPX decimal coordinates never use scientific notation', () => {
+  const xml=W.toGpx([record('tiny',{lat:1e-8,lon:-2e-7})]);
+  assert.match(xml, /lat="0\.00000001" lon="-0\.0000002"/);
+});

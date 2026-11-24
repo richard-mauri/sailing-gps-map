@@ -67,3 +67,6 @@ Below are a few of the Leaflet configurations I found useful on this project.
 Building a functional and useful mapping application on modern web technology is indeed possible! It may not necessarily be the best platform and certainly isn't as robust or powerful as the many native mapping applications available today, but it does showcase how far browser technology has advanced.
 
 Pre-rendered image tiles are still one of the absolute best mapping formats available. PMTiles package everything up in a nice portable format designed specifically for the web & browser.
+
+### Offline waypoints
+Right-click the chart on Mac or hold it on iPhone to add a named pin. Info → Waypoints offers Mark current GPS position, visibility/category filters, inspection, editing, confirmed deletion and GPX import/export. Waypoints remain in the current browser origin independently of charts and recorded tracks. Export GPX to Files/Downloads for backup or transfer; no automatic synchronization.
