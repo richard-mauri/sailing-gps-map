@@ -451,7 +451,8 @@ test('bottom GPS strip formats geographic coordinates and converts m/s to mph', 
   const start = appSource.indexOf('const GPS_MPH_PER_MPS');
   const end = appSource.indexOf('// This is the *actual* GPS/auto-follow state', start);
   assert.ok(start > 0 && end > start);
-  const ctx = {gpsLocateActive: false, Date, Number, document: undefined, recordGpsTrackFix() {}};
+  const orientationFixes = [];
+  const ctx = {gpsLocateActive: false, Date, Number, document: undefined, recordGpsTrackFix() {}, updateTrackOrientation(event) { orientationFixes.push(event); }};
   vm.runInNewContext(appSource.slice(start, end) +
     '\n;globalThis.gpsTest = {formatGpsPosition, formatGpsSpeed, gpsPanelData, receiveGpsFix};', ctx);
   const a = ctx.gpsTest;
@@ -466,6 +467,7 @@ test('bottom GPS strip formats geographic coordinates and converts m/s to mph', 
   ctx.gpsLocateActive = true;
   assert.equal(a.gpsPanelData().status, 'Acquiring GPS');
   a.receiveGpsFix({latlng: {lat: 38, lng: -121}, speed: 2});
+  assert.equal(orientationFixes.length, 1, 'existing GPS fix stream feeds orientation');
   assert.equal(a.gpsPanelData().speed, '4.5');
   assert.equal(a.gpsPanelData().position, '38.00000° N  121.00000° W');
   assert.match(a.gpsPanelData(Date.now() + 61000).status, /^GPS stale/);
