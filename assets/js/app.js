@@ -1521,63 +1521,72 @@ async function fetchFileChunked(url, metadata, header) {
   saveMap(file, name, url);
 }
 
-function saveMap(file, name, url) {
-  let p = new pmtiles.PMTiles(new pmtiles.FileSource(file));
-  p.getMetadata().then(metadata => {
-    if (metadata.format == "pbf" || metadata.vector_layers) {
-      Swal.fire({
-        icon: "error",
-        text: "Only raster tilesets are supported!",
-        showCloseButton: true,
-        showConfirmButton: false
-      });
-    } else {
-      p.getHeader().then(header => {
-        const key = url ? url : Date.now().toString();
-        const value = {
-          name: metadata.name ? metadata.name : name,
-          description: metadata.description ? metadata.description : "",
-          attribution: metadata.attribution ? metadata.attribution : "",
-          version: metadata.version ? metadata.version : "1",
-          bounds: [[header.minLat, header.minLon], [header.maxLat, header.maxLon]],
-          maxZoom: header.maxZoom,
-          minZoom: header.minZoom,
-          timestamp: Date.now(),
-          pmtiles: file
-        };
+// Report only the error class, never raw exception messages or file paths.
+function mapImportError(stage, error, file) {
+  const name = typeof error?.name === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(error.name) ?
+    error.name : "UnknownError";
+  const size = Number.isFinite(file?.size) ? " (" + formatSize(file.size) + ")" : "";
+  let text;
+  if (stage === "metadata" || stage === "header") {
+    text = "Could not read PMTiles " + stage + size + ". Check that the file is a complete, readable raster PMTiles archive.";
+  } else if (stage === "storage") {
+    text = "Could not save the map to browser storage" + size + ". Existing saved maps were not deleted. Try a normal Safari tab instead of Private Browsing and check available device storage. Do not clear website data.";
+    if (name === "QuotaExceededError") text = "Browser storage quota exceeded" + size + ". " + text;
+    else if (["SecurityError", "InvalidStateError", "NotAllowedError", "NotSupportedError"].includes(name)) text = "Browser storage unavailable or restricted. " + text;
+  } else {
+    text = "The archive was saved, but the map could not be displayed. Reopen the app and select the saved map. Do not delete existing data.";
+  }
+  return {icon: "error", title: "Map import failed", text: text + " Error: " + name,
+    showCloseButton: true, showConfirmButton: true, confirmButtonText: "OK"};
+}
 
-        mapStore.setItem(key, value).then((value) => {
-          createRasterLayer(key, value, true);
-          if (url) {
-            map.removeControl(controls.savemapCtrl);
-            if (layers.tempLayer) {
-              map.removeLayer(layers.tempLayer);
-            }
-          }
-          Swal.fire({
-            icon: "success",
-            text: "The map has been successfully saved to your device and can now be used offline!",
-            toast: true,
-            timer: 3000,
-            position: "center",
-            showCloseButton: false,
-            showConfirmButton: false
-          });
-          hideLoader();
-        }).catch((err) => {
-          Swal.fire({
-            icon: "error",
-            text: "Error saving map!",
-            toast: true,
-            timer: 2500,
-            position: "center",
-            showCloseButton: true,
-            showConfirmButton: false
-          });
-        });
-      });
+async function saveMap(file, name, url) {
+  let stage = "metadata";
+  try {
+    const p = new pmtiles.PMTiles(new pmtiles.FileSource(file));
+    const metadata = await p.getMetadata();
+    if (metadata.format == "pbf" || metadata.vector_layers) {
+      Swal.fire({icon: "error", text: "Only raster tilesets are supported!",
+        showCloseButton: true, showConfirmButton: true});
+      return false;
     }
-  });
+    stage = "header";
+    const header = await p.getHeader();
+    stage = "storage";
+    // Preserve the existing URL-update key; local imports get independent IDs.
+    const key = url ? url : Date.now().toString() + "-" +
+      Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("");
+    const value = {
+      name: metadata.name ? metadata.name : name,
+      description: metadata.description ? metadata.description : "",
+      attribution: metadata.attribution ? metadata.attribution : "",
+      version: metadata.version ? metadata.version : "1",
+      bounds: [[header.minLat, header.minLon], [header.maxLat, header.maxLon]],
+      maxZoom: header.maxZoom,
+      minZoom: header.minZoom,
+      timestamp: Date.now(),
+      pmtiles: file
+    };
+    const saved = await mapStore.setItem(key, value);
+    stage = "display";
+    createRasterLayer(key, saved, true);
+    if (url) {
+      map.removeControl(controls.savemapCtrl);
+      if (layers.tempLayer) map.removeLayer(layers.tempLayer);
+    }
+    Swal.fire({
+      icon: "success",
+      text: "The map has been successfully saved to your device and can now be used offline!",
+      toast: true, timer: 3000, position: "center",
+      showCloseButton: false, showConfirmButton: false
+    });
+    return true;
+  } catch (error) {
+    Swal.fire(mapImportError(stage, error, file));
+    return false;
+  } finally {
+    hideLoader();
+  }
 }
 
 function createRasterLayer(key, value, addToMap) {
@@ -1602,6 +1611,7 @@ function createRasterLayer(key, value, addToMap) {
 }
 
 function handleFile(file) {
+  if (!file) { hideLoader(); return; }
   showLoader();
   const name = file.name.split(".").slice(0, -1).join(".");
 
