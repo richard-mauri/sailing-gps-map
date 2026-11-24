@@ -553,3 +553,8 @@ th, td {
 .compact-info-form .info-section[open] > summary { border-bottom: 1px solid #ddd; }
 .compact-info-form .info-section-body { min-width: 0; padding: 6px 8px 8px; }
 .compact-info-form .info-section-body > small { display: block; margin-top: 5px; }
+
+.compact-info-form .info-view-export { box-sizing: border-box; width: 100%; min-height: 44px; margin-top: 5px; border: 1px solid #bbb; border-radius: 6px; background: #fff; color: #222; font: 600 14px system-ui,sans-serif; cursor: pointer; }
+.compact-info-form .info-view-export:disabled { opacity: .4; cursor: not-allowed; }
+#info-views-capacity { font-size: 13px; margin-bottom: 4px; }
+#info-view-action { margin-top: 4px; }
