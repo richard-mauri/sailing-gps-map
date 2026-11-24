@@ -866,17 +866,6 @@ map.on("baselayerchange", (e) => {
 });
 
 map.fitWorld();
-if (typeof map.setBearing === "function") {
-  const northIndicator = L.control({position: "topleft"});
-  northIndicator.onAdd = () => {
-    const el = L.DomUtil.create("div", "map-north-indicator");
-    el.setAttribute("aria-label", "True north indicator");
-    el.innerHTML = '<span class="map-north-needle">↑<br>N</span>';
-    return el;
-  };
-  northIndicator.addTo(map);
-}
-
 // Local browser diagnostic only: no synthetic location event or stored preference.
 if (["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)) {
   window.testTrackUp = course => {
@@ -895,26 +884,18 @@ if (["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)) {
 // Add file control
 L.Control.AddFile = L.Control.extend({
   onAdd: (map) => {
-    const iOS = ["iPad Simulator","iPhone Simulator","iPod Simulator","iPad","iPhone","iPod"].includes(navigator.platform) || (navigator.userAgent.includes("Mac") && "ontouchend" in document);
-    fileInput = L.DomUtil.create("input", "hidden");
-    fileInput.type = "file";
-    fileInput.accept = iOS ? "*" : ".pmtiles, .geojson";
-    fileInput.style.display = "none";
-
-    fileInput.addEventListener("change", function () {
-      const file = fileInput.files[0];
-      handleFile(file);
-      this.value = "";
-    }, false);
-
     const div = L.DomUtil.create("div", "leaflet-bar leaflet-control");
     div.innerHTML = `
-      <a class="leaflet-bar-part leaflet-bar-part-single file-control-btn" title="App Info" onclick="showInfo();">
+      <a class="leaflet-bar-part leaflet-bar-part-single file-control-btn" href="#" role="button" aria-label="App Info" title="App Info">
         <i class="icon-info_outline"></i>
       </a>
     `;
     L.DomEvent.on(div, "click", (e) => {
-      L.DomEvent.stopPropagation(e);
+      L.DomEvent.stop(e);
+      showInfo();
+    });
+    div.querySelector("a").addEventListener("keydown", event => {
+      if (event.key === " ") { event.preventDefault(); showInfo(); }
     });
     return div
   }
@@ -1042,155 +1023,6 @@ L.Control.ChartZoom = L.Control.extend({
 
 L.control.chartZoom = (options) => new L.Control.ChartZoom(options);
 
-// A single compact control opens a modal; no persistent panel obscures charts.
-L.Control.SavedViews = L.Control.extend({
-  options: {position: "bottomright"},
-  onAdd: () => {
-    const wrap = L.DomUtil.create("div", "leaflet-control");
-    const button = L.DomUtil.create("button", "saved-views-toggle", wrap);
-    button.type = "button";
-    button.textContent = "🔖";
-    button.title = "Saved Views";
-    button.setAttribute("aria-label", "Saved Views");
-    L.DomEvent.on(button, "click", (event) => {
-      L.DomEvent.stop(event);
-      showSavedViews();
-    });
-    L.DomEvent.disableClickPropagation(wrap);
-    L.DomEvent.disableScrollPropagation(wrap);
-    return wrap;
-  }
-});
-L.control.savedViews = options => new L.Control.SavedViews(options);
-
-// Keep all user-entered names out of HTML; populate textContent only.
-function showSavedViews() {
-  const views = readNamedViews();
-  if (views.length) savedViewsCursor = Math.min(savedViewsCursor, views.length - 1);
-  else savedViewsCursor = 0;
-  Swal.fire({
-    title: "Saved Views",
-    width: "min(340px, 94vw)",
-    showConfirmButton: false,
-    showCloseButton: true,
-    html: `
-      <div class="saved-views-dialog">
-        <div class="saved-views-navigator">
-          <button type="button" id="saved-prev" aria-label="Previous saved view">◀</button>
-          <div class="saved-views-name">
-            <strong id="saved-view-name">No saved views</strong>
-            <small id="saved-view-details">Save your current map center and zoom</small>
-          </div>
-          <button type="button" id="saved-next" aria-label="Next saved view">▶</button>
-        </div>
-        <button type="button" id="saved-go" class="saved-views-primary">Go to view</button>
-        <div class="saved-views-actions">
-          <button type="button" id="saved-add">Save current</button>
-          <button type="button" id="saved-replace">Replace</button>
-          <button type="button" id="saved-rename">Rename</button>
-          <button type="button" id="saved-delete">Delete</button>
-        </div>
-        <small id="saved-views-capacity"></small>
-      </div>
-    `,
-    didOpen: () => {
-      const el = id => document.getElementById(id);
-      const redraw = () => {
-        const entries = readNamedViews();
-        if (entries.length) savedViewsCursor %= entries.length;
-        else savedViewsCursor = 0;
-        const current = entries[savedViewsCursor];
-        el("saved-view-name").textContent = current ? current.name : "No saved views";
-        el("saved-view-details").textContent = current ?
-          `Zoom ${current.zoom.toFixed(2)} · ${savedViewsCursor + 1} of ${entries.length}` :
-          "Save your current map center and zoom";
-        el("saved-views-capacity").textContent =
-          `${entries.length} of ${SAVED_VIEWS_LIMIT} saved · wraps around`;
-        for (const id of ["saved-prev", "saved-next", "saved-go", "saved-replace",
-                            "saved-rename", "saved-delete"]) {
-          el(id).disabled = !current;
-        }
-        el("saved-add").disabled = entries.length >= SAVED_VIEWS_LIMIT;
-      };
-      const notifyFailure = () => Swal.fire({
-        icon: "error", title: "Saved Views",
-        text: "Couldn't save the change. Check browser storage permissions.",
-        confirmButtonText: "OK"
-      });
-      el("saved-prev").addEventListener("click", () => {
-        cycleNamedView(-1);
-        redraw();
-      });
-      el("saved-next").addEventListener("click", () => {
-        cycleNamedView(1);
-        redraw();
-      });
-      el("saved-go").addEventListener("click", () => {
-        if (goToNamedView(savedViewsCursor)) Swal.close();
-      });
-      el("saved-add").addEventListener("click", async () => {
-        const suggested = `View ${readNamedViews().length + 1}`;
-        const result = await Swal.fire({
-          title: "Save current map view",
-          input: "text", inputValue: suggested,
-          inputAttributes: {maxlength: "40", "aria-label": "Saved view name"},
-          showCancelButton: true,
-          inputValidator: value => !value.trim() ? "Enter a view name" : undefined
-        });
-        if (result.isConfirmed) {
-          if (saveNamedView(result.value)) showSavedViews();
-          else notifyFailure();
-        } else {
-          showSavedViews();
-        }
-      });
-      el("saved-replace").addEventListener("click", async () => {
-        const selected = readNamedViews()[savedViewsCursor];
-        if (!selected) return;
-        const result = await Swal.fire({
-          title: "Replace saved view?",
-          text: `Overwrite "${selected.name}" with the map's current center and zoom?`,
-          showCancelButton: true, confirmButtonText: "Replace"
-        });
-        if (result.isConfirmed) {
-          if (saveNamedView(selected.name, savedViewsCursor)) showSavedViews();
-          else notifyFailure();
-        } else showSavedViews();
-      });
-      el("saved-rename").addEventListener("click", async () => {
-        const selected = readNamedViews()[savedViewsCursor];
-        if (!selected) return;
-        const result = await Swal.fire({
-          title: "Rename saved view",
-          input: "text", inputValue: selected.name,
-          inputAttributes: {maxlength: "40", "aria-label": "Saved view name"},
-          showCancelButton: true,
-          inputValidator: value => !value.trim() ? "Enter a view name" : undefined
-        });
-        if (result.isConfirmed) {
-          if (renameNamedView(savedViewsCursor, result.value)) showSavedViews();
-          else notifyFailure();
-        } else showSavedViews();
-      });
-      el("saved-delete").addEventListener("click", async () => {
-        const selected = readNamedViews()[savedViewsCursor];
-        if (!selected) return;
-        const result = await Swal.fire({
-          title: "Delete saved view?",
-          text: `Delete "${selected.name}"? The map itself will be unchanged.`,
-          showCancelButton: true, confirmButtonText: "Delete",
-          confirmButtonColor: "#d33"
-        });
-        if (result.isConfirmed) {
-          if (deleteNamedView(savedViewsCursor)) showSavedViews();
-          else notifyFailure();
-        } else showSavedViews();
-      });
-      redraw();
-    }
-  });
-}
-
 // Save map control
 L.Control.Savemap = L.Control.extend({
   onAdd: (map) => {
@@ -1214,12 +1046,14 @@ L.Control.GpsPanel = L.Control.extend({
     panel.setAttribute("aria-label", "GPS navigation data");
     panel.innerHTML = `<div class="gps-panel-top">
       <span class="gps-panel-status">GPS off</span>
+      <span class="gps-panel-rec" hidden aria-label="GPS track recording in progress"></span>
       <span class="gps-panel-reading">SOG <strong class="gps-panel-speed">—</strong> mph</span>
     </div>
-    <div class="gps-panel-position">—</div>
-    <div class="gps-panel-track-summary" hidden></div>
-    <div class="gps-panel-rec" hidden aria-label="GPS track recording in progress"></div>
-    <div class="gps-scale-slot"></div>`;
+    <div class="gps-panel-body"><div class="gps-panel-values">
+      <div class="gps-panel-position">—</div>
+      <div class="gps-panel-track-summary" hidden></div>
+      <div class="gps-scale-slot"></div>
+    </div><div class="map-north-indicator" role="img" aria-label="True north indicator"><span class="map-north-needle">↑<br>N</span></div></div>`;
     L.DomEvent.disableClickPropagation(panel);
     return panel;
   }
@@ -1227,10 +1061,6 @@ L.Control.GpsPanel = L.Control.extend({
 L.control.gpsPanel = opts => new L.Control.GpsPanel(opts);
 
 const controls = {
-  savedViewsCtrl: L.control.savedViews({
-    position: "bottomright"
-  }).addTo(map),
-
   // Put the dedicated + / - controls under the GPS control on the right.
   chartZoomCtrl: L.control.chartZoom({
     position: "bottomright"
@@ -1325,6 +1155,78 @@ const controls = {
   })
 };
 
+// Move the existing control nodes; do not remove/re-add the GPS watch or
+// duplicate its handlers. Only the explicit edge tab captures touch input.
+function bindMapControlDrawer(container, tab, panel, map) {
+  let timer = null, hovered = false;
+  const cancelTimer = () => { if (timer !== null) clearTimeout(timer); timer = null; };
+  const close = () => {
+    cancelTimer();
+    if (panel.contains(document.activeElement)) tab.focus();
+    panel.hidden = true;
+    tab.setAttribute("aria-expanded", "false");
+    tab.setAttribute("aria-label", "Show map controls");
+    tab.textContent = "‹";
+  };
+  const schedule = () => {
+    cancelTimer();
+    if (!panel.hidden && !hovered && !panel.contains(document.activeElement)) timer = setTimeout(close, 5000);
+  };
+  const open = () => {
+    panel.hidden = false;
+    tab.setAttribute("aria-expanded", "true");
+    tab.setAttribute("aria-label", "Hide map controls");
+    tab.textContent = "›";
+    schedule();
+  };
+  tab.addEventListener("click", () => {
+    if (panel.hidden) open(); else close();
+  });
+  container.addEventListener("pointerenter", event => {
+    if (event.pointerType === "mouse") { hovered = true; open(); }
+  });
+  container.addEventListener("pointerleave", event => {
+    if (event.pointerType === "mouse") {
+      hovered = false;
+      if (!panel.contains(document.activeElement)) close(); else schedule();
+    }
+  });
+  container.addEventListener("pointerdown", () => { cancelTimer(); });
+  container.addEventListener("pointerup", schedule);
+  container.addEventListener("pointercancel", schedule);
+  container.addEventListener("focusin", cancelTimer);
+  container.addEventListener("focusout", () => { setTimeout(schedule, 0); });
+  container.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !panel.hidden) { event.preventDefault(); event.stopPropagation(); close(); }
+  });
+  // A touch activation can leave a button focused. Do not let that prevent
+  // timeout indefinitely; preserve keyboard focus when navigating by Tab.
+  container.addEventListener("click", event => {
+    if (event.detail > 0 && document.activeElement && panel.contains(document.activeElement)) document.activeElement.blur();
+    schedule();
+  });
+  map.on("click dragstart", close);
+  close();
+}
+
+function installMapControlDrawer() {
+  const container = L.DomUtil.create("div", "map-control-drawer", map.getContainer());
+  const tab = L.DomUtil.create("button", "map-control-tab", container);
+  tab.type = "button";
+  tab.setAttribute("aria-controls", "map-control-panel");
+  const panel = L.DomUtil.create("div", "map-control-panel", container);
+  panel.id = "map-control-panel";
+  panel.setAttribute("role", "group");
+  panel.setAttribute("aria-label", "Map controls");
+  for (const control of [controls.fileCtrl, controls.locateCtrl, controls.chartZoomCtrl]) {
+    panel.appendChild(control.getContainer());
+  }
+  L.DomEvent.disableClickPropagation(container);
+  L.DomEvent.disableScrollPropagation(container);
+  bindMapControlDrawer(container, tab, panel, map);
+}
+installMapControlDrawer();
+
 // Keep the buttons and the map-wide pinch/wheel ceiling synchronized when
 // charts are added/switched and when map zoom or latitude changes.
 map.on("layeradd layerremove zoomend moveend", syncChartZoomLimits);
@@ -1333,6 +1235,7 @@ syncChartZoomLimits();
 // Move (do not duplicate) the real scale node into the instrument strip.
 controls.gpsPanelCtrl.getContainer().querySelector(".gps-scale-slot")
   .appendChild(controls.scaleCtrl.getContainer());
+applyMapOrientation();
 updateGpsPanel();
 // Re-render stale status as time passes, even if GPS fixes stop arriving.
 setInterval(updateGpsPanel, 5000);
@@ -1802,7 +1705,7 @@ function hideLoader() {
   document.getElementById("progress-bar").style.display = "none";
 }
 
-// The bookmark shortcut and Info share the same storage and navigation functions.
+// Info is the sole Saved Views interface; existing storage and navigation functions remain.
 function bindInfoSavedViews() {
   const el = id => document.getElementById(id);
   const select=el("info-view-select"), action=el("info-view-action"), result=el("info-views-result");
