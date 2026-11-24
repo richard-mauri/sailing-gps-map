@@ -1,5 +1,5 @@
 const app = {
-  version: "1.1.0"
+  version: "1.2.0"
 }
 
 const mapStore = localforage.createInstance({
@@ -29,7 +29,7 @@ let gpsRecenterOnNextFix = false;
 
 // Status strip uses fixes from the existing Locate Control (no second GPS watch).
 // GPS speed is meters/second; present speed-over-ground in nautical knots.
-const GPS_KNOTS_PER_MPS = 1.9438444924;
+const GPS_MPH_PER_MPS = 2.2369362921;
 const GPS_FIX_STALE_MS = 60000;
 let gpsLastFix = null;
 let gpsLastFixAt = 0;
@@ -42,7 +42,7 @@ function formatGpsPosition(latlng) {
 
 function formatGpsSpeed(speed) {
   if (!Number.isFinite(speed) || speed < 0) return "—";
-  return (speed * GPS_KNOTS_PER_MPS).toFixed(1);
+  return (speed * GPS_MPH_PER_MPS).toFixed(1);
 }
 
 function gpsPanelData(now = Date.now()) {
@@ -63,6 +63,12 @@ function updateGpsPanel() {
   panel.querySelector(".gps-panel-status").textContent = info.status;
   panel.querySelector(".gps-panel-speed").textContent = info.speed;
   panel.querySelector(".gps-panel-position").textContent = info.position;
+  const summary = panel.querySelector(".gps-panel-track-summary");
+  if (summary) {
+    const displayed = displayedTrackSummary();
+    summary.hidden = !displayed;
+    summary.textContent = displayed ? displayed : "";
+  }
   panel.classList.toggle("gps-stale", info.status.startsWith("GPS stale"));
   const rec = panel.querySelector(".gps-panel-rec");
   if (rec) { rec.hidden = trackState !== "recording"; rec.textContent = trackState === "recording" ? "● REC" : ""; }
@@ -210,6 +216,97 @@ function renderTrackLine() {
     trackPoints.map(p => [p[0], p[1]]) : []);
 }
 
+// Existing saved format: [latitude, longitude, milliseconds since epoch].
+// Sum actual successive recorded fix distances, not endpoint displacement.
+function savedTrackMetrics(points) {
+  if (!Array.isArray(points) || !points.length || !points.every(trackPointValid)) return null;
+  let distance = 0;
+  for (let index = 1; index < points.length; index++) {
+    distance += trackDistanceMeters(points[index - 1], points[index]);
+  }
+  const elapsedMs = points[points.length - 1][2] - points[0][2];
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return null;
+  return {miles: distance / 1609.344, elapsedMs};
+}
+
+function formatTrackElapsed(milliseconds) {
+  const total = Math.floor(milliseconds / 1000);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total % 3600 / 60);
+  const seconds = total % 60;
+  return hours ? `${hours}h ${String(minutes).padStart(2, "0")}m` :
+    minutes ? `${minutes}m ${String(seconds).padStart(2, "0")}s` :
+      `${seconds}s`;
+}
+
+function displayedTrackSummary() {
+  if (trackState !== "idle" || !trackLineVisible || !displayedSavedTrackName) return "";
+  const record = readSavedTracks().find(item => item.name === displayedSavedTrackName);
+  if (!record) return "";
+  const metrics = savedTrackMetrics(record.points);
+  return metrics ? `${metrics.miles.toFixed(2)} mi · ${formatTrackElapsed(metrics.elapsedMs)}` : "";
+}
+
+// Read-only XML parsing followed by a single atomic saved-track write.
+// Do not use GPX text as HTML or allow file names to overwrite existing names.
+function parseImportedGpx(xml, fallbackName = "Imported track") {
+  if (typeof xml !== "string" || !xml.trim() || xml.length > 2000000 ||
+      /<!DOCTYPE|<!ENTITY/i.test(xml) || typeof DOMParser === "undefined") {
+    return {error: "Invalid or oversized GPX file"};
+  }
+  const document = new DOMParser().parseFromString(xml, "application/xml");
+  if (document.getElementsByTagName("parsererror").length ||
+      document.getElementsByTagNameNS("*", "parsererror").length ||
+      document.documentElement?.localName !== "gpx") return {error: "Invalid GPX XML"};
+  const tracks = Array.from(document.getElementsByTagNameNS("*", "trk"));
+  const track = tracks.find(element => element.getElementsByTagNameNS("*", "trkpt").length);
+  if (!track) return {error: "No GPX track points found"};
+  const nameNode = Array.from(track.children).find(node => node.localName === "name");
+  const name = (nameNode?.textContent || fallbackName).trim().slice(0, 60);
+  if (!name) return {error: "Track name is missing"};
+  const elements = Array.from(track.getElementsByTagNameNS("*", "trkpt"));
+  if (!elements.length || elements.length > TRACK_POINT_LIMIT) {
+    return {error: "GPX must contain 1–5000 track points"};
+  }
+  const points = [];
+  for (const element of elements) {
+    const latText = element.getAttribute("lat");
+    const lonText = element.getAttribute("lon");
+    const time = Array.from(element.children).find(node => node.localName === "time");
+    const timestamp = time?.textContent?.trim();
+    const lat = latText === null || !latText.trim() ? NaN : Number(latText);
+    const lon = lonText === null || !lonText.trim() ? NaN : Number(lonText);
+    const instant = timestamp ? Date.parse(timestamp) : NaN;
+    const point = [lat, lon, instant];
+    if (!trackPointValid(point) || !Number.isFinite(new Date(instant).getTime()) ||
+        (points.length && instant < points[points.length - 1][2])) {
+      return {error: "GPX contains invalid, missing or out-of-order GPS fixes"};
+    }
+    points.push(point);
+  }
+  return {record: {name, points}};
+}
+
+function importGpxText(xml, fallbackName) {
+  const result = parseImportedGpx(xml, fallbackName);
+  if (!result.record) return {ok: false, error: result.error};
+  const saved = readSavedTracks();
+  if (saved.length >= SAVED_TRACK_LIMIT) return {ok: false, error: "Saved track list is full"};
+  if (saved.some(item => item.name === result.record.name)) {
+    return {ok: false, error: "Track name already exists — rename the GPX track before importing"};
+  }
+  try {
+    localStorage.setItem(SAVED_TRACKS_KEY, JSON.stringify([...saved, result.record]));
+  } catch (error) {
+    return {ok: false, error: "Browser storage full or blocked — nothing imported"};
+  }
+  // A stopped/recording draft must never be replaced with an imported route.
+  if (trackState === "idle") showSavedGpsTrack(result.record.name);
+  trackNotice = `Imported GPX: ${result.record.name}`;
+  updateGpsPanel();
+  return {ok: true, name: result.record.name};
+}
+
 function isSavedTrackDisplayed(name) {
   return trackState === "idle" && trackLineVisible &&
     displayedSavedTrackName === name;
@@ -226,6 +323,7 @@ function showSavedGpsTrack(name) {
   trackLineVisible = true;
   trackNotice = `Showing track: ${selected.name}`;
   renderTrackLine();
+  updateGpsPanel();
   return true;
 }
 
@@ -234,6 +332,7 @@ function hideGpsTrack() {
   trackLineVisible = false;
   trackNotice = `Track hidden: ${displayedSavedTrackName}`;
   renderTrackLine();
+  updateGpsPanel();
   return true;
 }
 
@@ -457,6 +556,7 @@ function restoreTrackDraft() {
     trackPoints = newest ? newest.points.map(point => [...point]) : [];
   }
   renderTrackLine();
+  updateGpsPanel();
 }
 
 // User dragging is intentional inspection; do not pull the chart back until
@@ -980,9 +1080,10 @@ L.Control.GpsPanel = L.Control.extend({
     panel.setAttribute("aria-label", "GPS navigation data");
     panel.innerHTML = `<div class="gps-panel-top">
       <span class="gps-panel-status">GPS off</span>
-      <span class="gps-panel-reading">SOG <strong class="gps-panel-speed">—</strong> kn</span>
+      <span class="gps-panel-reading">SOG <strong class="gps-panel-speed">—</strong> mph</span>
     </div>
     <div class="gps-panel-position">—</div>
+    <div class="gps-panel-track-summary" hidden></div>
     <div class="gps-panel-rec" hidden aria-label="GPS track recording in progress"></div>
     <div class="gps-scale-slot"></div>`;
     L.DomEvent.disableClickPropagation(panel);
@@ -1616,6 +1717,9 @@ function showInfo() {
                 <button type="button" id="track-show">Show track</button>
                 <button type="button" id="track-export">Export GPX</button>
               </div>
+              <button type="button" id="track-import">Import GPX</button>
+              <input type="file" id="track-import-file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+              <div id="track-selected-summary" role="status"></div>
               <button type="button" id="track-delete">Delete saved track</button>
             </div>
             <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground.</small>
@@ -1635,6 +1739,9 @@ function showInfo() {
       const showSaved = document.getElementById("track-show");
       const exportSaved = document.getElementById("track-export");
       const savedSelect = document.getElementById("track-saved-select");
+      const importButton = document.getElementById("track-import");
+      const importFile = document.getElementById("track-import-file");
+      const selectedSummary = document.getElementById("track-selected-summary");
       const redrawTrack = () => {
         trackStatus.textContent = trackStatusText();
         start.disabled = trackState !== "idle";
@@ -1659,7 +1766,27 @@ function showInfo() {
         showSaved.disabled = !hasSaved || trackState !== "idle";
         showSaved.textContent = hasSaved && isSavedTrackDisplayed(savedSelect.value) ?
           "Hide track" : "Show track";
+        selectedSummary.textContent = displayedTrackSummary();
       };
+      importButton.addEventListener("click", () => importFile.click());
+      importFile.addEventListener("change", async () => {
+        const file = importFile.files?.[0];
+        importFile.value = "";
+        if (!file) return;
+        if (!/\.gpx$/i.test(file.name) || file.size > 2000000) {
+          trackStatus.textContent = "Choose a GPX file smaller than 2 MB";
+          return;
+        }
+        try {
+          const xml = await file.text();
+          const fallback = file.name.replace(/\.gpx$/i, "") || "Imported track";
+          const result = importGpxText(xml, fallback);
+          if (!result.ok) trackStatus.textContent = result.error;
+          else redrawTrack();
+        } catch (error) {
+          trackStatus.textContent = "Could not read GPX file; saved tracks unchanged";
+        }
+      });
       savedSelect.addEventListener("change", redrawTrack);
       showSaved.addEventListener("click", () => {
         const name = savedSelect.value;
