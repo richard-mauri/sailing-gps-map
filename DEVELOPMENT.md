@@ -175,3 +175,6 @@ All seven sections initially collapsed. In Saved Views, create two views, Go, re
 
 ### Retractable controls and consolidated instruments (PR #33)
 Mac Safari: hover right-edge tab, move away, reveal by keyboard and dismiss with Escape. iPhone: tap tab, use GPS and +/−, verify controls stay available during interaction and retract after inactivity, chart tap or pan. Check portrait/landscape safe areas, pinch, no intercepted chart gestures outside the tab/panel, and normal GPS follow/suspension/zoom. Verify compass in instrument panel in both orientations using existing local diagnostic and real GPS, REC remains visible with drawer hidden, scale remains imperial and live. Saved Views now exclusively in Info; no bookmark button or duplicate popup. Preserve all views, maps and tracks.
+
+### Automatic waypoint visibility (PR #33)
+In Info → Settings verify default-on Automatically show new waypoint types; with only Marina visible add Anchorage and verify both are visible, then reload. Test Hide all, Show all, disabled preference, cancellation, edit and GPX import. Verify combined filter label, storage failure handling, saved records and unrelated data. Long-press the drawer tab must not create a waypoint. Browser acceptance remains owner-side.
