@@ -179,3 +179,58 @@ test("native file overlay is directly clickable and hides browser filename text"
   assert.match(css,/\.gpx-picker-button:focus-within/);
   assert.match(css,/\.gpx-import-result:empty \{ display: none; \}/);
 });
+
+test("automatic waypoint visibility defaults on and adds categories without hiding existing ones", () => {
+  const s=storage({gpsWaypointFilter:"marina",gpsSavedTracks:"unchanged"});
+  assert.equal(W.autoShowEnabled(s),true);
+  assert.equal(W.readFilter(s),"marina");
+  assert.equal(W.revealNewCategory(s,"anchorage").ok,true);
+  assert.deepEqual(W.visibleCategories(W.readFilter(s)),["anchorage","marina"]);
+  W.revealNewCategory(s,"hazard");
+  assert.deepEqual(W.visibleCategories(W.readFilter(s)),["anchorage","hazard","marina"]);
+  const previous=s.data.get(W.FILTER_KEY);
+  assert.equal(W.saveAutoShow(s,false),true);
+  assert.equal(W.autoShowEnabled(s),false);
+  W.revealNewCategory(s,"fishing");
+  assert.equal(s.data.get(W.FILTER_KEY),previous);
+  assert.equal(s.data.get("gpsSavedTracks"),"unchanged");
+  assert.equal(W.saveAutoShow(s,true),true);
+  s.data.set(W.FILTER_KEY,"none");
+  W.revealNewCategory(s,"general");
+  assert.equal(W.readFilter(s),"general");
+  s.data.set(W.FILTER_KEY,"all");
+  W.revealNewCategory(s,"hazard");
+  assert.equal(W.readFilter(s),"all");
+  s.data.set(W.FILTER_KEY,"none");s.fail=true;
+  assert.equal(W.revealNewCategory(s,"marina").ok,false);
+  assert.equal(W.readFilter(s),"none");
+  assert.equal(W.saveAutoShow(s,false),false);
+});
+test("new waypoint editor reveals category only after successful create, not cancel, failure, edit or import", async () => {
+  const vm=require("node:vm");
+  const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+  const start=ui.indexOf("  async function edit("),end=ui.indexOf("  async function inspect(",start);
+  const s=storage({gpsWaypointFilter:"none"});
+  const inputs={"#wp-category":{value:"anchorage"},"#wp-name":{value:"New anchor"},"#wp-notes":{value:""}};
+  let cancel=true,id=0;
+  const actualW={...W,create(fields,key,created){return W.create(fields,key||"id"+(++id),created||time);}};
+  const context={W:actualW,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){context.state=W.read(s);},
+    Swal:{getPopup(){return {querySelector:k=>inputs[k]};},showValidationMessage(){},async fire(opts){return {isConfirmed:!cancel && opts.preConfirm()===true};}}};
+  vm.runInNewContext(ui.slice(start,end)+";globalThis.editWaypoint=edit;",context);
+  await context.editWaypoint({lat:38,lon:-121});
+  assert.equal(W.readFilter(s),"none");assert.equal(W.read(s).records.length,0);
+  cancel=false;s.fail=true;
+  await context.editWaypoint({lat:38,lon:-121});
+  assert.equal(W.readFilter(s),"none");assert.equal(W.read(s).records.length,0);
+  s.fail=false;
+  await context.editWaypoint({lat:38,lon:-121});
+  assert.equal(W.readFilter(s),"anchorage");
+  inputs["#wp-category"].value="marina";
+  await context.editWaypoint(null,W.read(s).records[0].id);
+  assert.equal(W.readFilter(s),"anchorage");
+  W.merge(s,W.read(s),[record("import",{category:"hazard",name:"Imported"})]);
+  assert.equal(W.readFilter(s),"anchorage");
+  W.saveAutoShow(s,false);
+  await context.editWaypoint({lat:38,lon:-121});
+  assert.equal(W.readFilter(s),"anchorage");
+});
