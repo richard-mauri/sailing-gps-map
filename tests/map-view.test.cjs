@@ -172,7 +172,7 @@ test('chart coverage overview honors the native minimum zoom metadata', () => {
   assert.match(overview, /Math\.max\(candidateZoom, floor\)/);
   assert.match(overview, /map\.setView\(chartBounds\.getCenter\(\), zoom/);
   assert.match(appSource, /chartMinZoom:\s*Number\(value\.minZoom\)/);
-  assert.match(appSource, /fitChartCoverage\(bounds, e\.layer\.options\.chartMinZoom\)/);
+  assert.doesNotMatch(appSource, /fitChartCoverage\(bounds, e\.layer\.options\.chartMinZoom\)/);
   assert.doesNotMatch(appSource, /map\.fitBounds\(map\.bounds/);
 });
 
@@ -693,7 +693,7 @@ test('Info sample wording and zero-fix Discard visibility reflect the idle state
 });
 
 test('Info displays a semantic version rather than an upstream calendar build', () => {
-  assert.match(appSource, /version: "1\.2\.0"/);
+  assert.match(appSource, /version: "1\.2\.1"/);
   assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
   assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
 });
