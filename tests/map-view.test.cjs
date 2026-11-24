@@ -987,3 +987,68 @@ test('rotation diagnostic is loopback-only and bypasses location events and reco
   ctx.gpsLocateActive=true;
   assert.throws(()=>ctx.window.testTrackUp(180),/Stop GPS/);
 });
+
+
+// Exercise the actual PMTiles import path, including synchronous and asynchronous
+// failures. The browser's IndexedDB implementation is not replaced in production.
+function mapImportHarness(failStage, errorName = "QuotaExceededError") {
+  const calls = [], saved = new Map([["existing", {name:"Existing chart"}]]);
+  const fail = stage => {if (failStage === stage) throw Object.assign(new Error("private path"), {name:errorName});};
+  const source = appSource.slice(appSource.indexOf("function mapImportError("), appSource.indexOf("function createRasterLayer("));
+  const context = {
+    pmtiles: {FileSource: class {constructor(file) {fail("file");}}, PMTiles: class {
+      async getMetadata() {fail("metadata"); return failStage === "vector" ? {format:"pbf"} : {name:"Sample"};}
+      async getHeader() {fail("header"); return {minLat:37,minLon:-122,maxLat:39,maxLon:-121,minZoom:14,maxZoom:15};}
+    }},
+    crypto: {getRandomValues(a) {a.fill(1); return a;}},
+    mapStore: {async setItem(key, value) {calls.push("write"); fail("storage"); saved.set(key,value); return value;}},
+    createRasterLayer() {calls.push("display"); fail("display");},
+    Swal: {fire(options) {calls.push(options);}},
+    hideLoader() {calls.push("hide");},
+    formatSize: bytes => bytes + " bytes"
+  };
+  vm.runInNewContext(source + "\n;globalThis.importMap = saveMap;", context);
+  return {run: () => context.importMap({size:186100000},"Sample"),calls,saved};
+}
+test("PMTiles import hides loader on metadata, header, vector and storage failures", async () => {
+  for (const stage of ["file","metadata","header","vector","storage"]) {
+    const {run,calls,saved}=mapImportHarness(stage);
+    assert.equal(await run(),false,stage);
+    assert.equal(calls.at(-1),"hide",stage);
+    assert.equal(saved.size,1,stage);
+    assert.ok(saved.has("existing"));
+    assert.ok(!calls.includes("display"));
+    const dialog=calls.find(x=>x.icon==="error");
+    assert.ok(dialog);
+    assert.equal(dialog.timer,undefined);
+    assert.ok(!dialog.text.includes("private path"));
+    if(stage==="storage") {
+      assert.match(dialog.text,/QuotaExceededError/);
+      assert.match(dialog.text,/186100000 bytes/);
+      assert.match(dialog.text,/normal Safari tab/);
+    }
+  }
+});
+test("PMTiles storage access errors are actionable and do not delete maps", async () => {
+  const {run,calls,saved}=mapImportHarness("storage","SecurityError");
+  assert.equal(await run(),false);
+  assert.match(calls.find(x=>x.icon==="error").text,/unavailable or restricted/);
+  assert.equal(saved.size,1);
+  assert.equal(calls.at(-1),"hide");
+});
+test("PMTiles display error after successful write does not misreport storage failure", async () => {
+  const {run,calls,saved}=mapImportHarness("display","TypeError");
+  assert.equal(await run(),false);
+  assert.equal(saved.size,2);
+  assert.match(calls.find(x=>x.icon==="error").text,/archive was saved/);
+  assert.equal(calls.at(-1),"hide");
+});
+test("successful PMTiles import retains existing map and hides loader", async () => {
+  const {run,calls,saved}=mapImportHarness();
+  assert.equal(await run(),true);
+  assert.equal(saved.size,2);
+  assert.ok(saved.has("existing"));
+  assert.ok(calls.includes("display"));
+  assert.ok(calls.some(x=>x.icon==="success"));
+  assert.equal(calls.at(-1),"hide");
+});
