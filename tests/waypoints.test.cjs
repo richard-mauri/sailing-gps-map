@@ -180,14 +180,14 @@ test("native file overlay is directly clickable and hides browser filename text"
   assert.match(css,/\.gpx-import-result:empty \{ display: none; \}/);
 });
 
-test("automatic waypoint visibility defaults on and adds categories without hiding existing ones", () => {
+test("automatic waypoint visibility defaults on and selects exactly the new category", () => {
   const s=storage({gpsWaypointFilter:"marina",gpsSavedTracks:"unchanged"});
   assert.equal(W.autoShowEnabled(s),true);
   assert.equal(W.readFilter(s),"marina");
   assert.equal(W.revealNewCategory(s,"anchorage").ok,true);
-  assert.deepEqual(W.visibleCategories(W.readFilter(s)),["anchorage","marina"]);
+  assert.equal(W.readFilter(s),"anchorage");
   W.revealNewCategory(s,"hazard");
-  assert.deepEqual(W.visibleCategories(W.readFilter(s)),["anchorage","hazard","marina"]);
+  assert.equal(W.readFilter(s),"hazard");
   const previous=s.data.get(W.FILTER_KEY);
   assert.equal(W.saveAutoShow(s,false),true);
   assert.equal(W.autoShowEnabled(s),false);
@@ -200,7 +200,11 @@ test("automatic waypoint visibility defaults on and adds categories without hidi
   assert.equal(W.readFilter(s),"general");
   s.data.set(W.FILTER_KEY,"all");
   W.revealNewCategory(s,"hazard");
+  assert.equal(W.readFilter(s),"hazard");
+  s.data.set(W.FILTER_KEY,JSON.stringify(["anchorage","fishing"]));
   assert.equal(W.readFilter(s),"all");
+  W.revealNewCategory(s,"marina");
+  assert.equal(s.data.get(W.FILTER_KEY),"marina");
   s.data.set(W.FILTER_KEY,"none");s.fail=true;
   assert.equal(W.revealNewCategory(s,"marina").ok,false);
   assert.equal(W.readFilter(s),"none");
@@ -230,7 +234,19 @@ test("new waypoint editor reveals category only after successful create, not can
   assert.equal(W.readFilter(s),"anchorage");
   W.merge(s,W.read(s),[record("import",{category:"hazard",name:"Imported"})]);
   assert.equal(W.readFilter(s),"anchorage");
-  W.saveAutoShow(s,false);
   await context.editWaypoint({lat:38,lon:-121});
-  assert.equal(W.readFilter(s),"anchorage");
+  assert.equal(W.readFilter(s),"marina");
+  W.saveAutoShow(s,false);
+  inputs["#wp-category"].value="fishing";
+  await context.editWaypoint({lat:38,lon:-121});
+  assert.equal(W.readFilter(s),"marina");
+});
+
+test("visibility selector has only the original fixed choices", () => {
+  const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+  const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+  assert.match(app, /<select id="waypoint-filter"><option value="all">Show all<\/option><option value="none">Hide all<\/option><\/select>/);
+  assert.equal(Object.keys(W.categories).length,5);
+  assert.equal((ui.match(/visibility\.add\(/g)||[]).length,1);
+  assert.doesNotMatch(ui,/visibleCategories/);
 });
