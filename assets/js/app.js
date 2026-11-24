@@ -287,7 +287,11 @@ function formatTrackElapsed(milliseconds) {
 
 function displayedTrackSummary() {
   if (trackState !== "idle" || !trackLineVisible || !displayedSavedTrackName) return "";
-  const record = readSavedTracks().find(item => item.name === displayedSavedTrackName);
+  return selectedTrackSummary(displayedSavedTrackName);
+}
+
+function selectedTrackSummary(name) {
+  const record = readSavedTracks().find(item => item.name === name);
   if (!record) return "";
   const metrics = savedTrackMetrics(record.points);
   return metrics ? `${metrics.miles.toFixed(2)} mi · ${formatTrackElapsed(metrics.elapsedMs)}` : "";
@@ -1778,6 +1782,7 @@ function showInfo() {
             <div class="track-saved-manager">
               <label for="track-saved-select">Saved tracks</label>
               <select id="track-saved-select" aria-label="Select a saved track"></select>
+              <div id="track-selected-summary" role="status"></div>
               <select id="saved-track-action" aria-label="Saved track actions">
                 <option value="">Saved track actions</option>
                 <option id="track-show" value="show">Show track</option>
@@ -1785,10 +1790,9 @@ function showInfo() {
                 <option id="track-delete" value="delete">Delete saved track</option>
               </select>
               <div class="gpx-picker">
-                <label id="track-import" for="track-import-file">Import track GPX</label>
-                <input type="file" id="track-import-file" aria-labelledby="track-import">
-              </div>
-              <div id="track-selected-summary" role="status"></div>
+              <label class="gpx-picker-button" id="track-import" for="track-import-file"><span>Import track GPX</span><input type="file" id="track-import-file" aria-label="Import track GPX" aria-describedby="track-import-result"></label>
+              <div class="gpx-import-result" id="track-import-result" role="status" aria-live="polite"></div>
+            </div>
             </div>
             <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground.</small>
           </fieldset>
@@ -1807,8 +1811,8 @@ function showInfo() {
               <option value="export-all">Export all GPX</option>
             </select>
             <div class="gpx-picker">
-              <label id="waypoint-import" for="waypoint-import-file">Import waypoint GPX</label>
-              <input type="file" id="waypoint-import-file" aria-labelledby="waypoint-import">
+              <label class="gpx-picker-button" id="waypoint-import" for="waypoint-import-file"><span>Import waypoint GPX</span><input type="file" id="waypoint-import-file" aria-label="Import waypoint GPX" aria-describedby="waypoint-import-result"></label>
+              <div class="gpx-import-result" id="waypoint-import-result" role="status" aria-live="polite"></div>
             </div>
             <small>Right-click or hold the chart to add a pin. GPX transfers waypoints between browsers; tracks are separate.</small>
           </fieldset>
@@ -1859,6 +1863,7 @@ function showInfo() {
       const exportSaved = document.getElementById("track-export");
       const savedSelect = document.getElementById("track-saved-select");
       const importFile = document.getElementById("track-import-file");
+      const importResult = document.getElementById("track-import-result");
       const selectedSummary = document.getElementById("track-selected-summary");
       const redrawTrack = () => {
         trackStatus.textContent = trackStatusText();
@@ -1884,7 +1889,7 @@ function showInfo() {
         showSaved.disabled = !hasSaved || trackState !== "idle";
         showSaved.textContent = hasSaved && isSavedTrackDisplayed(savedSelect.value) ?
           "Hide track" : "Show track";
-        selectedSummary.textContent = displayedTrackSummary();
+        selectedSummary.textContent = selectedTrackSummary(savedSelect.value);
       };
       const actionHandlers = new Map();
       const bindAction = (option, handler) => actionHandlers.set(option, handler);
@@ -1900,18 +1905,19 @@ function showInfo() {
         const file = importFile.files?.[0];
         importFile.value = "";
         if (!file) return;
+        importResult.textContent = "Importing GPX…";
         if (!/\.gpx$/i.test(file.name) || file.size > 2000000) {
-          trackStatus.textContent = "Choose a GPX file smaller than 2 MB";
+          importResult.textContent = "Choose a GPX file smaller than 2 MB";
           return;
         }
         try {
           const xml = await file.text();
           const fallback = file.name.replace(/\.gpx$/i, "") || "Imported track";
           const result = importGpxText(xml, fallback);
-          if (!result.ok) trackStatus.textContent = result.error;
-          else redrawTrack();
+          if (!result.ok) importResult.textContent = result.error;
+          else { redrawTrack(); savedSelect.value = result.name; redrawTrack(); importResult.textContent = "Imported track: " + result.name; }
         } catch (error) {
-          trackStatus.textContent = "Could not read GPX file; saved tracks unchanged";
+          importResult.textContent = "Could not read GPX file; saved tracks unchanged";
         }
       });
       savedSelect.addEventListener("change", redrawTrack);
