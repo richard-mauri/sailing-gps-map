@@ -48,7 +48,9 @@ Run the CI-equivalent local checks from the repository root:
 ```bash
 node --check assets/js/app.js
 node --check service-worker.js
-node --test tests/map-view.test.cjs
+node --check assets/js/waypoints.js
+node --check assets/js/waypoints-ui.js
+node --test tests/map-view.test.cjs tests/waypoints.test.cjs
 node -e "JSON.parse(require('node:fs').readFileSync('manifest.json','utf8')); console.log('manifest.json: valid JSON')"
 ```
 
@@ -145,3 +147,7 @@ Owner Mac feedback: test the relocated Map selector, deletion confirmation (canc
 ## Issue #26 — version correction
 
 PR #25 merged the Track-up and compact Info feature set without incrementing 1.2.1. The owner-authorized correction sets Info to 1.3.0 and increments the app.js Workbox revision to 11.24.26.5. This is the MINOR increment for the previously merged functionality, not a second feature change. Under merged Homepage policy v1.2.0, verify rather than increment again at FINISH. Test production Info version, saved-track list and persistence without clearing Safari data. No track, chart or GPS behavior changes.
+
+## Issue #28 — offline waypoint acceptance
+
+Use isolated Mac localhost and iPhone HTTPS preview origins. Right-click/hold to add each category; cancel an addition; pan, pinch and tap existing markers without accidental additions. Mark current GPS only with a live fix; test off and stale GPS rejection. Inspect, edit, cancel deletion and delete disposable pins. Reload and reopen offline. Filter all/none/categories and switch NOAA/USGS, zoom and orientation with unchanged geographic coordinates. Export one/all to Files/Downloads and import in another preview browser; compare name, coordinates, category, symbol, notes and time. Reimport to verify skipped counts; import a mixed track/waypoint file, missing optional metadata, invalid coordinates/XML, DTD, >2 MB and >500 waypoints. Exercise text containing angle brackets and ampersands; verify literal display and valid XML. Confirm saved tracks, drafts, views, GPS controls and map archives remain intact. Test storage write failure using isolated test harness, never clear real site data. CI uses DOM fixtures for parser traversal; actual Safari XML parser, download and gestures remain owner acceptance.
