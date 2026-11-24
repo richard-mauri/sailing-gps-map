@@ -1872,6 +1872,7 @@ function showInfo() {
           </div></details>
           <details class="info-section" id="info-section-settings"><summary>Settings</summary><div class="info-section-body">
           <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}> Keep Screen Awake</label>
+          <label class="wake-row" for="waypoint-auto-show"><input type="checkbox" id="waypoint-auto-show" checked> Automatically show new waypoint types</label>
           </div></details>
         </form>
     `,
