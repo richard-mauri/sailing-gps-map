@@ -160,3 +160,6 @@ FINISH increments 1.3.0 to 1.4.0 (MINOR: offline waypoint functionality) and app
 
 ## Issue #30 — GPX file chooser acceptance
 In normal iPhone Safari HTTPS preview and Mac Safari, open Info, tap the native file control under Import track GPX even with no saved tracks, cancel, reopen, select a valid local GPX file, and verify the track appears. Select the same file again and verify duplicate rejection. Repeat with Import waypoint GPX using a waypoint file, checking imported/skipped/rejected counts. Non-GPX and oversized files must be rejected after selection. Test existing tracks, drafts, waypoints and maps remain intact. Native chooser presentation and actual Safari user activation require owner acceptance; CI exercises the actual change handlers with test files. No data clearing.
+
+### v1.4.1 — Issue #30 / PR #31
+FINISH applies the PATCH increment from 1.4.0 to 1.4.1, synchronizes the version assertion, and increments the app.js Workbox revision to 11.24.26.10. The owner authorized FINISH; actual Safari native chooser acceptance was not separately reported. Verify on normal Safari without clearing site data. Final exact-head CI and merge evidence are recorded in PR #31.
