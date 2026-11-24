@@ -1,5 +1,5 @@
 const app = {
-  version: "1.4.1"
+  version: "1.5.0"
 }
 
 const mapStore = localforage.createInstance({
