@@ -154,3 +154,6 @@ Use isolated Mac localhost and iPhone HTTPS preview origins. Right-click/hold to
 
 ### PMTiles import failure regression
 On iPhone HTTPS preview, import a valid USGS or NOAA archive in normal Safari; confirm it saves and displays. If Private Browsing rejects the write, verify the progress stripe stops and a persistent dialog identifies the error class and archive size. Record the exact dialog text; do not clear site data. A malformed PMTiles file must report a read failure, a vector archive must be rejected, and previously saved charts must remain available. A saved archive that fails to render must not be reported as an unsaved archive. CI exercises simulated failures; actual Safari storage behavior requires device testing.
+
+### v1.4.0 — Issue #28 / PR #29
+FINISH increments 1.3.0 to 1.4.0 (MINOR: offline waypoint functionality) and app.js Workbox revision to 11.24.26.8; the semantic version assertion is synchronized. Owner confirmed normal iPhone Safari map import and the persistent error dialog/loader cleanup in Private Browsing; a 58.6 MB archive returned UnknownError in Private Browsing. Use normal Safari for offline acceptance; the precise internal storage cause is unverified. Other waypoint device acceptance remains unverified. Do not clear site data.
