@@ -118,6 +118,14 @@ Select a named recording and tap **Export GPX**. In iPhone Safari, inspect Downl
 
 The Info popup semantic version candidate is **1.1.0** for this feature, advancing merged 1.0.0. Confirm Workbox JS/CSS cache revisions update without deleting browser data. This branch has no approved deploy, merge, Issue closure or release. All iOS Safari interaction testing remains to be performed by the owner.
 
+## Issue #20 GPX import, trip mileage/time and mph acceptance (draft)
+
+Test in Mac Safari on the scoped branch: **Info > Import GPX** and select an exported iPhone `.gpx` from Mac Files/Downloads. The imported route should appear among Saved tracks and on the map, with a line summary in both the bottom-left GPS strip and Info: consecutive recorded fix distance in **statute miles** and elapsed time from first to last timestamp. Show/Hide must hide/show both line and statistics. GPX export should round-trip with matching timestamps, coordinates and name; reload must retain the imported track. The original iPhone track stays on the iPhone production origin and is never synchronized automatically.
+
+Test a duplicate-name GPX, invalid XML/DOCTYPE, missing or invalid timestamps/coordinates, missing track points, too many points, a file over 2 MB, full saved-track list and a blocked storage write. Failed imports must not replace existing saved recordings, the chart, or an active/stopped recording draft. When GPS is active, the live strip shows **SOG mph** (m/s × 2.2369362921), while missing speed remains a dash and zero is 0.0. The Leaflet chart scale remains imperial. Verify on both Mac and iPhone Safari when an authorized HTTPS preview is available; iOS file-picker acceptance remains unverified by CI.
+
+The Info version is **1.2.0 candidate**, Workbox revisions updated, and no Cloudflare Pages deployment, remote branch merge or release is authorized by NEXT.
+
 ## Storage, deployment and release safeguards
 
 Do not modify the standalone NOAA archive or `~/projects/sailing-go/cache/nautical_tiles/`; never touch the separate SailingGo app. Do not change `manifest.json` root-relative hosting paths, GitHub Pages settings, runtime version, tag or deployment without separately approved scope. CI success is not proof of iPhone acceptance or publication.

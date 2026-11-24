@@ -503,3 +503,8 @@ th, td {
 }
 .track-view-actions button { min-width: 0; }
 .track-view-actions button:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Imported route summary and Files picker on touch-sized devices. */
+.gps-panel-track-summary {margin-top: 3px; font-size: 12px; font-weight: 700;}
+#track-selected-summary {font-size: 12px; font-weight: 600; min-height: 1em;}
+#track-import {min-height: 44px;}
