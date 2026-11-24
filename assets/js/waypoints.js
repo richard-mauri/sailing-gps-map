@@ -178,29 +178,15 @@
     }
     return {records, rejected};
   }
-  // Preserve legacy all/none/single-category filters. A JSON array supports
-  // multiple categories only when needed by automatic visibility.
+  // Fixed visibility choices: all, none, or exactly one category.
   const FILTER_KEY = "gpsWaypointFilter", AUTO_SHOW_KEY = "gpsWaypointAutoShow";
   function readFilter(storage) {
     try {
       const raw = storage.getItem(FILTER_KEY);
       if (raw === "all" || raw === "none" || owns(categories, raw)) return raw;
-      const list = JSON.parse(raw);
-      if (Array.isArray(list) && list.every(k => owns(categories, k))) return normalizeFilter(list);
     } catch (_) {}
+    // Includes temporary combined filters from earlier development builds.
     return "all";
-  }
-  function normalizeFilter(list) {
-    const keys = Object.keys(categories).filter(k => list.includes(k));
-    return keys.length === 0 ? "none" : keys.length === Object.keys(categories).length ? "all" :
-      keys.length === 1 ? keys[0] : JSON.stringify(keys);
-  }
-  function visibleCategories(filter) {
-    if (filter === "all") return Object.keys(categories);
-    if (filter === "none") return [];
-    if (owns(categories, filter)) return [filter];
-    try { const keys = JSON.parse(filter); return Array.isArray(keys) ? keys.filter(k => owns(categories,k)) : []; }
-    catch (_) { return []; }
   }
   function autoShowEnabled(storage) {
     try { return storage.getItem(AUTO_SHOW_KEY) !== "false"; } catch (_) { return true; }
@@ -210,8 +196,8 @@
   }
   function revealNewCategory(storage, category) {
     const filter = readFilter(storage);
-    if (!autoShowEnabled(storage) || !owns(categories, category) || visibleCategories(filter).includes(category)) return {ok:true, filter};
-    const next = normalizeFilter([...visibleCategories(filter),category]);
+    if (!autoShowEnabled(storage) || !owns(categories, category) || filter === category) return {ok:true, filter};
+    const next = category;
     try { storage.setItem(FILTER_KEY,next); return {ok:true,filter:next}; }
     catch (_) { return {ok:false,filter}; }
   }
@@ -221,5 +207,5 @@
       coordinate(p?.lat, p?.lng) ? {lat: p.lat, lon: p.lng} : null;
   }
   return {KEY, LIMIT, MAX_BYTES, categories, valid, read, write, create, save, remove, merge,
-    duplicateKey, toGpx, parseGpx, currentPosition, coordinate, FILTER_KEY, AUTO_SHOW_KEY, readFilter, visibleCategories, autoShowEnabled, saveAutoShow, revealNewCategory};
+    duplicateKey, toGpx, parseGpx, currentPosition, coordinate, FILTER_KEY, AUTO_SHOW_KEY, readFilter, autoShowEnabled, saveAutoShow, revealNewCategory};
 });
