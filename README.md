@@ -72,3 +72,5 @@ Pre-rendered image tiles are still one of the absolute best mapping formats avai
 Right-click the chart on Mac or hold it on iPhone to add a named pin. Info → Waypoints offers Mark current GPS position, visibility/category filters, inspection, editing, confirmed deletion and GPX import/export. Waypoints remain in the current browser origin independently of charts and recorded tracks. Export GPX to Files/Downloads for backup or transfer; no automatic synchronization.
 
 For GPX import, use the separate **Import track GPX** or **Import waypoint GPX** file control in Info. Choose a local `.gpx` file; the app validates it before importing.
+
+The Info saved-track distance and duration appear directly beneath the selected track. GPX import buttons report the import result beneath the corresponding control.
