@@ -76,3 +76,5 @@ For GPX import, use the separate **Import track GPX** or **Import waypoint GPX**
 The Info saved-track distance and duration appear directly beneath the selected track. GPX import buttons report the import result beneath the corresponding control.
 
 Info starts with six collapsed sections: Maps, GPS & Orientation, Track Recording, Saved Tracks, Waypoints and Settings. Open any combination of sections; collapsing a section does not stop GPS or track recording. Import Map is in Maps.
+
+Info also includes Saved Views for Go, Save current, Replace, Rename, Delete and JSON transfer. The bookmark shortcut remains available. Export Views JSON saves a portable backup; Import Views JSON merges into the existing eight slots, skipping duplicate names (case-insensitive) or identical viewports and rejecting excess/invalid entries.
