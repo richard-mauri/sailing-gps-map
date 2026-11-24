@@ -6,10 +6,10 @@ workbox.setConfig({
 });
 
 workbox.precaching.precacheAndRoute([
-  {url: 'index.html', revision: '03.13.25.1'},
+  {url: 'index.html', revision: '11.24.26.2'},
   {url: 'manifest.json', revision: '02.19.25.1'},
-  {url: 'assets/js/app.js', revision: '11.24.26.1'},
-  {url: 'assets/css/app.css', revision: '11.23.26.9'},
+  {url: 'assets/js/app.js', revision: '11.24.26.2'},
+  {url: 'assets/css/app.css', revision: '11.24.26.2'},
   {url: 'assets/img/32.png', revision: '11.15.23.1'},
   {url: 'assets/img/87.png', revision: '11.15.23.1'},
   {url: 'assets/img/180.png', revision: '11.15.23.1'},
@@ -26,6 +26,7 @@ workbox.precaching.precacheAndRoute([
   {url: 'assets/vendor/leaflet-1.9.4/images/marker-shadow.png', revision: '11.15.23.1'},
   {url: 'assets/vendor/leaflet-1.9.4/leaflet.css', revision: '11.15.23.1'},
   {url: 'assets/vendor/leaflet-1.9.4/leaflet.js', revision: '11.15.23.1'},
+  {url: 'assets/vendor/leaflet-rotate-0.3.0/leaflet-rotate.umd.min.js', revision: '0.3.0'},
   {url: 'assets/vendor/leaflet-locatecontrol-0.90.0/L.Control.Locate.min.css', revision: '07.23.26.1'},
   {url: 'assets/vendor/leaflet-locatecontrol-0.90.0/L.Control.Locate.min.js', revision: '07.23.26.1'},
   {url: 'assets/vendor/pmtiles-4.4.1/pmtiles.js', revision: '07.23.26.1'},
