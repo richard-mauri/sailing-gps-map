@@ -74,3 +74,5 @@ Right-click the chart on Mac or hold it on iPhone to add a named pin. Info → W
 For GPX import, use the separate **Import track GPX** or **Import waypoint GPX** file control in Info. Choose a local `.gpx` file; the app validates it before importing.
 
 The Info saved-track distance and duration appear directly beneath the selected track. GPX import buttons report the import result beneath the corresponding control.
+
+Info starts with six collapsed sections: Maps, GPS & Orientation, Track Recording, Saved Tracks, Waypoints and Settings. Open any combination of sections; collapsing a section does not stop GPS or track recording. Import Map is in Maps.
