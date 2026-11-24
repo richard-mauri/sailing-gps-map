@@ -80,3 +80,5 @@ Info starts with six collapsed sections: Maps, GPS & Orientation, Track Recordin
 Info also includes Saved Views for Go, Save current, Replace, Rename, Delete and JSON transfer. Saved Views is available exclusively in Info. Export Views JSON saves a portable backup; Import Views JSON merges into the existing eight slots, skipping duplicate names (case-insensitive) or identical viewports and rejecting excess/invalid entries.
 
 The right-edge tab reveals Info, GPS and zoom controls. Hover with a mouse or tap on a touchscreen; tap the chart or wait five seconds when not interacting to retract. The bottom-left instrument panel includes the true-north indicator and active REC badge.
+
+Settings → Automatically show new waypoint types defaults on. Successfully adding a waypoint reveals its category in addition to categories already visible. Disable this preference for manual visibility only. Editing, cancelling and GPX importing do not change visibility.
