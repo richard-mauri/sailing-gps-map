@@ -149,15 +149,15 @@ test("waypoint GPX picker is native, independent and retains validation and retr
   assert.ok(input);
   assert.match(input,/type="file"/);
   assert.doesNotMatch(input,/\bhidden\b|display\s*:\s*none/);
-  assert.match(app,/<label id="waypoint-import" for="waypoint-import-file">Import waypoint GPX<\/label>/);
+  assert.match(app,/<label class="gpx-picker-button" id="waypoint-import" for="waypoint-import-file"><span>Import waypoint GPX<\/span><input/);
   assert.doesNotMatch(ui,/fileInput\.click\(/);
   assert.match(ui,/fileInput.disabled = !state.ok/);
   assert.match(css,/\.gpx-picker input\[type="file"\].*min-height: 44px/);
   const start=ui.indexOf("fileInput.onchange = async");
   const end=ui.indexOf("\n    update();",start);
   assert.ok(start>=0 && end>start);
-  const calls=[], fileInput={files:[],value:""}, status={textContent:""};
-  const context={fileInput,status,localStorage:{},state:{},refresh(){},update(){},
+  const calls=[], fileInput={files:[],value:""}, importResult={textContent:""};
+  const context={fileInput,importResult,localStorage:{},state:{},refresh(){},update(){},
     W:{MAX_BYTES:2000000,parseGpx(xml){calls.push(xml);return {records:[],rejected:0};},read(){return {ok:true,records:[]};},merge(){return {ok:true,records:[],imported:0,skipped:1,rejected:0};}}};
   vm.runInNewContext(ui.slice(start,end),context);
   await fileInput.onchange();
@@ -165,9 +165,17 @@ test("waypoint GPX picker is native, independent and retains validation and retr
   const file={name:"pins.gpx",size:12,text:async()=>"<gpx/>"};
   for(let i=0;i<2;i++){fileInput.files=[file];fileInput.value="pins.gpx";await fileInput.onchange();assert.equal(fileInput.value,"");}
   assert.deepEqual(calls,["<gpx/>","<gpx/>"]);
-  assert.match(status.textContent,/Imported 0, skipped 1, rejected 0/);
+  assert.match(importResult.textContent,/Imported 0, skipped 1, rejected 0/);
   fileInput.files=[{name:"big.gpx",size:2000001}];
   await fileInput.onchange();
-  assert.match(status.textContent,/no larger than 2 MB/);
+  assert.match(importResult.textContent,/no larger than 2 MB/);
   assert.equal(calls.length,2);
+});
+
+
+test("native file overlay is directly clickable and hides browser filename text", () => {
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\.gpx-picker input\[type="file"\]\s*\{[^}]*position: absolute;[^}]*inset: 0;[^}]*opacity: 0;[^}]*\}/);
+  assert.match(css,/\.gpx-picker-button:focus-within/);
+  assert.match(css,/\.gpx-import-result:empty \{ display: none; \}/);
 });
