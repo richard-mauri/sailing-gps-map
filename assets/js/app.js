@@ -1,5 +1,5 @@
 const app = {
-  version: "2026.07.23.3"
+  version: "1.2.0"
 }
 
 const mapStore = localforage.createInstance({
@@ -29,7 +29,7 @@ let gpsRecenterOnNextFix = false;
 
 // Status strip uses fixes from the existing Locate Control (no second GPS watch).
 // GPS speed is meters/second; present speed-over-ground in nautical knots.
-const GPS_KNOTS_PER_MPS = 1.9438444924;
+const GPS_MPH_PER_MPS = 2.2369362921;
 const GPS_FIX_STALE_MS = 60000;
 let gpsLastFix = null;
 let gpsLastFixAt = 0;
@@ -42,7 +42,7 @@ function formatGpsPosition(latlng) {
 
 function formatGpsSpeed(speed) {
   if (!Number.isFinite(speed) || speed < 0) return "—";
-  return (speed * GPS_KNOTS_PER_MPS).toFixed(1);
+  return (speed * GPS_MPH_PER_MPS).toFixed(1);
 }
 
 function gpsPanelData(now = Date.now()) {
@@ -63,6 +63,12 @@ function updateGpsPanel() {
   panel.querySelector(".gps-panel-status").textContent = info.status;
   panel.querySelector(".gps-panel-speed").textContent = info.speed;
   panel.querySelector(".gps-panel-position").textContent = info.position;
+  const summary = panel.querySelector(".gps-panel-track-summary");
+  if (summary) {
+    const displayed = displayedTrackSummary();
+    summary.hidden = !displayed;
+    summary.textContent = displayed ? displayed : "";
+  }
   panel.classList.toggle("gps-stale", info.status.startsWith("GPS stale"));
   const rec = panel.querySelector(".gps-panel-rec");
   if (rec) { rec.hidden = trackState !== "recording"; rec.textContent = trackState === "recording" ? "● REC" : ""; }
@@ -159,6 +165,9 @@ let trackState = "idle";
 let trackPoints = [];
 let trackPolyline = null;
 let trackNotice = "";
+// Rendering selection is never stored in an existing saved recording.
+let displayedSavedTrackName = null;
+let trackLineVisible = true;
 
 function trackPointValid(point) {
   return Array.isArray(point) && point.length === 3 &&
@@ -203,7 +212,182 @@ function readSavedTracks() {
 
 function renderTrackLine() {
   if (!trackPolyline || !map) return;
-  trackPolyline.setLatLngs(trackPoints.map(p => [p[0], p[1]]));
+  trackPolyline.setLatLngs(trackLineVisible ?
+    trackPoints.map(p => [p[0], p[1]]) : []);
+}
+
+// Existing saved format: [latitude, longitude, milliseconds since epoch].
+// Sum actual successive recorded fix distances, not endpoint displacement.
+function savedTrackMetrics(points) {
+  if (!Array.isArray(points) || !points.length || !points.every(trackPointValid)) return null;
+  let distance = 0;
+  for (let index = 1; index < points.length; index++) {
+    distance += trackDistanceMeters(points[index - 1], points[index]);
+  }
+  const elapsedMs = points[points.length - 1][2] - points[0][2];
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return null;
+  return {miles: distance / 1609.344, elapsedMs};
+}
+
+function formatTrackElapsed(milliseconds) {
+  const total = Math.floor(milliseconds / 1000);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total % 3600 / 60);
+  const seconds = total % 60;
+  return hours ? `${hours}h ${String(minutes).padStart(2, "0")}m` :
+    minutes ? `${minutes}m ${String(seconds).padStart(2, "0")}s` :
+      `${seconds}s`;
+}
+
+function displayedTrackSummary() {
+  if (trackState !== "idle" || !trackLineVisible || !displayedSavedTrackName) return "";
+  const record = readSavedTracks().find(item => item.name === displayedSavedTrackName);
+  if (!record) return "";
+  const metrics = savedTrackMetrics(record.points);
+  return metrics ? `${metrics.miles.toFixed(2)} mi · ${formatTrackElapsed(metrics.elapsedMs)}` : "";
+}
+
+// Read-only XML parsing followed by a single atomic saved-track write.
+// Do not use GPX text as HTML or allow file names to overwrite existing names.
+function parseImportedGpx(xml, fallbackName = "Imported track") {
+  if (typeof xml !== "string" || !xml.trim() || xml.length > 2000000 ||
+      /<!DOCTYPE|<!ENTITY/i.test(xml) || typeof DOMParser === "undefined") {
+    return {error: "Invalid or oversized GPX file"};
+  }
+  const document = new DOMParser().parseFromString(xml, "application/xml");
+  if (document.getElementsByTagName("parsererror").length ||
+      document.getElementsByTagNameNS("*", "parsererror").length ||
+      document.documentElement?.localName !== "gpx") return {error: "Invalid GPX XML"};
+  const tracks = Array.from(document.getElementsByTagNameNS("*", "trk"));
+  const track = tracks.find(element => element.getElementsByTagNameNS("*", "trkpt").length);
+  if (!track) return {error: "No GPX track points found"};
+  const nameNode = Array.from(track.children).find(node => node.localName === "name");
+  const name = (nameNode?.textContent || fallbackName).trim().slice(0, 60);
+  if (!name) return {error: "Track name is missing"};
+  const elements = Array.from(track.getElementsByTagNameNS("*", "trkpt"));
+  if (!elements.length || elements.length > TRACK_POINT_LIMIT) {
+    return {error: "GPX must contain 1–5000 track points"};
+  }
+  const points = [];
+  for (const element of elements) {
+    const latText = element.getAttribute("lat");
+    const lonText = element.getAttribute("lon");
+    const time = Array.from(element.children).find(node => node.localName === "time");
+    const timestamp = time?.textContent?.trim();
+    const lat = latText === null || !latText.trim() ? NaN : Number(latText);
+    const lon = lonText === null || !lonText.trim() ? NaN : Number(lonText);
+    const instant = timestamp ? Date.parse(timestamp) : NaN;
+    const point = [lat, lon, instant];
+    if (!trackPointValid(point) || !Number.isFinite(new Date(instant).getTime()) ||
+        (points.length && instant < points[points.length - 1][2])) {
+      return {error: "GPX contains invalid, missing or out-of-order GPS fixes"};
+    }
+    points.push(point);
+  }
+  return {record: {name, points}};
+}
+
+function importGpxText(xml, fallbackName) {
+  const result = parseImportedGpx(xml, fallbackName);
+  if (!result.record) return {ok: false, error: result.error};
+  const saved = readSavedTracks();
+  if (saved.length >= SAVED_TRACK_LIMIT) return {ok: false, error: "Saved track list is full"};
+  if (saved.some(item => item.name === result.record.name)) {
+    return {ok: false, error: "Track name already exists — rename the GPX track before importing"};
+  }
+  try {
+    localStorage.setItem(SAVED_TRACKS_KEY, JSON.stringify([...saved, result.record]));
+  } catch (error) {
+    return {ok: false, error: "Browser storage full or blocked — nothing imported"};
+  }
+  // A stopped/recording draft must never be replaced with an imported route.
+  if (trackState === "idle") showSavedGpsTrack(result.record.name);
+  trackNotice = `Imported GPX: ${result.record.name}`;
+  updateGpsPanel();
+  return {ok: true, name: result.record.name};
+}
+
+function isSavedTrackDisplayed(name) {
+  return trackState === "idle" && trackLineVisible &&
+    displayedSavedTrackName === name;
+}
+
+// Switching saved tracks never mutates the stored array or an unsaved draft.
+// If recording/stopped with unsaved points, keep its displayed line untouched.
+function showSavedGpsTrack(name) {
+  if (trackState !== "idle") return false;
+  const selected = readSavedTracks().find(t => t.name === name);
+  if (!selected) return false;
+  displayedSavedTrackName = selected.name;
+  trackPoints = selected.points.map(point => [...point]);
+  trackLineVisible = true;
+  trackNotice = `Showing track: ${selected.name}`;
+  renderTrackLine();
+  updateGpsPanel();
+  return true;
+}
+
+function hideGpsTrack() {
+  if (trackState !== "idle" || !displayedSavedTrackName || !trackLineVisible) return false;
+  trackLineVisible = false;
+  trackNotice = `Track hidden: ${displayedSavedTrackName}`;
+  renderTrackLine();
+  updateGpsPanel();
+  return true;
+}
+
+function escapeGpxText(text) {
+  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function savedTrackToGpx(record) {
+  if (!record || typeof record.name !== "string" ||
+      !Array.isArray(record.points) || !record.points.length ||
+      record.points.length > TRACK_POINT_LIMIT ||
+      !record.points.every(point => trackPointValid(point) &&
+        Number.isFinite(new Date(point[2]).getTime()))) return null;
+  const points = record.points.map(point =>
+    `    <trkpt lat="${point[0]}" lon="${point[1]}"><time>${new Date(point[2]).toISOString()}</time></trkpt>`);
+  return ['<?xml version="1.0" encoding="UTF-8"?>',
+    '<gpx version="1.1" creator="Sailing GPS Map" xmlns="http://www.topografix.com/GPX/1/1">',
+    '  <trk><name>' + escapeGpxText(record.name) + '</name><trkseg>',
+    ...points, '  </trkseg></trk>', '</gpx>', ''].join("\n");
+}
+
+function filenameForSavedTrack(name) {
+  const safe = String(name).replace(/[^a-z0-9_-]+/gi, "-")
+    .replace(/^-+|-+$/g, "").slice(0, 64);
+  return (safe || "saved-track") + ".gpx";
+}
+
+// A genuine file download (including iPhone Safari Files) rather than a
+// data URL: does not remove, rewrite, or share browser-local track storage.
+function exportSavedGpsTrack(name) {
+  const record = readSavedTracks().find(t => t.name === name);
+  const gpx = savedTrackToGpx(record);
+  if (!gpx || typeof document === "undefined" ||
+      typeof Blob === "undefined" || typeof URL === "undefined" ||
+      typeof URL.createObjectURL !== "function") return false;
+  let url;
+  try {
+    const file = new Blob([gpx], {type: "application/gpx+xml"});
+    url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filenameForSavedTrack(record.name);
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    // Safari needs time to hand off the Blob URL to Downloads/Files.
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return true;
+  } catch (error) {
+    if (url) URL.revokeObjectURL(url);
+    return false;
+  }
 }
 
 function trackStatusText() {
@@ -218,6 +402,8 @@ function startGpsTrack() {
   if (!gpsLocateActive) { trackNotice = "Activate GPS bullseye before starting"; return false; }
   if (!writeTrackDraft([])) { trackNotice = "Browser storage unavailable — recording not started"; return false; }
   trackPoints = [];
+  displayedSavedTrackName = null;
+  trackLineVisible = true;
   trackState = "recording";
   trackNotice = "";
   renderTrackLine();
@@ -295,6 +481,8 @@ function discardGpsTrack() {
   }
   trackState = "idle";
   trackPoints = [];
+  displayedSavedTrackName = null;
+  trackLineVisible = true;
   trackNotice = "Unsaved track discarded";
   renderTrackLine();
   updateGpsPanel();
@@ -305,8 +493,7 @@ function discardGpsTrack() {
 function deleteSavedGpsTrack(name) {
   if (typeof name !== "string") return false;
   const saved = readSavedTracks();
-  const index = saved.findIndex(t => t.name === name);
-  if (index < 0) return false;
+  if (!saved.some(t => t.name === name)) return false;
   const remaining = saved.filter(t => t.name !== name);
   try {
     localStorage.setItem(SAVED_TRACKS_KEY, JSON.stringify(remaining));
@@ -314,14 +501,13 @@ function deleteSavedGpsTrack(name) {
     trackNotice = "Could not delete saved track; no changes made";
     return false;
   }
-  if (trackState === "idle") {
-    // Replace displayed saved route only if it was the one deleted.
-    // A saved track is displayed as the most recently saved by default.
-    const last = saved[saved.length - 1];
-    if (last && last.name === name) {
-      trackPoints = remaining.length ? remaining[remaining.length - 1].points : [];
-      renderTrackLine();
-    }
+  if (displayedSavedTrackName === name && trackState === "idle") {
+    // Deleting the currently displayed saved track hides/removes its line;
+    // it never silently switches to another track or deletes working drafts.
+    displayedSavedTrackName = null;
+    trackLineVisible = false;
+    trackPoints = [];
+    renderTrackLine();
   }
   trackNotice = `Deleted track: ${name}`;
   updateGpsPanel();
@@ -346,6 +532,8 @@ function saveGpsTrack(name) {
   // Clear draft only after savedTracks write succeeds.
   try { localStorage.removeItem(TRACK_DRAFT_KEY); } catch (error) {}
   trackState = "idle";
+  displayedSavedTrackName = cleanName;
+  trackLineVisible = true;
   trackNotice = `Saved track: ${cleanName}`;
   // Keep the completed track visible until the next recording starts.
   // A new recording clears the overlay without disturbing stored tracks.
@@ -355,15 +543,20 @@ function saveGpsTrack(name) {
 
 function restoreTrackDraft() {
   trackPoints = readTrackDraft();
+  displayedSavedTrackName = null;
+  trackLineVisible = true;
   if (trackPoints.length) {
     trackState = "stopped";
     trackNotice = "Recovered unsaved track — Save before starting another";
   } else {
-    // Display the most recently saved track until a new recording starts.
+    // Show newest saved track at startup, with explicit user hide/show afterward.
     const saved = readSavedTracks();
-    trackPoints = saved.length ? saved[saved.length - 1].points : [];
+    const newest = saved[saved.length - 1];
+    displayedSavedTrackName = newest ? newest.name : null;
+    trackPoints = newest ? newest.points.map(point => [...point]) : [];
   }
   renderTrackLine();
+  updateGpsPanel();
 }
 
 // User dragging is intentional inspection; do not pull the chart back until
@@ -608,8 +801,23 @@ function fitChartCoverage(bounds, minNativeZoom) {
   map.setView(chartBounds.getCenter(), zoom, {animate: false});
 }
 
+// A 100px Leaflet scale must never represent less than 300 feet when
+// chart imagery is active. EPSG:3857 metres/pixel varies with latitude.
+// Use an integer maximum for consistency with the +/- step buttons and
+// desktop zoomSnap=1; pinch zoom is also constrained via map.setMaxZoom.
+const CHART_MIN_SCALE_FEET = 300;
+const CHART_SCALE_WIDTH_PX = 100;
+const CHART_GLOBAL_MAX_ZOOM = 22;
+function chartScaleCeiling(latitude) {
+  const safeLat = Math.min(85.05112878, Math.abs(Number(latitude) || 0));
+  const circumference = 40075016.68557849 * Math.cos(safeLat * Math.PI / 180);
+  const metersPerPixel = CHART_MIN_SCALE_FEET * 0.3048 / CHART_SCALE_WIDTH_PX;
+  return Math.max(0, Math.min(CHART_GLOBAL_MAX_ZOOM,
+    Math.floor(Math.log2(circumference / (256 * metersPerPixel)))));
+}
+
 // Dedicated chart zoom buttons move to exact integer levels (one 2x step).
-// If a chart is active, do not request a lower zoom than its native tiles.
+// With an active chart: native zoom floor and 300ft display-scale ceiling.
 function activeChartLayer() {
   return Object.values(layers).find(layer =>
     layer.options && layer.options.bounds && map.hasLayer(layer));
@@ -622,18 +830,52 @@ function chartZoomFloor() {
   return Number.isFinite(nativeMin) ? Math.max(map.getMinZoom(), nativeMin) : map.getMinZoom();
 }
 
-function chartZoomStep(direction) {
-  if (direction !== 1 && direction !== -1) return;
+function chartZoomTarget(direction) {
   const current = map.getZoom();
+  if (direction !== 1 && direction !== -1) return current;
   const floor = chartZoomFloor();
   const ceiling = map.getMaxZoom();
-  if (direction < 0 && current <= floor) return;
+  if (direction < 0 && current <= floor + 1e-8) return current;
+  if (direction > 0 && current >= ceiling - 1e-8) return current;
   const next = direction > 0 ?
     Math.max(floor, Math.floor(current + 1e-8) + 1) :
     Math.max(floor, Math.ceil(current - 1e-8) - 1);
-  const target = Math.min(ceiling, next);
+  return Math.max(floor, Math.min(ceiling, next));
+}
+
+function chartZoomStep(direction) {
+  const current = map.getZoom();
+  const target = chartZoomTarget(direction);
   if (Math.abs(target - current) > 1e-8) {
     map.setZoom(target, {animate: false});
+  }
+}
+
+function updateChartZoomButtons() {
+  if (typeof document === "undefined") return;
+  const container = document.querySelector(".chart-zoom-control");
+  if (!container) return;
+  for (const button of container.querySelectorAll(".chart-zoom-btn")) {
+    const direction = Number(button.dataset.direction);
+    button.disabled = Math.abs(chartZoomTarget(direction) - map.getZoom()) <= 1e-8;
+    button.setAttribute("aria-disabled", String(button.disabled));
+  }
+}
+
+let updatingChartZoomLimit = false;
+function syncChartZoomLimits() {
+  if (updatingChartZoomLimit) return;
+  updatingChartZoomLimit = true;
+  try {
+    // Without a raster chart, retain normal global map zoom capability.
+    const max = activeChartLayer() ?
+      chartScaleCeiling(map.getCenter().lat) : CHART_GLOBAL_MAX_ZOOM;
+    if (Math.abs(map.getMaxZoom() - max) > 1e-8) {
+      map.setMaxZoom(max); // Leaflet also clamps wheel/pinch/programmatic zoom.
+    }
+    updateChartZoomButtons();
+  } finally {
+    updatingChartZoomLimit = false;
   }
 }
 
@@ -651,9 +893,11 @@ L.Control.ChartZoom = L.Control.extend({
       btn.textContent = symbol;
       btn.title = title;
       btn.setAttribute("aria-label", title);
+      btn.dataset.direction = String(direction);
       L.DomEvent.on(btn, "click", (event) => {
         L.DomEvent.stop(event);
-        chartZoomStep(direction);
+        if (!btn.disabled) chartZoomStep(direction);
+        updateChartZoomButtons();
       });
     }
     L.DomEvent.disableClickPropagation(wrap);
@@ -836,9 +1080,10 @@ L.Control.GpsPanel = L.Control.extend({
     panel.setAttribute("aria-label", "GPS navigation data");
     panel.innerHTML = `<div class="gps-panel-top">
       <span class="gps-panel-status">GPS off</span>
-      <span class="gps-panel-reading">SOG <strong class="gps-panel-speed">—</strong> kn</span>
+      <span class="gps-panel-reading">SOG <strong class="gps-panel-speed">—</strong> mph</span>
     </div>
     <div class="gps-panel-position">—</div>
+    <div class="gps-panel-track-summary" hidden></div>
     <div class="gps-panel-rec" hidden aria-label="GPS track recording in progress"></div>
     <div class="gps-scale-slot"></div>`;
     L.DomEvent.disableClickPropagation(panel);
@@ -939,7 +1184,8 @@ const controls = {
   scaleCtrl: L.control.scale({
     position: "bottomleft",
     metric: false,
-    imperial: true
+    imperial: true,
+    maxWidth: 100 // matches the 300-foot chart zoom-limit calculation
   }).addTo(map),
 
   fileCtrl: L.control.addfile({
@@ -950,6 +1196,11 @@ const controls = {
     position: "topleft"
   })
 };
+
+// Keep the buttons and the map-wide pinch/wheel ceiling synchronized when
+// charts are added/switched and when map zoom or latitude changes.
+map.on("layeradd layerremove zoomend moveend", syncChartZoomLimits);
+syncChartZoomLimits();
 
 // Move (do not duplicate) the real scale node into the instrument strip.
 controls.gpsPanelCtrl.getContainer().querySelector(".gps-scale-slot")
@@ -1462,6 +1713,13 @@ function showInfo() {
             <div class="track-saved-manager">
               <label for="track-saved-select">Saved tracks</label>
               <select id="track-saved-select" aria-label="Select a saved track"></select>
+              <div class="track-view-actions">
+                <button type="button" id="track-show">Show track</button>
+                <button type="button" id="track-export">Export GPX</button>
+              </div>
+              <button type="button" id="track-import">Import GPX</button>
+              <input type="file" id="track-import-file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+              <div id="track-selected-summary" role="status"></div>
               <button type="button" id="track-delete">Delete saved track</button>
             </div>
             <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground.</small>
@@ -1478,14 +1736,19 @@ function showInfo() {
       const save = document.getElementById("track-save");
       const discard = document.getElementById("track-discard");
       const deleteSaved = document.getElementById("track-delete");
+      const showSaved = document.getElementById("track-show");
+      const exportSaved = document.getElementById("track-export");
       const savedSelect = document.getElementById("track-saved-select");
+      const importButton = document.getElementById("track-import");
+      const importFile = document.getElementById("track-import-file");
+      const selectedSummary = document.getElementById("track-selected-summary");
       const redrawTrack = () => {
         trackStatus.textContent = trackStatusText();
         start.disabled = trackState !== "idle";
         stop.disabled = trackState !== "recording";
         save.disabled = trackState !== "stopped" || trackPoints.length === 0;
         discard.disabled = trackState !== "stopped" || trackPoints.length === 0;
-        const selected = savedSelect.value;
+        const selected = savedSelect.value || displayedSavedTrackName;
         savedSelect.replaceChildren();
         for (const entry of readSavedTracks()) {
           const option = document.createElement("option");
@@ -1499,7 +1762,44 @@ function showInfo() {
         const hasSaved = savedSelect.options.length > 0;
         savedSelect.disabled = !hasSaved;
         deleteSaved.disabled = !hasSaved;
+        exportSaved.disabled = !hasSaved;
+        showSaved.disabled = !hasSaved || trackState !== "idle";
+        showSaved.textContent = hasSaved && isSavedTrackDisplayed(savedSelect.value) ?
+          "Hide track" : "Show track";
+        selectedSummary.textContent = displayedTrackSummary();
       };
+      importButton.addEventListener("click", () => importFile.click());
+      importFile.addEventListener("change", async () => {
+        const file = importFile.files?.[0];
+        importFile.value = "";
+        if (!file) return;
+        if (!/\.gpx$/i.test(file.name) || file.size > 2000000) {
+          trackStatus.textContent = "Choose a GPX file smaller than 2 MB";
+          return;
+        }
+        try {
+          const xml = await file.text();
+          const fallback = file.name.replace(/\.gpx$/i, "") || "Imported track";
+          const result = importGpxText(xml, fallback);
+          if (!result.ok) trackStatus.textContent = result.error;
+          else redrawTrack();
+        } catch (error) {
+          trackStatus.textContent = "Could not read GPX file; saved tracks unchanged";
+        }
+      });
+      savedSelect.addEventListener("change", redrawTrack);
+      showSaved.addEventListener("click", () => {
+        const name = savedSelect.value;
+        if (isSavedTrackDisplayed(name)) hideGpsTrack();
+        else showSavedGpsTrack(name);
+        redrawTrack();
+      });
+      exportSaved.addEventListener("click", () => {
+        const name = savedSelect.value;
+        if (!exportSavedGpsTrack(name)) {
+          trackStatus.textContent = "GPX export unavailable — recording preserved";
+        }
+      });
       start.addEventListener("click", () => { startGpsTrack(); redrawTrack(); });
       stop.addEventListener("click", () => { stopGpsTrack(); redrawTrack(); });
       discard.addEventListener("click", async () => {

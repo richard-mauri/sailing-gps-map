@@ -338,6 +338,14 @@ th, td {
 .chart-zoom-btn:active {
   background: #e8f2fa;
 }
+.chart-zoom-btn:disabled {
+  opacity: .42;
+  background: #e0e0e0;
+  color: #777;
+  cursor: not-allowed;
+  box-shadow: 0 1px 3px rgba(0,0,0,.3);
+}
+.chart-zoom-btn:disabled:active { background: #e0e0e0; }
 
 
 /* One compact bottom-right bookmark; controls are visible only when requested. */
@@ -486,3 +494,17 @@ th, td {
   color: #222;
 }
 .track-saved-manager button:disabled { opacity: .4; }
+
+/* Saved-track actions, sized for iPhone Safari touch interaction. */
+.track-view-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 7px;
+}
+.track-view-actions button { min-width: 0; }
+.track-view-actions button:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Imported route summary and Files picker on touch-sized devices. */
+.gps-panel-track-summary {margin-top: 3px; font-size: 12px; font-weight: 700;}
+#track-selected-summary {font-size: 12px; font-weight: 600; min-height: 1em;}
+#track-import {min-height: 44px;}

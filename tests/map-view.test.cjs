@@ -48,7 +48,7 @@ function harness(raw) {
     localStorage
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, readTrackDraft, readSavedTracks, trackStatusText, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
+    '\n;globalThis.testApi = {readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -445,8 +445,8 @@ test('bullseye status updates class, tooltips and accessible label without extra
   assert.match(appSource, /controls\.locateCtrl\._link\.addEventListener\("click"/);
 });
 
-test('bottom GPS strip formats geographic coordinates and converts m/s to knots', () => {
-  const start = appSource.indexOf('const GPS_KNOTS_PER_MPS');
+test('bottom GPS strip formats geographic coordinates and converts m/s to mph', () => {
+  const start = appSource.indexOf('const GPS_MPH_PER_MPS');
   const end = appSource.indexOf('// This is the *actual* GPS/auto-follow state', start);
   assert.ok(start > 0 && end > start);
   const ctx = {gpsLocateActive: false, Date, Number, document: undefined, recordGpsTrackFix() {}};
@@ -456,7 +456,7 @@ test('bottom GPS strip formats geographic coordinates and converts m/s to knots'
   assert.equal(a.formatGpsPosition({lat: 38.123456, lng: -121.987654}), '38.12346° N  121.98765° W');
   assert.equal(a.formatGpsPosition({lat: -12.5, lng: 35}), '12.50000° S  35.00000° E');
   assert.equal(a.formatGpsPosition({lat: 91, lng: 0}), '—');
-  assert.equal(a.formatGpsSpeed(5), '9.7');
+  assert.equal(a.formatGpsSpeed(5), '11.2');
   assert.equal(a.formatGpsSpeed(0), '0.0');
   assert.equal(a.formatGpsSpeed(null), '—');
   assert.equal(a.formatGpsSpeed(-2), '—');
@@ -464,7 +464,7 @@ test('bottom GPS strip formats geographic coordinates and converts m/s to knots'
   ctx.gpsLocateActive = true;
   assert.equal(a.gpsPanelData().status, 'Acquiring GPS');
   a.receiveGpsFix({latlng: {lat: 38, lng: -121}, speed: 2});
-  assert.equal(a.gpsPanelData().speed, '3.9');
+  assert.equal(a.gpsPanelData().speed, '4.5');
   assert.equal(a.gpsPanelData().position, '38.00000° N  121.00000° W');
   assert.match(a.gpsPanelData(Date.now() + 61000).status, /^GPS stale/);
   assert.equal(a.gpsPanelData(Date.now() + 61000).speed, '—', 'never show stale speed as live');
@@ -690,4 +690,222 @@ test('Info sample wording and zero-fix Discard visibility reflect the idle state
   assert.match(appSource, /discard\.disabled = trackState !== "stopped" \|\| trackPoints\.length === 0/);
   assert.match(appSource, /Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground\./);
   assert.doesNotMatch(appSource, /10 m movement or 30 s; fixes with reported accuracy/);
+});
+
+test('Info displays a semantic version rather than an upstream calendar build', () => {
+  assert.match(appSource, /version: "1\.2\.0"/);
+  assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
+  assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
+});
+
+test('chart scale ceiling limits active chart at 300 feet in 100px at latitude', () => {
+  const begin = appSource.indexOf('const CHART_MIN_SCALE_FEET = 300;');
+  const end = appSource.indexOf('// Two independent, touch-sized', begin);
+  assert.ok(begin > 0 && end > begin, 'zoom helpers remain testable');
+  const layer = {options: {bounds: [[37,-123],[39,-121]], chartMinZoom: 14}};
+  const buttons = [{dataset: {direction: '1'}, disabled: false, setAttribute() {}},
+    {dataset: {direction: '-1'}, disabled: false, setAttribute() {}}];
+  const control = {querySelectorAll() { return buttons; }};
+  const map = {
+    zoom: 14, max: 22, lat: 38, chartVisible: true, maxCalls: [],
+    getCenter() { return {lat: this.lat, lng: -121}; },
+    getZoom() { return this.zoom; },
+    getMinZoom() { return 0; },
+    getMaxZoom() { return this.max; },
+    hasLayer(candidate) { return this.chartVisible && candidate === layer; },
+    setZoom(z) { this.zoom = Math.min(this.max, z); },
+    setMaxZoom(z) { this.max = z; this.maxCalls.push(z); this.zoom = Math.min(z, this.zoom); }
+  };
+  const document = {querySelector(selector) {
+    return selector === '.chart-zoom-control' ? control : null;
+  }};
+  const context = {map, layers: {noaa: layer}, Number, Object, Math, String, document};
+  vm.runInNewContext(appSource.slice(begin, end) +
+    '\n;globalThis.zoomAPI = {chartScaleCeiling, syncChartZoomLimits, chartZoomStep, updateChartZoomButtons};', context);
+  const a = context.zoomAPI;
+  a.syncChartZoomLimits();
+  assert.equal(map.max, 17, 'at 38°N do not allow less than 300 ft in the bar');
+  assert.equal(buttons[0].disabled, false);
+  assert.equal(buttons[1].disabled, true, 'minus disabled at NOAA native floor');
+  a.chartZoomStep(1);
+  a.chartZoomStep(1);
+  a.chartZoomStep(1);
+  a.updateChartZoomButtons();
+  assert.equal(map.zoom, 17);
+  assert.equal(buttons[0].disabled, true, 'plus disabled when at limit');
+  assert.equal(buttons[1].disabled, false);
+  map.lat = 70;
+  a.syncChartZoomLimits();
+  assert.ok(map.max < 17, 'higher latitudes have more restrictive zoom limits');
+  assert.ok(map.zoom <= map.max);
+  map.chartVisible = false;
+  a.syncChartZoomLimits();
+  assert.equal(map.max, 22, 'chart-specific limit removed without raster');
+  assert.equal(a.chartScaleCeiling(38), 17);
+  const metersPerPx = 40075016.68557849 * Math.cos(38 * Math.PI / 180) /
+    (256 * 2 ** a.chartScaleCeiling(38));
+  assert.ok(metersPerPx * 100 >= 300 * 0.3048,
+    '300 ft cannot require more than the actual 100px scale width');
+});
+
+test('zoom button disabling and all-input zoom bound are kept in sync', () => {
+  assert.match(appSource, /btn\.dataset\.direction = String\(direction\)/);
+  assert.match(appSource, /button\.disabled = Math\.abs\(chartZoomTarget\(direction\) - map\.getZoom\(\)\)/);
+  assert.match(appSource, /button\.setAttribute\("aria-disabled", String\(button\.disabled\)\)/);
+  assert.match(appSource, /map\.on\("layeradd layerremove zoomend moveend", syncChartZoomLimits\)/);
+  assert.match(appSource, /map\.setMaxZoom\(max\)/);
+  const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
+  assert.match(css, /\.chart-zoom-btn:disabled\s*\{/);
+});
+
+test('Saved tracks can be shown/hidden/switched without changing stored track data', () => {
+  const {api, events, items} = harness();
+  events.get('locateactivate')();
+  for (const [name, lat] of [['Road Trip', 38], ['Morning Sail', 39]]) {
+    assert.equal(api.startGpsTrack(), true);
+    api.recordGpsTrackFix({latlng: {lat, lng: -121}, accuracy: 5});
+    api.stopGpsTrack();
+    assert.equal(api.saveGpsTrack(name), true);
+  }
+  const original = items.get('gpsSavedTracks');
+  assert.equal(api.isSavedTrackDisplayed('Morning Sail'), true);
+  assert.equal(api.hideGpsTrack(), true);
+  assert.equal(api.isSavedTrackDisplayed('Morning Sail'), false);
+  assert.equal(items.get('gpsSavedTracks'), original, 'hide must not change local storage');
+  assert.equal(api.hideGpsTrack(), false, 'idempotent hide');
+  assert.equal(api.showSavedGpsTrack('Road Trip'), true);
+  assert.equal(api.isSavedTrackDisplayed('Road Trip'), true);
+  assert.equal(api.showSavedGpsTrack('Missing'), false);
+  assert.equal(items.get('gpsSavedTracks'), original, 'switch must not modify recordings');
+  assert.equal(api.deleteSavedGpsTrack('Morning Sail'), true);
+  assert.equal(api.isSavedTrackDisplayed('Road Trip'), true, 'deleting another track keeps displayed route');
+  assert.equal(api.deleteSavedGpsTrack('Road Trip'), true);
+  assert.equal(api.isSavedTrackDisplayed('Road Trip'), false, 'deleted route no longer displayed');
+});
+
+test('unsaved active/stopped recording cannot be replaced by viewing saved track', () => {
+  const {api, events, items} = harness();
+  events.get('locateactivate')();
+  api.startGpsTrack();
+  api.recordGpsTrackFix({latlng: {lat: 38, lng: -121}});
+  api.stopGpsTrack();
+  api.saveGpsTrack('First');
+  assert.equal(api.startGpsTrack(), true);
+  api.recordGpsTrackFix({latlng: {lat: 39, lng: -122}});
+  const draft = items.get('gpsTrackDraft');
+  assert.equal(api.showSavedGpsTrack('First'), false);
+  assert.equal(api.hideGpsTrack(), false);
+  api.stopGpsTrack();
+  assert.equal(api.showSavedGpsTrack('First'), false);
+  assert.equal(items.get('gpsTrackDraft'), draft);
+  assert.equal(api.readTrackDraft().length, 1);
+  assert.equal(api.discardGpsTrack(), true);
+  assert.equal(api.showSavedGpsTrack('First'), true);
+});
+
+test('GPX 1.1 export preserves recorded fix order, timestamp and XML-safe name', () => {
+  const {api} = harness();
+  const xml = api.savedTrackToGpx({name: 'Road & <Sea> "Sail"', points: [
+    [38.01234, -121.99876, Date.UTC(2026, 10, 23, 12, 1, 2)],
+    [38.01250, -121.999, Date.UTC(2026, 10, 23, 12, 1, 32)]
+  ]});
+  assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+  assert.match(xml, /xmlns="http:\/\/www\.topografix\.com\/GPX\/1\/1"/);
+  assert.match(xml, /Road &amp; &lt;Sea&gt; &quot;Sail&quot;/);
+  assert.match(xml, /<trkpt lat="38\.01234" lon="-121\.99876"><time>2026-11-23T12:01:02\.000Z<\/time><\/trkpt>/);
+  assert.match(xml, /<trkpt lat="38\.0125" lon="-121\.999"><time>2026-11-23T12:01:32\.000Z<\/time><\/trkpt>/);
+  assert.equal(api.filenameForSavedTrack('Road & <Sea>'), 'Road-Sea.gpx');
+  assert.equal(api.savedTrackToGpx({name: 'Bad', points: [[200, 0, 1000]]}), null);
+  assert.equal(api.savedTrackToGpx({name: 'Empty', points: []}), null);
+});
+
+test('GPX download uses a Blob and does not change saved data', () => {
+  assert.match(appSource, /function exportSavedGpsTrack\(name\)/);
+  assert.match(appSource, /new Blob\(\[gpx\], \{type: "application\/gpx\+xml"\}\)/);
+  assert.match(appSource, /link\.download = filenameForSavedTrack\(record\.name\)/);
+  assert.match(appSource, /URL\.createObjectURL\(file\)/);
+  assert.match(appSource, /URL\.revokeObjectURL\(url\)/);
+  assert.match(appSource, /id="track-show"/);
+  assert.match(appSource, /id="track-export"/);
+  assert.match(appSource, /showSaved\.disabled = !hasSaved \|\| trackState !== "idle"/);
+  assert.match(appSource, /exportSaved\.disabled = !hasSaved/);
+  assert.match(appSource, /isSavedTrackDisplayed\(savedSelect\.value\)/);
+});
+
+test('shown saved track displays total statute miles and duration', () => {
+  const {api, events, items} = harness();
+  const t = Date.UTC(2026, 10, 23, 10);
+  const m = api.savedTrackMetrics([[0, 0, t], [0, 0.0144927, t + 3723000]]);
+  assert.ok(Math.abs(m.miles - 1) < .01);
+  assert.equal(api.formatTrackElapsed(m.elapsedMs), '1h 02m');
+  events.get('locateactivate')();
+  api.startGpsTrack();
+  api.recordGpsTrackFix({latlng: {lat: 38, lng: -121}});
+  api.stopGpsTrack();
+  api.saveGpsTrack('Test trip');
+  assert.match(api.displayedTrackSummary(), /mi ·/);
+  assert.equal(api.hideGpsTrack(), true);
+  assert.equal(api.displayedTrackSummary(), '');
+  assert.equal(api.showSavedGpsTrack('Test trip'), true);
+  assert.match(api.displayedTrackSummary(), /mi ·/);
+  assert.ok(items.has('gpsSavedTracks'));
+  assert.match(appSource, /class="gps-panel-track-summary"/);
+  assert.match(appSource, /id="track-selected-summary"/);
+});
+
+test('import GPX parser rejects XML entities and checks original GPX track points', () => {
+  const start = appSource.indexOf('function parseImportedGpx(');
+  const end = appSource.indexOf('function isSavedTrackDisplayed(', start);
+  assert.ok(start > 0 && end > start);
+  const points = [
+    {getAttribute(k) {return k === 'lat' ? '38.01' : '-121.99';},
+     children: [{localName: 'time', textContent: '2026-11-23T12:01:02.000Z'}]},
+    {getAttribute(k) {return k === 'lat' ? '38.02' : '-121.98';},
+     children: [{localName: 'time', textContent: '2026-11-23T12:02:02.000Z'}]}
+  ];
+  const track = {
+    children: [{localName: 'name', textContent: 'iPhone Trip'}],
+    getElementsByTagNameNS(ns, tag) {return tag === 'trkpt' ? points : [];}
+  };
+  const doc = {
+    documentElement: {localName: 'gpx'},
+    getElementsByTagName() {return [];},
+    getElementsByTagNameNS(ns, tag) {return tag === 'trk' ? [track] : [];}
+  };
+  const store = new Map();
+  const env = {
+    DOMParser: class {parseFromString() {return doc;}},
+    localStorage: {setItem(key, value) {store.set(key, String(value));}},
+    readSavedTracks: () => JSON.parse(store.get('gpsSavedTracks') || '[]'),
+    TRACK_POINT_LIMIT: 5000, SAVED_TRACK_LIMIT: 12, SAVED_TRACKS_KEY: 'gpsSavedTracks',
+    trackState: 'idle', showSavedGpsTrack() {return true;},
+    updateGpsPanel() {}, trackPointValid(p) {
+      return Array.isArray(p) && p.length === 3 && Number.isFinite(p[0]) &&
+        Math.abs(p[0]) <= 90 && Number.isFinite(p[1]) && Math.abs(p[1]) <= 180 &&
+        Number.isFinite(p[2]) && p[2] > 0;
+    }
+  };
+  vm.runInNewContext(appSource.slice(start, end) +
+    '\n;globalThis.importAPI = {parseImportedGpx, importGpxText};', env);
+  const valid = '<?xml version="1.0"?><gpx><trk/></gpx>';
+  assert.equal(env.importAPI.importGpxText(valid, 'backup').ok, true);
+  const records = JSON.parse(store.get('gpsSavedTracks'));
+  assert.equal(records[0].name, 'iPhone Trip');
+  assert.equal(records[0].points.length, 2);
+  const old = store.get('gpsSavedTracks');
+  assert.equal(env.importAPI.importGpxText(valid, 'backup').ok, false);
+  assert.equal(store.get('gpsSavedTracks'), old, 'duplicate cannot overwrite data');
+  assert.equal(env.importAPI.parseImportedGpx('<!DOCTYPE gpx>').record, undefined);
+  assert.equal(env.importAPI.parseImportedGpx('<!ENTITY test>').record, undefined);
+  points[1].children[0].textContent = '2026-11-23T11:00:00.000Z';
+  assert.equal(env.importAPI.importGpxText(valid, 'different').ok, false);
+});
+
+test('GPX import UI and mph SOG are wired to the saved track interface', () => {
+  assert.match(appSource, /id="track-import"/);
+  assert.match(appSource, /id="track-import-file"/);
+  assert.match(appSource, /importFile\.addEventListener\("change"/);
+  assert.match(appSource, /file\.text\(\)/);
+  assert.match(appSource, /SOG <strong class="gps-panel-speed">—<\/strong> mph/);
+  assert.match(appSource, /const GPS_MPH_PER_MPS = 2\.2369362921;/);
 });
