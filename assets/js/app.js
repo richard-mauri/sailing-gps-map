@@ -1192,6 +1192,7 @@ function bindMapControlDrawer(container, tab, panel, map) {
     }
   });
   container.addEventListener("pointerdown", () => { cancelTimer(); });
+  container.addEventListener("pointermove", event => { if (event.pointerType === "mouse" && panel.hidden) open(); });
   container.addEventListener("pointerup", schedule);
   container.addEventListener("pointercancel", schedule);
   container.addEventListener("focusin", cancelTimer);
@@ -1204,7 +1205,7 @@ function bindMapControlDrawer(container, tab, panel, map) {
   container.addEventListener("click", event => {
     if (event.detail > 0 && document.activeElement && panel.contains(document.activeElement)) document.activeElement.blur();
     schedule();
-  });
+  }, true);
   map.on("click dragstart", close);
   close();
 }
