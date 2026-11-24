@@ -178,11 +178,48 @@
     }
     return {records, rejected};
   }
+  // Preserve legacy all/none/single-category filters. A JSON array supports
+  // multiple categories only when needed by automatic visibility.
+  const FILTER_KEY = "gpsWaypointFilter", AUTO_SHOW_KEY = "gpsWaypointAutoShow";
+  function readFilter(storage) {
+    try {
+      const raw = storage.getItem(FILTER_KEY);
+      if (raw === "all" || raw === "none" || owns(categories, raw)) return raw;
+      const list = JSON.parse(raw);
+      if (Array.isArray(list) && list.every(k => owns(categories, k))) return normalizeFilter(list);
+    } catch (_) {}
+    return "all";
+  }
+  function normalizeFilter(list) {
+    const keys = Object.keys(categories).filter(k => list.includes(k));
+    return keys.length === 0 ? "none" : keys.length === Object.keys(categories).length ? "all" :
+      keys.length === 1 ? keys[0] : JSON.stringify(keys);
+  }
+  function visibleCategories(filter) {
+    if (filter === "all") return Object.keys(categories);
+    if (filter === "none") return [];
+    if (owns(categories, filter)) return [filter];
+    try { const keys = JSON.parse(filter); return Array.isArray(keys) ? keys.filter(k => owns(categories,k)) : []; }
+    catch (_) { return []; }
+  }
+  function autoShowEnabled(storage) {
+    try { return storage.getItem(AUTO_SHOW_KEY) !== "false"; } catch (_) { return true; }
+  }
+  function saveAutoShow(storage, enabled) {
+    try { storage.setItem(AUTO_SHOW_KEY, String(!!enabled)); return true; } catch (_) { return false; }
+  }
+  function revealNewCategory(storage, category) {
+    const filter = readFilter(storage);
+    if (!autoShowEnabled(storage) || !owns(categories, category) || visibleCategories(filter).includes(category)) return {ok:true, filter};
+    const next = normalizeFilter([...visibleCategories(filter),category]);
+    try { storage.setItem(FILTER_KEY,next); return {ok:true,filter:next}; }
+    catch (_) { return {ok:false,filter}; }
+  }
   function currentPosition(active, fix, received, now, maxAge) {
     const p = fix?.latlng;
     return active && received > 0 && now >= received && now - received <= maxAge &&
       coordinate(p?.lat, p?.lng) ? {lat: p.lat, lon: p.lng} : null;
   }
   return {KEY, LIMIT, MAX_BYTES, categories, valid, read, write, create, save, remove, merge,
-    duplicateKey, toGpx, parseGpx, currentPosition, coordinate};
+    duplicateKey, toGpx, parseGpx, currentPosition, coordinate, FILTER_KEY, AUTO_SHOW_KEY, readFilter, visibleCategories, autoShowEnabled, saveAutoShow, revealNewCategory};
 });
