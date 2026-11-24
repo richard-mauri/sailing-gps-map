@@ -65,7 +65,9 @@
     }
   }
   function newId() {
-    return globalThis.crypto.randomUUID();
+    if (typeof globalThis.crypto.randomUUID === "function") return globalThis.crypto.randomUUID();
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
   }
   function create(fields, id = newId(), created = new Date().toISOString()) {
     const w = {id, lat: fields.lat, lon: fields.lon, name: fields.name,
@@ -108,12 +110,27 @@
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;").replace(/'/g, "&apos;").replace(/\r/g, "&#13;");
   }
+  // GPX latitude/longitude use XML Schema decimal, never exponent notation.
+  function decimal(n) {
+    const s = String(n);
+    if (!/[eE]/.test(s)) return s;
+    const [mantissa, exponent] = s.toLowerCase().split("e");
+    const negative = mantissa.startsWith("-");
+    const unsigned = negative ? mantissa.slice(1) : mantissa;
+    const [whole, fraction = ""] = unsigned.split(".");
+    const digits = whole + fraction;
+    const position = whole.length + Number(exponent);
+    const value = position <= 0 ? "0." + "0".repeat(-position) + digits :
+      position >= digits.length ? digits + "0".repeat(position - digits.length) :
+      digits.slice(0, position) + "." + digits.slice(position);
+    return (negative ? "-" : "") + value;
+  }
   function toGpx(records) {
     if (!validCollection(records) || !records.length) return null;
     const lines = ['<?xml version="1.0" encoding="UTF-8"?>',
       '<gpx xmlns="' + NS + '" xmlns:sgm="' + EXT + '" version="1.1" creator="Sailing GPS Map">'];
     for (const w of records) {
-      lines.push('  <wpt lat="' + w.lat + '" lon="' + w.lon + '">',
+      lines.push('  <wpt lat="' + decimal(w.lat) + '" lon="' + decimal(w.lon) + '">',
         '    <time>' + w.created + '</time>', '    <name>' + xmlText(w.name) + '</name>',
         '    <desc>' + xmlText(w.notes) + '</desc>', '    <sym>' + xmlText(w.symbol) + '</sym>',
         '    <type>' + xmlText(categories[w.category].label) + '</type>',
