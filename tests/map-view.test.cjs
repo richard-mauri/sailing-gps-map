@@ -50,7 +50,7 @@ function harness(raw) {
     localStorage
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
+    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -1059,7 +1059,7 @@ test("track GPX picker is a directly accessible native input, not a dropdown act
   assert.ok(input);
   assert.match(input, /type="file"/);
   assert.doesNotMatch(input, /\bhidden\b|display\s*:\s*none|\bdisabled\b/);
-  assert.match(appSource, /<label id="track-import" for="track-import-file">Import track GPX<\/label>/);
+  assert.match(appSource, /<label class="gpx-picker-button" id="track-import" for="track-import-file"><span>Import track GPX<\/span><input/);
   assert.doesNotMatch(appSource, /importFile\.click\(|id="track-import" value="import"/);
   const handler = appSource.slice(appSource.indexOf('importFile.addEventListener("change"'), appSource.indexOf('savedSelect.addEventListener("change"'));
   assert.match(handler, /const file = importFile\.files\?\.\[0\]/);
@@ -1070,8 +1070,8 @@ test("track GPX picker is a directly accessible native input, not a dropdown act
   // valid and rejected files, without any saved-track selection requirement.
   const calls = [], listeners = {};
   const importFile = {files: [], value: "", addEventListener(name, fn) {listeners[name] = fn;}};
-  const trackStatus = {textContent: ""};
-  const ctx = {importFile, trackStatus, importGpxText(xml,name) {calls.push([xml,name]); return {ok:true};}, redrawTrack() {calls.push("redraw");}};
+  const importResult = {textContent: ""}, savedSelect = {value:""};
+  const ctx = {importFile, importResult, savedSelect, importGpxText(xml,name) {calls.push([xml,name]); return {ok:true,name};}, redrawTrack() {calls.push("redraw");}};
   vm.runInNewContext(handler, ctx);
   return (async () => {
     await listeners.change();
@@ -1082,10 +1082,33 @@ test("track GPX picker is a directly accessible native input, not a dropdown act
       await listeners.change();
       assert.equal(importFile.value,"");
     }
-    assert.deepEqual(calls,[["<gpx/>","test"],"redraw",["<gpx/>","test"],"redraw"]);
+    assert.deepEqual(calls,[["<gpx/>","test"],"redraw","redraw",["<gpx/>","test"],"redraw","redraw"]);
+    assert.equal(importResult.textContent,"Imported track: test");
+    assert.equal(savedSelect.value,"test");
     importFile.files=[{name:"bad.txt",size:10,text:async()=>{throw Error("must not read");}}];
     await listeners.change();
-    assert.match(trackStatus.textContent,/Choose a GPX file/);
-    assert.equal(calls.length,4);
+    assert.match(importResult.textContent,/Choose a GPX file/);
+    assert.equal(calls.length,6);
   })();
+});
+
+
+test("Info selected-track summary is adjacent to selector and independent of displayed track", () => {
+  const start=appSource.indexOf("function displayedTrackSummary()");
+  const end=appSource.indexOf("// Read-only XML parsing",start);
+  const records=[{name:"A",points:[1]},{name:"B",points:[2]}];
+  const ctx={trackState:"idle",trackLineVisible:true,displayedSavedTrackName:"A",
+    readSavedTracks:()=>records,savedTrackMetrics:p=>({miles:p[0],elapsedMs:p[0]}),formatTrackElapsed:ms=>ms+"s"};
+  vm.runInNewContext(appSource.slice(start,end)+";globalThis.selected=selectedTrackSummary;globalThis.displayed=displayedTrackSummary;",ctx);
+  assert.equal(ctx.selected("B"),"2.00 mi · 2s");
+  assert.equal(ctx.displayed(),"1.00 mi · 1s");
+  ctx.trackLineVisible=false;
+  assert.equal(ctx.displayed(),"");
+  assert.equal(ctx.selected("B"),"2.00 mi · 2s");
+  ctx.trackState="recording";
+  assert.equal(ctx.selected("A"),"1.00 mi · 1s");
+  assert.equal(ctx.selected("missing"),"");
+  assert.match(appSource, /id="track-saved-select"[^>]*><\/select>\s*<div id="track-selected-summary"/);
+  assert.match(appSource, /selectedSummary.textContent = selectedTrackSummary\(savedSelect.value\)/);
+  assert.match(appSource, /id="track-import-result" role="status" aria-live="polite"/);
 });
