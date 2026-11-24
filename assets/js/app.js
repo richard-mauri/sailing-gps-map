@@ -8,6 +8,8 @@ const mapStore = localforage.createInstance({
 });
 
 let layers = {};
+const savedMapDetails = new Map();
+const importedOverlays = [];
 let wakeLock = null;
 
 // Follow preference belongs to the local browser origin; imported maps are untouched.
@@ -81,6 +83,7 @@ function receiveGpsFix(event) {
     speed: event.speed};
   gpsLastFixAt = Date.now();
   recordGpsTrackFix(event);
+  updateTrackOrientation(event);
   updateGpsPanel();
 }
 
@@ -149,8 +152,51 @@ const map = L.map("map", {
   zoomSnap: L.Browser.mobile ? 0 : 1,
   maxZoom: 22,
   zoomControl: false,
-  attributionControl: false
+  attributionControl: false,
+  rotate: true,
+  bearing: 0,
+  dragRotate: false,
+  touchRotate: false,
+  shiftKeyRotate: false,
+  rotateControl: false,
+  preventPageGestures: false
 });
+
+const ORIENTATION_KEY = "mapOrientation";
+function readMapOrientation() {
+  try { return localStorage.getItem(ORIENTATION_KEY) === "track" ? "track" : "north"; }
+  catch (error) { return "north"; }
+}
+let mapOrientation = readMapOrientation();
+let lastReliableCourse = null;
+function updateTrackOrientation(event) {
+  if (!event || !Number.isFinite(event.heading) || event.heading < 0 || event.heading >= 360 ||
+      !Number.isFinite(event.speed) || event.speed * GPS_MPH_PER_MPS < 1 ||
+      (Number.isFinite(event.accuracy) && (event.accuracy < 0 || event.accuracy > 30))) return;
+  const course = event.heading;
+  if (lastReliableCourse === null) lastReliableCourse = course;
+  else {
+    const delta = (course - lastReliableCourse + 540) % 360 - 180;
+    lastReliableCourse = (lastReliableCourse + 0.3 * delta + 360) % 360;
+  }
+  if (mapOrientation === "track") applyMapOrientation();
+}
+function applyMapOrientation() {
+  const bearing = mapOrientation === "track" && lastReliableCourse !== null ? (360 - lastReliableCourse) % 360 : 0;
+  if (typeof map.setBearing === "function") map.setBearing(bearing);
+  if (typeof document !== "undefined") {
+    const north = document.querySelector(".map-north-needle");
+    if (north) north.style.transform = `rotate(${bearing}deg)`;
+  }
+}
+function setMapOrientation(mode) {
+  if (mode !== "north" && mode !== "track") return;
+  if (mode === "track" && typeof map.setBearing !== "function") return;
+  mapOrientation = mode;
+  try { localStorage.setItem(ORIENTATION_KEY, mode); } catch (error) {}
+  applyMapOrientation();
+}
+
 
 // Foreground-only track recording reuses the GPS fix stream. A persisted
 // working draft survives a page reload, but is never auto-resumed after reload.
@@ -583,6 +629,8 @@ map.on("locatedeactivate", () => {
   gpsLocateActive = false;
   gpsLastFix = null;
   gpsLastFixAt = 0;
+  lastReliableCourse = null;
+  applyMapOrientation();
   updateGpsPanel();
   gpsFollowSuspended = false;
   gpsRecenterOnNextFix = false;
@@ -757,6 +805,31 @@ map.on("baselayerchange", (e) => {
 });
 
 map.fitWorld();
+if (typeof map.setBearing === "function") {
+  const northIndicator = L.control({position: "topleft"});
+  northIndicator.onAdd = () => {
+    const el = L.DomUtil.create("div", "map-north-indicator");
+    el.setAttribute("aria-label", "True north indicator");
+    el.innerHTML = '<span class="map-north-needle">↑<br>N</span>';
+    return el;
+  };
+  northIndicator.addTo(map);
+}
+
+// Local browser diagnostic only: no synthetic location event or stored preference.
+if (["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)) {
+  window.testTrackUp = course => {
+    if (gpsLocateActive) throw new Error("Stop GPS before testing rotation");
+    if (typeof map.setBearing !== "function") throw new Error("Rotation unavailable");
+    if (course === null) { applyMapOrientation(); return map.getBearing(); }
+    if (!Number.isFinite(course) || course < 0 || course >= 360) throw new Error("Course must be 0–359 degrees, or null to reset");
+    const bearing = (360 - course) % 360;
+    map.setBearing(bearing);
+    const needle = document.querySelector(".map-north-needle");
+    if (needle) needle.style.transform = `rotate(${bearing}deg)`;
+    return map.getBearing();
+  };
+}
 
 // Add file control
 L.Control.AddFile = L.Control.extend({
@@ -1093,12 +1166,6 @@ L.Control.GpsPanel = L.Control.extend({
 L.control.gpsPanel = opts => new L.Control.GpsPanel(opts);
 
 const controls = {
-  layerCtrl: L.control.layers(null, null, {
-    collapsed: L.Browser.mobile ? true : false,
-    sortLayers: true,
-    position: "topright"
-  }),
-
   savedViewsCtrl: L.control.savedViews({
     position: "bottomright"
   }).addTo(map),
@@ -1223,14 +1290,11 @@ controls.locateCtrl._link.addEventListener("click", () => {
 updateGpsBullseye();
 
 function switchBaseLayer(name) {
-  let basemaps = Object.keys(layers);
-  for (const layer of basemaps) {
-    if (layer == name) {
-      map.addLayer(layers[layer]);
-    } else {
-      map.removeLayer(layers[layer]);
-    }
-  }
+  if (!savedMapDetails.has(name) || !layers[name]) return false;
+  const layer = layers[name];
+  if (!map.hasLayer(layer)) map.addLayer(layer);
+  map.fire("baselayerchange", {layer});
+  return true;
 }
 
 function loadSavedMaps() {
@@ -1255,7 +1319,7 @@ function handleURLparams(keys) {
     key = key.includes("www.dropbox.com") ? key.replace("www.dropbox.com", "dl.dropboxusercontent.com") : key;
     if (keys.includes(key)) {
       let layer = layers[key];
-      map.addLayer(layer);
+      switchBaseLayer(key);
       map.fitBounds(layer.options.bounds, {animate: false});
       // begin check for updated version
       if (navigator.onLine) {
@@ -1532,7 +1596,7 @@ function createRasterLayer(key, value, addToMap) {
   layers[key] = layer;
   addRasterLayer(layer, value);
   if (addToMap) {
-    map.addLayer(layer);
+    switchBaseLayer(key);
     fitChartCoverage(value.bounds, layer.options.chartMinZoom);
   }
 }
@@ -1560,48 +1624,34 @@ function handleFile(file) {
 }
 
 function addRasterLayer(layer, value) {
-  controls.layerCtrl.addBaseLayer(layer, `
-    <span
-      name="${value.name}"
-      ${
-        L.Browser.mobile ? `
-          ontouchstart="this._pressTimer = setTimeout(() => {removeLayer('${layer.options.key}', '${value.name}', '${value.pmtiles.size}'); L.DomEvent.disableClickPropagation(this); return false;}, 600);"
-          ontouchend="clearTimeout(this._pressTimer);"
-        ` : `
-          oncontextmenu="removeLayer('${layer.options.key}', '${value.name}', '${value.pmtiles.size}'); L.DomEvent.disableClickPropagation(this); return false;"
-        `
-      }
-      style="user-select: none;"
-    >
-    ${value.name.replace(/_/g, " ")}
-    </span>
-  `);
-  controls.layerCtrl.addTo(map);
+  savedMapDetails.set(layer.options.key, {name: value.name.replace(/_/g, " "), size: value.pmtiles.size});
 }
 
 function removeLayer(key, name, size) {
   Swal.fire({
     icon: "question",
-    html: `Permanantly delete the <strong>${name}</strong> map from your device? This will free up ${formatSize(size)} of storage.`,
+    title: "Delete map?",
+    text: `Permanently delete "${name}" from this device? This will free up ${formatSize(size)} of storage.`,
     showConfirmButton: true,
     confirmButtonText: "Delete",
     confirmButtonColor: "#d33",
     showCancelButton: true,
     showCloseButton: true,
     reverseButtons: true
-  }).then((result) => {
-    if (result.isConfirmed) {
-      let layer = layers[key];
-      mapStore.removeItem(key).then(function () {
-        controls.layerCtrl.removeLayer(layer);
-        delete layers[key];
-        localStorage.removeItem("map");
-        if (map.hasLayer(layer)) {
-          map.removeLayer(layer);
-          controls.layerCtrl.expand();
-        }
-      });
+  }).then(async (result) => {
+    if (!result.isConfirmed) return;
+    const layer = layers[key];
+    if (!savedMapDetails.has(key) || !layer) return;
+    try {
+      await mapStore.removeItem(key);
+    } catch (error) {
+      await Swal.fire({icon: "error", text: "Map deletion failed; saved maps unchanged."});
+      return;
     }
+    savedMapDetails.delete(key);
+    delete layers[key];
+    if (localStorage.getItem("map") === key) localStorage.removeItem("map");
+    if (map.hasLayer(layer)) map.removeLayer(layer);
   });
 }
 
@@ -1656,7 +1706,7 @@ function addVectorLayer(file, name) {
       }
     });
 
-    controls.layerCtrl.addOverlay(layer, name);
+    importedOverlays.push({layer, name});
     map.addLayer(layer);
     map.fitBounds(layer.getBounds());
     hideLoader();
@@ -1684,52 +1734,89 @@ function hideLoader() {
 function showInfo() {
   Swal.fire({
     customClass: {
-      icon: "info-icon",
+      popup: "compact-info-popup",
       title: "info-title"
     },
-    iconHtml: "<img src='assets/img/87.png'>",
-    title: "gpsmap.app",
+    title: "Sailing GPS Map",
     html: `
-      A simple, offline capable map viewer with GPS integration. <a href='javascript: showCredits();'>Open Source Credits</a>
-      <p>Version: <b>${app.version}</b></p>
-      <p>
-        <form>
-          <label for="gpsFollowMode">GPS Follow:</label>
+      <div class="compact-info-header"><img class="info-boat-photo" src="data:image/jpeg;base64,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" alt="Sailboat under sail">Version: <b>${app.version}</b> · <a href='javascript: showCredits();'>Open Source Credits</a></div>
+        <form class="compact-info-form">
+          <div class="info-setting-row"><label for="info-map-select">Map</label><select id="info-map-select" aria-label="Choose imported map"></select></div>
+          <div class="info-setting-row"><label for="info-map-action">Map actions</label><select id="info-map-action"><option value="">Map actions</option><option value="delete">Delete selected map</option></select></div>
+          <div id="info-overlays" hidden></div>
+          <div class="info-setting-row"><label for="gpsFollowMode">GPS Follow</label>
           <select id="gpsFollowMode">
             <option value="off" ${gpsFollowMode === "off" ? "selected" : ""}>Off (stationary map)</option>
             <option value="edge" ${gpsFollowMode === "edge" ? "selected" : ""}>Follow at Edge (10% margin)</option>
             <option value="continuous" ${gpsFollowMode === "continuous" ? "selected" : ""}>Continuous Follow</option>
-          </select><br>
-          <small>Dragging the chart pauses following until you tap the GPS bullseye.</small><br>
+          </select></div>
+          <div class="info-setting-row"><label for="map-orientation">Orientation</label><select id="map-orientation" ${typeof map.setBearing !== "function" ? "disabled" : ""}>
+            <option value="north" ${mapOrientation === "north" ? "selected" : ""}>North-up</option>
+            <option value="track" ${mapOrientation === "track" ? "selected" : ""}>Track-up</option>
+          </select></div>
+          <small>Dragging pauses GPS follow until the bullseye is tapped.</small>
           <fieldset class="track-info-controls">
             <legend>Track Recording</legend>
             <div id="track-status" role="status"></div>
-            <div class="track-info-buttons">
-              <button type="button" id="track-start">Start</button>
-              <button type="button" id="track-stop">Stop</button>
-              <button type="button" id="track-save">Save</button>
-              <button type="button" id="track-discard">Discard</button>
-            </div>
+            <select id="recording-action" aria-label="Recording actions">
+              <option value="">Recording actions</option>
+              <option id="track-start" value="start">Start</option>
+              <option id="track-stop" value="stop">Stop</option>
+              <option id="track-save" value="save">Save</option>
+              <option id="track-discard" value="discard">Discard</option>
+            </select>
             <div class="track-saved-manager">
               <label for="track-saved-select">Saved tracks</label>
               <select id="track-saved-select" aria-label="Select a saved track"></select>
-              <div class="track-view-actions">
-                <button type="button" id="track-show">Show track</button>
-                <button type="button" id="track-export">Export GPX</button>
-              </div>
-              <button type="button" id="track-import">Import GPX</button>
+              <select id="saved-track-action" aria-label="Saved track actions">
+                <option value="">Saved track actions</option>
+                <option id="track-show" value="show">Show track</option>
+                <option id="track-export" value="export">Export GPX</option>
+                <option id="track-import" value="import">Import GPX</option>
+                <option id="track-delete" value="delete">Delete saved track</option>
+              </select>
               <input type="file" id="track-import-file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
               <div id="track-selected-summary" role="status"></div>
-              <button type="button" id="track-delete">Delete saved track</button>
             </div>
             <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground.</small>
           </fieldset>
-          <input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}>
-          <label for="wakelockCheckbox"> Keep Screen Awake</label><br>
+          <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}> Keep Screen Awake</label>
         </form>
-      </p>
     `,
     didOpen: () => {
+      const mapSelect = document.getElementById("info-map-select");
+      const mapAction = document.getElementById("info-map-action");
+      const placeholder = document.createElement("option");
+      placeholder.value = ""; placeholder.textContent = savedMapDetails.size ? "Choose map" : "No imported maps";
+      mapSelect.appendChild(placeholder);
+      for (const [key, details] of [...savedMapDetails].sort((a,b) => a[1].name.localeCompare(b[1].name))) {
+        const option = document.createElement("option");
+        option.value = key; option.textContent = details.name;
+        mapSelect.appendChild(option);
+        if (map.hasLayer(layers[key])) mapSelect.value = key;
+      }
+      placeholder.disabled = true;
+      mapSelect.disabled = !savedMapDetails.size;
+      mapAction.disabled = !savedMapDetails.has(mapSelect.value);
+      mapSelect.addEventListener("change", () => {
+        switchBaseLayer(mapSelect.value);
+        mapAction.disabled = !savedMapDetails.has(mapSelect.value);
+      });
+      mapAction.addEventListener("change", () => {
+        const action = mapAction.value; mapAction.value = "";
+        const key = mapSelect.value; const details = savedMapDetails.get(key);
+        if (action === "delete" && details) removeLayer(key, details.name, details.size);
+      });
+      const overlayBox = document.getElementById("info-overlays");
+      if (importedOverlays.length) {
+        overlayBox.hidden = false;
+        for (const {layer, name} of importedOverlays) {
+          const label = document.createElement("label"); label.className = "wake-row";
+          const checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.checked = map.hasLayer(layer);
+          checkbox.addEventListener("change", () => checkbox.checked ? map.addLayer(layer) : map.removeLayer(layer));
+          label.append(checkbox, document.createTextNode(name)); overlayBox.appendChild(label);
+        }
+      }
       const trackStatus = document.getElementById("track-status");
       const start = document.getElementById("track-start");
       const stop = document.getElementById("track-stop");
@@ -1768,7 +1855,17 @@ function showInfo() {
           "Hide track" : "Show track";
         selectedSummary.textContent = displayedTrackSummary();
       };
-      importButton.addEventListener("click", () => importFile.click());
+      const actionHandlers = new Map();
+      const bindAction = (option, handler) => actionHandlers.set(option, handler);
+      for (const id of ["recording-action", "saved-track-action"]) {
+        const select = document.getElementById(id);
+        select.addEventListener("change", () => {
+          const option = select.selectedOptions[0];
+          select.value = "";
+          if (option && !option.disabled) actionHandlers.get(option)?.();
+        });
+      }
+      bindAction(importButton, () => importFile.click());
       importFile.addEventListener("change", async () => {
         const file = importFile.files?.[0];
         importFile.value = "";
@@ -1788,21 +1885,21 @@ function showInfo() {
         }
       });
       savedSelect.addEventListener("change", redrawTrack);
-      showSaved.addEventListener("click", () => {
+      bindAction(showSaved, () => {
         const name = savedSelect.value;
         if (isSavedTrackDisplayed(name)) hideGpsTrack();
         else showSavedGpsTrack(name);
         redrawTrack();
       });
-      exportSaved.addEventListener("click", () => {
+      bindAction(exportSaved, () => {
         const name = savedSelect.value;
         if (!exportSavedGpsTrack(name)) {
           trackStatus.textContent = "GPX export unavailable — recording preserved";
         }
       });
-      start.addEventListener("click", () => { startGpsTrack(); redrawTrack(); });
-      stop.addEventListener("click", () => { stopGpsTrack(); redrawTrack(); });
-      discard.addEventListener("click", async () => {
+      bindAction(start, () => { startGpsTrack(); redrawTrack(); });
+      bindAction(stop, () => { stopGpsTrack(); redrawTrack(); });
+      bindAction(discard, async () => {
         const result = await Swal.fire({
           icon: "warning", title: "Discard unsaved track?",
           text: "This removes only the unsaved recording. Saved tracks are retained.",
@@ -1813,7 +1910,7 @@ function showInfo() {
           // SweetAlert replaces Info; user can reopen it to continue.
         }
       });
-      deleteSaved.addEventListener("click", async () => {
+      bindAction(deleteSaved, async () => {
         const name = savedSelect.value;
         if (!name || !readSavedTracks().some(t => t.name === name)) return;
         const result = await Swal.fire({
@@ -1825,7 +1922,7 @@ function showInfo() {
           await Swal.fire({icon: "warning", text: trackStatusText()});
         }
       });
-      save.addEventListener("click", async () => {
+      bindAction(save, async () => {
         const suggested = `Track ${new Date().toLocaleString()}`;
         const result = await Swal.fire({
           title: "Save Track",
@@ -1845,6 +1942,7 @@ function showInfo() {
       document.getElementById("gpsFollowMode").addEventListener("change", (event) => {
         setGpsFollowMode(event.target.value);
       });
+      document.getElementById("map-orientation").addEventListener("change", event => setMapOrientation(event.target.value));
       const checkbox = document.getElementById("wakelockCheckbox");
       checkbox.addEventListener("change", (e) => {
         if (e.target.checked) {
@@ -1881,6 +1979,7 @@ function showCredits() {
     showConfirmButton: false,
     title: "Open Source Credits",
     html: `<a href='https://leafletjs.com/' target='_blank'>Leaflet JS</a><br>
+          <a href='https://github.com/tomickigrzegorz/leaflet-rotate' target='_blank'>Leaflet Rotate (MIT)</a><br>
           <a href='https://github.com/domoritz/leaflet-locatecontrol' target='_blank'>Leaflet Locate</a><br>
           <a href='https://docs.protomaps.com/pmtiles/' target='_blank'>Protomaps PMTiles</a><br>
           <a href='https://localforage.github.io/localForage/' target='_blank'>localForage</a><br>

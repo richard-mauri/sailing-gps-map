@@ -23,6 +23,8 @@ function harness(raw) {
     center: {lat: 38.02, lng: -121.9},
     zoom: 4,
     pans: [],
+    bearing: 0,
+    setBearing(value) { this.bearing = value; },
     on(name, listener) { events.set(name, listener); },
     latLngToContainerPoint(latlng) { return {x: latlng.lng, y: latlng.lat}; },
     getSize() { return {x: 100, y: 100}; },
@@ -48,7 +50,7 @@ function harness(raw) {
     localStorage
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
+    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -449,7 +451,8 @@ test('bottom GPS strip formats geographic coordinates and converts m/s to mph', 
   const start = appSource.indexOf('const GPS_MPH_PER_MPS');
   const end = appSource.indexOf('// This is the *actual* GPS/auto-follow state', start);
   assert.ok(start > 0 && end > start);
-  const ctx = {gpsLocateActive: false, Date, Number, document: undefined, recordGpsTrackFix() {}};
+  const orientationFixes = [];
+  const ctx = {gpsLocateActive: false, Date, Number, document: undefined, recordGpsTrackFix() {}, updateTrackOrientation(event) { orientationFixes.push(event); }};
   vm.runInNewContext(appSource.slice(start, end) +
     '\n;globalThis.gpsTest = {formatGpsPosition, formatGpsSpeed, gpsPanelData, receiveGpsFix};', ctx);
   const a = ctx.gpsTest;
@@ -464,6 +467,7 @@ test('bottom GPS strip formats geographic coordinates and converts m/s to mph', 
   ctx.gpsLocateActive = true;
   assert.equal(a.gpsPanelData().status, 'Acquiring GPS');
   a.receiveGpsFix({latlng: {lat: 38, lng: -121}, speed: 2});
+  assert.equal(orientationFixes.length, 1, 'existing GPS fix stream feeds orientation');
   assert.equal(a.gpsPanelData().speed, '4.5');
   assert.equal(a.gpsPanelData().position, '38.00000° N  121.00000° W');
   assert.match(a.gpsPanelData(Date.now() + 61000).status, /^GPS stale/);
@@ -543,9 +547,9 @@ test('Info manages track Start Stop Save; REC indicator only when recording', ()
   assert.match(appSource, /id="track-start"/);
   assert.match(appSource, /id="track-stop"/);
   assert.match(appSource, /id="track-save"/);
-  assert.match(appSource, /start\.addEventListener\("click"/);
-  assert.match(appSource, /stop\.addEventListener\("click"/);
-  assert.match(appSource, /save\.addEventListener\("click"/);
+  assert.match(appSource, /bindAction\(start,/);
+  assert.match(appSource, /bindAction\(stop,/);
+  assert.match(appSource, /bindAction\(save,/);
   assert.match(appSource, /rec\.hidden = trackState !== "recording"/);
   assert.match(appSource, /trackPolyline = L\.polyline/);
   assert.match(appSource, /restoreTrackDraft\(\)/);
@@ -908,4 +912,78 @@ test('GPX import UI and mph SOG are wired to the saved track interface', () => {
   assert.match(appSource, /file\.text\(\)/);
   assert.match(appSource, /SOG <strong class="gps-panel-speed">—<\/strong> mph/);
   assert.match(appSource, /const GPS_MPH_PER_MPS = 2\.2369362921;/);
+});
+
+test('Track-up uses GPS course, holds at low speed, and preserves viewport', () => {
+  const {api,map,items,events} = harness();
+  assert.equal(api.readMapOrientation(), 'north');
+  api.setMapOrientation('track');
+  api.updateTrackOrientation({heading:90,speed:2,accuracy:5});
+  assert.equal(map.bearing,270);
+  api.updateTrackOrientation({heading:180,speed:0,accuracy:5});
+  assert.equal(map.bearing,270);
+  api.updateTrackOrientation({heading:null,speed:2});
+  assert.equal(map.bearing,270);
+  api.updateTrackOrientation({heading:180,speed:2,accuracy:40});
+  assert.equal(map.bearing,270);
+  assert.equal(map.zoom,4);
+  assert.equal(map.center.lat,38.02);
+  assert.equal(items.get('mapOrientation'),'track');
+  api.setMapOrientation('north');
+  assert.equal(map.bearing,0);
+  api.setMapOrientation('track');
+  events.get('locatedeactivate')();
+  assert.equal(map.bearing,0);
+});
+test('Track-up smooths course across north by the shortest angular path', () => {
+  const {api,map} = harness();
+  api.setMapOrientation('track');
+  api.updateTrackOrientation({heading:359,speed:2});
+  api.updateTrackOrientation({heading:1,speed:2});
+  assert.ok(Math.abs(map.bearing - 0.4) < 1e-8);
+});
+test('compact selectors preserve disabled-action guard and offline rotation loading', () => {
+  assert.match(appSource,/id="recording-action"/);
+  assert.match(appSource,/id="saved-track-action"/);
+  assert.match(appSource,/if \(option && !option\.disabled\) actionHandlers\.get\(option\)\?\.\(\)/);
+  const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+  const sw=fs.readFileSync(path.join(__dirname,'../service-worker.js'),'utf8');
+  const vendor='assets/vendor/leaflet-rotate-0.3.0/leaflet-rotate.umd.min.js';
+  assert.ok(html.indexOf('leaflet-1.9.4/leaflet.js') < html.indexOf(vendor));
+  assert.ok(html.indexOf(vendor) < html.indexOf('assets/js/app.js'));
+  assert.ok(sw.includes(vendor));
+  assert.ok(fs.existsSync(path.join(__dirname,'..',vendor)));
+});
+
+test('Info map chooser switches registered basemaps without fitting or clearing overlays', () => {
+  const start=appSource.indexOf('function switchBaseLayer(name)');
+  const end=appSource.indexOf('function loadSavedMaps()',start);
+  const noaa={options:{key:'noaa'}}, usgs={options:{key:'usgs'}};
+  const events=[], added=[];
+  const ctx={savedMapDetails:new Map([['noaa',{}],['usgs',{}]]),layers:{noaa,usgs},map:{hasLayer:()=>false,addLayer:l=>added.push(l),fire:(name,e)=>events.push([name,e.layer])}};
+  vm.runInNewContext(appSource.slice(start,end)+';globalThis.switchMap=switchBaseLayer;',ctx);
+  assert.equal(ctx.switchMap('unknown'),false);
+  assert.equal(ctx.switchMap('usgs'),true);
+  assert.deepEqual(added,[usgs]);
+  assert.deepEqual(events,[['baselayerchange',usgs]]);
+  assert.match(appSource,/id="info-map-select"/);
+  assert.match(appSource,/id="info-map-action"/);
+  assert.match(appSource,/id="info-overlays"/);
+  assert.doesNotMatch(appSource,/L\.control\.layers\(/);
+});
+test('rotation diagnostic is loopback-only and bypasses location events and recording', () => {
+  const start=appSource.indexOf('// Local browser diagnostic only:');
+  const end=appSource.indexOf('// Add file control',start);
+  assert.ok(start>=0 && end>start);
+  const make=hostname=>{
+    const map={bearing:0,setBearing(b){this.bearing=b},getBearing(){return this.bearing}};
+    const ctx={window:{location:{hostname}},map,gpsLocateActive:false,document:{querySelector:()=>null},applyMapOrientation:()=>map.setBearing(0)};
+    vm.runInNewContext(appSource.slice(start,end),ctx);return ctx;
+  };
+  assert.equal(make('gps.themauris.org').window.testTrackUp,undefined);
+  const ctx=make('127.0.0.1');
+  assert.equal(ctx.window.testTrackUp(90),270);
+  assert.equal(ctx.window.testTrackUp(null),0);
+  ctx.gpsLocateActive=true;
+  assert.throws(()=>ctx.window.testTrackUp(180),/Stop GPS/);
 });
