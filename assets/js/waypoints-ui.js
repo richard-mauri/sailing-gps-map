@@ -8,7 +8,7 @@
   const refresh = () => {
     group.clearLayers();
     for (const w of state.records) {
-      if (!W.visibleCategories(filter).includes(w.category)) continue;
+      if (filter === "none" || (filter !== "all" && filter !== w.category)) continue;
       const category = W.categories[w.category];
       const icon = L.divIcon({className: "gps-waypoint-icon",
         html: '<span style="background:' + category.color + '">' + category.icon + '</span>',
@@ -153,11 +153,6 @@
       status.textContent = state.ok ? state.records.length + " saved waypoints" : state.error;
     };
     for (const [key, cat] of Object.entries(W.categories)) visibility.add(new Option(cat.label, key));
-    // A combined selection can be created by auto-show; retain it as a
-    // visible option rather than misrepresenting it as All or None.
-    if (W.visibleCategories(filter).length > 1 && filter !== "all") {
-      visibility.add(new Option(W.visibleCategories(filter).map(k => W.categories[k].label).join(" + "), filter));
-    }
     visibility.value = filter;
     visibility.onchange = () => {
       if (!setFilter(visibility.value)) {
