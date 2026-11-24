@@ -1112,3 +1112,38 @@ test("Info selected-track summary is adjacent to selector and independent of dis
   assert.match(appSource, /selectedSummary.textContent = selectedTrackSummary\(savedSelect.value\)/);
   assert.match(appSource, /id="track-import-result" role="status" aria-live="polite"/);
 });
+
+
+test("Info has six independent initially collapsed sections with all original controls", () => {
+  const info=appSource.slice(appSource.indexOf("function showInfo()"),appSource.indexOf("function showCredits()"));
+  const sections=[...info.matchAll(/<details class="info-section" id="info-section-([^"]+)"([^>]*)><summary>([^<]+)<\/summary>([\s\S]*?)<\/details>/g)];
+  assert.deepEqual(sections.map(m=>m[1]),["maps","gps","recording","tracks","waypoints","settings"]);
+  const expected=[["info-map-select","info-map-action","info-overlays","info-map-import-file"],["gpsFollowMode","map-orientation"],["track-status","recording-action","track-start","track-stop","track-save","track-discard"],["track-saved-select","track-selected-summary","saved-track-action","track-import-file","track-import-result"],["waypoint-filter","waypoint-select","waypoint-action","waypoint-import-file","waypoint-import-result"],["wakelockCheckbox"]];
+  for(let i=0;i<sections.length;i++){
+    assert.equal(sections[i][2],"","native details has neither open nor mutually exclusive name attribute");
+    for(const id of expected[i]) assert.ok(sections[i][4].includes('id="'+id+'"'),id);
+  }
+  assert.equal((info.match(/<\/details>/g)||[]).length,6);
+  assert.doesNotMatch(info,/confirmButtonText: "Import Map"|fileInput\.click\(/);
+  assert.match(info,/showConfirmButton: false/);
+  assert.match(info,/class="info-boat-photo"/);
+  assert.match(info,/Open Source Credits/);
+  assert.doesNotMatch(info,/addEventListener\("toggle"|ontoggle=/);
+});
+test("direct Maps picker cancel and retry preserves original import path", () => {
+  const start=appSource.indexOf('mapImport.addEventListener("change"');
+  const end=appSource.indexOf('const mapSelect =',start);
+  assert.ok(start>=0 && end>start);
+  const calls=[], handlers={}, mapImport={files:[],value:"",addEventListener(name,fn){handlers[name]=fn;}};
+  vm.runInNewContext(appSource.slice(start,end),{mapImport,Swal:{close(){calls.push("close");}},handleFile(file){calls.push(file);}});
+  handlers.change();
+  assert.deepEqual(calls,[]);
+  const file={name:"chart.pmtiles"};
+  mapImport.files=[file];mapImport.value=file.name;handlers.change();
+  assert.equal(mapImport.value,"");
+  assert.deepEqual(calls,["close",file]);
+  mapImport.files=[file];handlers.change();
+  assert.deepEqual(calls,["close",file,"close",file]);
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\.info-section > summary \{[^}]*min-height: 44px/);
+});
