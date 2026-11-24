@@ -133,3 +133,8 @@ test("UI and offline wiring preserve track import and separate waypoint controls
   assert.ok(html.indexOf("assets/js/app.js")<html.indexOf("assets/js/waypoints-ui.js"));
   for(const p of ["assets/js/waypoints.js","assets/js/waypoints-ui.js"]) assert.ok(sw.includes(p));
 });
+
+test('GPX decimal coordinates never use scientific notation', () => {
+  const xml=W.toGpx([record('tiny',{lat:1e-8,lon:-2e-7})]);
+  assert.match(xml, /lat="0\.00000001" lon="-0\.0000002"/);
+});
