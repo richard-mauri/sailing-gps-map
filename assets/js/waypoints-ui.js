@@ -3,16 +3,12 @@
   "use strict";
   const W = globalThis.GpsWaypoints;
   let state = W.read(localStorage);
-  let filter = "all";
-  try {
-    const stored = localStorage.getItem("gpsWaypointFilter");
-    if (stored === "none" || stored === "all" || Object.hasOwn(W.categories, stored)) filter = stored;
-  } catch (_) {}
+  let filter = W.readFilter(localStorage);
   const group = L.layerGroup().addTo(map);
   const refresh = () => {
     group.clearLayers();
     for (const w of state.records) {
-      if (filter === "none" || (filter !== "all" && filter !== w.category)) continue;
+      if (!W.visibleCategories(filter).includes(w.category)) continue;
       const category = W.categories[w.category];
       const icon = L.divIcon({className: "gps-waypoint-icon",
         html: '<span style="background:' + category.color + '">' + category.icon + '</span>',
@@ -24,13 +20,13 @@
     }
   };
   const report = text => Swal.fire({icon: "warning", title: "Waypoints", text});
-  function reload() { state = W.read(localStorage); refresh(); }
+  function reload() { state = W.read(localStorage); filter = W.readFilter(localStorage); refresh(); }
   function apply(result) {
     if (!result.ok) { report(result.error); return false; }
     state = {ok: true, records: result.records}; refresh(); return true;
   }
   function setFilter(value) {
-    try { localStorage.setItem("gpsWaypointFilter", value); }
+    try { localStorage.setItem(W.FILTER_KEY, value); }
     catch (_) { return false; }
     filter = value; refresh(); return true;
   }
@@ -44,6 +40,7 @@
     const lat = existing ? existing.lat : position.lat;
     const lon = existing ? existing.lon : position.lon;
     if (!W.coordinate(lat, lon)) return report("Invalid waypoint position");
+    let visibilityFailed = false;
     const result = await Swal.fire({
       title: existing ? "Edit waypoint" : "Add waypoint",
       html: '<div class="waypoint-editor"><p id="wp-coordinates"></p>' +
@@ -70,9 +67,15 @@
         if (!record) { Swal.showValidationMessage("Enter a valid name and notes"); return false; }
         const saved = W.save(localStorage, before, record, !!existing);
         if (!saved.ok) { Swal.showValidationMessage(saved.error); return false; }
-        state = {ok: true, records: saved.records}; refresh(); return true;
+        state = {ok: true, records: saved.records};
+        if (!existing) {
+          const visibility = W.revealNewCategory(localStorage, record.category);
+          filter = visibility.filter; visibilityFailed = !visibility.ok;
+        }
+        refresh(); return true;
       }
     });
+    if (result.isConfirmed && visibilityFailed) await report("Waypoint saved, but its category visibility could not be saved. Change visibility in Info.");
     return result.isConfirmed;
   }
   async function inspect(id) {
@@ -127,6 +130,16 @@
     const fileInput = document.getElementById("waypoint-import-file");
     const importResult = document.getElementById("waypoint-import-result");
     const status = document.getElementById("waypoint-status");
+    const autoShow = document.getElementById("waypoint-auto-show");
+    if (autoShow) {
+      autoShow.checked = W.autoShowEnabled(localStorage);
+      autoShow.onchange = () => {
+        if (!W.saveAutoShow(localStorage, autoShow.checked)) {
+          autoShow.checked = W.autoShowEnabled(localStorage);
+          report("Could not save automatic waypoint visibility preference");
+        }
+      };
+    }
     const update = () => {
       const chosen = select.value;
       select.replaceChildren();
@@ -140,6 +153,11 @@
       status.textContent = state.ok ? state.records.length + " saved waypoints" : state.error;
     };
     for (const [key, cat] of Object.entries(W.categories)) visibility.add(new Option(cat.label, key));
+    // A combined selection can be created by auto-show; retain it as a
+    // visible option rather than misrepresenting it as All or None.
+    if (W.visibleCategories(filter).length > 1 && filter !== "all") {
+      visibility.add(new Option(W.visibleCategories(filter).map(k => W.categories[k].label).join(" + "), filter));
+    }
     visibility.value = filter;
     visibility.onchange = () => {
       if (!setFilter(visibility.value)) {
@@ -180,7 +198,7 @@
   // Leaflet contextmenu is used only for mouse input. Touch holds are tracked
   // separately and cancelled on motion, multiple fingers, zoom or drag.
   const container = map.getContainer();
-  const isChart = target => target && !target.closest(".leaflet-control, .leaflet-marker-icon, .leaflet-interactive, .leaflet-popup");
+  const isChart = target => target && !target.closest(".leaflet-control, .map-control-drawer, .leaflet-marker-icon, .leaflet-interactive, .leaflet-popup");
   let hold = null, timer = null, touchUntil = 0;
   function cancelHold() { clearTimeout(timer); timer = null; hold = null; }
   container.addEventListener("touchstart", event => {
@@ -213,7 +231,7 @@
     edit({lat: event.latlng.lat, lon: map.wrapLatLng(event.latlng).lng});
   });
   window.addEventListener("storage", event => {
-    if (event.key === W.KEY) reload();
+    if (event.key === W.KEY || event.key === W.FILTER_KEY) reload();
   });
   globalThis.bindWaypointInfo = bindInfo;
   refresh();
