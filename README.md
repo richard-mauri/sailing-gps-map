@@ -81,4 +81,4 @@ Info also includes Saved Views for Go, Save current, Replace, Rename, Delete and
 
 The right-edge tab reveals Info, GPS and zoom controls. Hover with a mouse or tap on a touchscreen; tap the chart or wait five seconds when not interacting to retract. The bottom-left instrument panel includes the true-north indicator and active REC badge.
 
-Settings → Automatically show new waypoint types defaults on. Successfully adding a waypoint reveals its category in addition to categories already visible. Disable this preference for manual visibility only. Editing, cancelling and GPX importing do not change visibility.
+Settings → Automatically show new waypoint types defaults on. Successfully adding a waypoint switches the visibility selector to its category, including when Show all was selected. Disable this preference for manual visibility only. Editing, cancelling and GPX importing do not change visibility.
