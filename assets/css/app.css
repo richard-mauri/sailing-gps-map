@@ -545,3 +545,11 @@ th, td {
 .waypoint-editor input, .waypoint-editor select, .waypoint-editor textarea, .waypoint-editor button { box-sizing: border-box; width: 100%; min-height: 44px; margin: 0; font-size: 16px; }
 .waypoint-editor textarea { min-height: 88px; }
 #wp-description { white-space: pre-wrap; }
+
+/* Info sections are native, independently expandable and initially closed. */
+.compact-info-form .info-section { margin: 4px 0; border: 1px solid #d0d0d0; border-radius: 7px; min-width: 0; }
+.compact-info-form .info-section > summary { box-sizing: border-box; min-height: 44px; padding: 11px 10px; font: 600 15px/22px system-ui,sans-serif; cursor: pointer; }
+.compact-info-form .info-section > summary:focus-visible { outline: 2px solid #3085d6; outline-offset: -2px; border-radius: 6px; }
+.compact-info-form .info-section[open] > summary { border-bottom: 1px solid #ddd; }
+.compact-info-form .info-section-body { min-width: 0; padding: 6px 8px 8px; }
+.compact-info-form .info-section-body > small { display: block; margin-top: 5px; }
