@@ -31,6 +31,7 @@ jobs:
         run: |
           node --check assets/js/app.js
           node --check service-worker.js
+          node --check assets/vendor/leaflet-rotate-0.3.0/leaflet-rotate.umd.min.js
 
       - name: Test map view persistence and locate zoom behavior
         run: node --test tests/map-view.test.cjs
@@ -54,6 +55,8 @@ jobs:
             assets/img/maskable-icon.png \
             assets/vendor/leaflet-1.9.4/leaflet.js \
             assets/vendor/leaflet-1.9.4/leaflet.css \
+            assets/vendor/leaflet-rotate-0.3.0/leaflet-rotate.umd.min.js \
+            assets/vendor/leaflet-rotate-0.3.0/LICENSE \
             assets/vendor/leaflet-locatecontrol-0.90.0/L.Control.Locate.min.js \
             assets/vendor/leaflet-locatecontrol-0.90.0/L.Control.Locate.min.css \
             assets/vendor/pmtiles-4.4.1/pmtiles.js \
