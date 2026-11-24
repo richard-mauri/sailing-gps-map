@@ -1052,3 +1052,40 @@ test("successful PMTiles import retains existing map and hides loader", async ()
   assert.ok(calls.some(x=>x.icon==="success"));
   assert.equal(calls.at(-1),"hide");
 });
+
+
+test("track GPX picker is a directly accessible native input, not a dropdown action", () => {
+  const input = appSource.match(/<input\b[^>]*id="track-import-file"[^>]*>/)?.[0];
+  assert.ok(input);
+  assert.match(input, /type="file"/);
+  assert.doesNotMatch(input, /\bhidden\b|display\s*:\s*none|\bdisabled\b/);
+  assert.match(appSource, /<label id="track-import" for="track-import-file">Import track GPX<\/label>/);
+  assert.doesNotMatch(appSource, /importFile\.click\(|id="track-import" value="import"/);
+  const handler = appSource.slice(appSource.indexOf('importFile.addEventListener("change"'), appSource.indexOf('savedSelect.addEventListener("change"'));
+  assert.match(handler, /const file = importFile\.files\?\.\[0\]/);
+  assert.match(handler, /importFile\.value = ""/);
+  assert.match(handler, /if \(!file\) return/);
+  assert.match(handler, /importGpxText\(xml, fallback\)/);
+  // The actual handler is exercised for cancellation, a repeated selection,
+  // valid and rejected files, without any saved-track selection requirement.
+  const calls = [], listeners = {};
+  const importFile = {files: [], value: "", addEventListener(name, fn) {listeners[name] = fn;}};
+  const trackStatus = {textContent: ""};
+  const ctx = {importFile, trackStatus, importGpxText(xml,name) {calls.push([xml,name]); return {ok:true};}, redrawTrack() {calls.push("redraw");}};
+  vm.runInNewContext(handler, ctx);
+  return (async () => {
+    await listeners.change();
+    assert.equal(calls.length, 0);
+    const file = {name:"test.gpx",size:12,text:async()=>"<gpx/>"};
+    for(let i=0;i<2;i++) {
+      importFile.files=[file]; importFile.value="test.gpx";
+      await listeners.change();
+      assert.equal(importFile.value,"");
+    }
+    assert.deepEqual(calls,[["<gpx/>","test"],"redraw",["<gpx/>","test"],"redraw"]);
+    importFile.files=[{name:"bad.txt",size:10,text:async()=>{throw Error("must not read");}}];
+    await listeners.change();
+    assert.match(trackStatus.textContent,/Choose a GPX file/);
+    assert.equal(calls.length,4);
+  })();
+});
