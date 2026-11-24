@@ -126,6 +126,10 @@ Test a duplicate-name GPX, invalid XML/DOCTYPE, missing or invalid timestamps/co
 
 Info version **1.2.0** and the Workbox revisions merged in PR #21. This documentation-only PR #14 does not authorize a new Cloudflare Pages deployment, release, tag or runtime change.
 
+## Offline raster basemap switching — Issue #22 / PR #23
+
+Use the existing Import Map picker to import `sailinggo-usgs-topo-z14-z15.pmtiles` independently of the existing NOAA archive. In Mac and iPhone Safari, pan to a recognizable location and set a valid zoom; use the upper-right selector to switch NOAA → USGS → NOAA. Verify identical center and scale in both directions, GPS and track display unchanged, reload persistence and offline reopening. Existing chart scale limits still apply. Confirm Info version 1.2.1 after the service worker updates, without clearing site data. Owner confirmed USGS rendering on Mac before the fix; corrected switching and iPhone acceptance remain pending. Do not commit either map archive. The standalone acquisition utility and caches are outside this repository.
+
 ## Storage, deployment and release safeguards
 
 Do not modify the standalone NOAA archive or `~/projects/sailing-go/cache/nautical_tiles/`; never touch the separate SailingGo app. Do not change `manifest.json` root-relative hosting paths, GitHub Pages settings, runtime version, tag or deployment without separately approved scope. CI success is not proof of iPhone acceptance or publication.
