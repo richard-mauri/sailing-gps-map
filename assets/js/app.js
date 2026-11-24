@@ -1,5 +1,5 @@
 const app = {
-  version: "1.4.1"
+  version: "1.5.0"
 }
 
 const mapStore = localforage.createInstance({
@@ -287,7 +287,11 @@ function formatTrackElapsed(milliseconds) {
 
 function displayedTrackSummary() {
   if (trackState !== "idle" || !trackLineVisible || !displayedSavedTrackName) return "";
-  const record = readSavedTracks().find(item => item.name === displayedSavedTrackName);
+  return selectedTrackSummary(displayedSavedTrackName);
+}
+
+function selectedTrackSummary(name) {
+  const record = readSavedTracks().find(item => item.name === name);
   if (!record) return "";
   const metrics = savedTrackMetrics(record.points);
   return metrics ? `${metrics.miles.toFixed(2)} mi · ${formatTrackElapsed(metrics.elapsedMs)}` : "";
@@ -696,7 +700,7 @@ function validSavedView(view) {
     view.name.trim().length > 0 && view.name.length <= 40 &&
     Number.isFinite(view.lat) && view.lat >= -90 && view.lat <= 90 &&
     Number.isFinite(view.lng) && view.lng >= -180 && view.lng <= 180 &&
-    Number.isFinite(view.zoom) && view.zoom >= 0 && view.zoom <= map.getMaxZoom();
+    Number.isFinite(view.zoom) && view.zoom >= 0 && view.zoom <= 22;
 }
 
 function readNamedViews() {
@@ -723,6 +727,63 @@ function writeNamedViews(views) {
   } catch (error) {
     return false;
   }
+}
+
+// Strict snapshot for transfers: never silently discard malformed stored views.
+function readNamedViewsForTransfer() {
+  try {
+    const raw = localStorage.getItem(SAVED_VIEWS_KEY);
+    const views = raw === null ? [] : JSON.parse(raw);
+    if (!Array.isArray(views) || views.length > SAVED_VIEWS_LIMIT || !views.every(validSavedView)) return null;
+    return {raw, views: views.map(v => ({name:v.name.trim(), lat:v.lat, lng:v.lng, zoom:v.zoom}))};
+  } catch (_) { return null; }
+}
+
+function savedViewsJson() {
+  const snapshot = readNamedViewsForTransfer();
+  return snapshot ? JSON.stringify({format:"sailing-gps-map-saved-views", version:1, views:snapshot.views}, null, 2) : null;
+}
+
+function importNamedViewsJson(text) {
+  const fail = error => ({ok:false,error,imported:0,skipped:0,rejected:0});
+  if (typeof text !== "string" || text.length > 65536) return fail("Invalid or oversized Saved Views file");
+  let data;
+  try { data = JSON.parse(text); } catch (_) { return fail("Invalid Saved Views JSON"); }
+  if (!data || data.format !== "sailing-gps-map-saved-views" || data.version !== 1 ||
+      !Array.isArray(data.views) || data.views.length > 256) return fail("Unsupported Saved Views file");
+  const snapshot = readNamedViewsForTransfer();
+  if (!snapshot) return fail("Existing Saved Views unreadable — nothing imported");
+  const merged = [...snapshot.views];
+  let imported=0, skipped=0, rejected=0;
+  for (const v of data.views) {
+    if (!validSavedView(v)) { rejected++; continue; }
+    const view = {name:v.name.trim(),lat:v.lat,lng:v.lng,zoom:v.zoom};
+    if (merged.some(x => x.name.toLowerCase() === view.name.toLowerCase() ||
+      (x.lat === view.lat && x.lng === view.lng && x.zoom === view.zoom))) { skipped++; continue; }
+    if (merged.length >= SAVED_VIEWS_LIMIT) { rejected++; continue; }
+    merged.push(view); imported++;
+  }
+  if (imported) {
+    try {
+      if (localStorage.getItem(SAVED_VIEWS_KEY) !== snapshot.raw || !writeNamedViews(merged))
+        return fail("Saved Views storage changed or blocked — nothing imported");
+    } catch (_) { return fail("Saved Views storage unavailable — nothing imported"); }
+  }
+  return {ok:true,imported,skipped,rejected};
+}
+
+function exportNamedViews() {
+  const json = savedViewsJson();
+  if (json === null) return false;
+  let url;
+  try {
+    url = URL.createObjectURL(new Blob([json], {type:"application/json"}));
+    const link = document.createElement("a");
+    link.href=url; link.download="saved-views.json"; link.style.display="none";
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return true;
+  } catch (_) { if (url) URL.revokeObjectURL(url); return false; }
 }
 
 function captureNamedView(name) {
@@ -805,17 +866,6 @@ map.on("baselayerchange", (e) => {
 });
 
 map.fitWorld();
-if (typeof map.setBearing === "function") {
-  const northIndicator = L.control({position: "topleft"});
-  northIndicator.onAdd = () => {
-    const el = L.DomUtil.create("div", "map-north-indicator");
-    el.setAttribute("aria-label", "True north indicator");
-    el.innerHTML = '<span class="map-north-needle">↑<br>N</span>';
-    return el;
-  };
-  northIndicator.addTo(map);
-}
-
 // Local browser diagnostic only: no synthetic location event or stored preference.
 if (["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)) {
   window.testTrackUp = course => {
@@ -834,26 +884,18 @@ if (["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)) {
 // Add file control
 L.Control.AddFile = L.Control.extend({
   onAdd: (map) => {
-    const iOS = ["iPad Simulator","iPhone Simulator","iPod Simulator","iPad","iPhone","iPod"].includes(navigator.platform) || (navigator.userAgent.includes("Mac") && "ontouchend" in document);
-    fileInput = L.DomUtil.create("input", "hidden");
-    fileInput.type = "file";
-    fileInput.accept = iOS ? "*" : ".pmtiles, .geojson";
-    fileInput.style.display = "none";
-
-    fileInput.addEventListener("change", function () {
-      const file = fileInput.files[0];
-      handleFile(file);
-      this.value = "";
-    }, false);
-
     const div = L.DomUtil.create("div", "leaflet-bar leaflet-control");
     div.innerHTML = `
-      <a class="leaflet-bar-part leaflet-bar-part-single file-control-btn" title="App Info" onclick="showInfo();">
+      <a class="leaflet-bar-part leaflet-bar-part-single file-control-btn" href="#" role="button" aria-label="App Info" title="App Info">
         <i class="icon-info_outline"></i>
       </a>
     `;
     L.DomEvent.on(div, "click", (e) => {
-      L.DomEvent.stopPropagation(e);
+      L.DomEvent.stop(e);
+      showInfo();
+    });
+    div.querySelector("a").addEventListener("keydown", event => {
+      if (event.key === " ") { event.preventDefault(); showInfo(); }
     });
     return div
   }
@@ -981,155 +1023,6 @@ L.Control.ChartZoom = L.Control.extend({
 
 L.control.chartZoom = (options) => new L.Control.ChartZoom(options);
 
-// A single compact control opens a modal; no persistent panel obscures charts.
-L.Control.SavedViews = L.Control.extend({
-  options: {position: "bottomright"},
-  onAdd: () => {
-    const wrap = L.DomUtil.create("div", "leaflet-control");
-    const button = L.DomUtil.create("button", "saved-views-toggle", wrap);
-    button.type = "button";
-    button.textContent = "🔖";
-    button.title = "Saved Views";
-    button.setAttribute("aria-label", "Saved Views");
-    L.DomEvent.on(button, "click", (event) => {
-      L.DomEvent.stop(event);
-      showSavedViews();
-    });
-    L.DomEvent.disableClickPropagation(wrap);
-    L.DomEvent.disableScrollPropagation(wrap);
-    return wrap;
-  }
-});
-L.control.savedViews = options => new L.Control.SavedViews(options);
-
-// Keep all user-entered names out of HTML; populate textContent only.
-function showSavedViews() {
-  const views = readNamedViews();
-  if (views.length) savedViewsCursor = Math.min(savedViewsCursor, views.length - 1);
-  else savedViewsCursor = 0;
-  Swal.fire({
-    title: "Saved Views",
-    width: "min(340px, 94vw)",
-    showConfirmButton: false,
-    showCloseButton: true,
-    html: `
-      <div class="saved-views-dialog">
-        <div class="saved-views-navigator">
-          <button type="button" id="saved-prev" aria-label="Previous saved view">◀</button>
-          <div class="saved-views-name">
-            <strong id="saved-view-name">No saved views</strong>
-            <small id="saved-view-details">Save your current map center and zoom</small>
-          </div>
-          <button type="button" id="saved-next" aria-label="Next saved view">▶</button>
-        </div>
-        <button type="button" id="saved-go" class="saved-views-primary">Go to view</button>
-        <div class="saved-views-actions">
-          <button type="button" id="saved-add">Save current</button>
-          <button type="button" id="saved-replace">Replace</button>
-          <button type="button" id="saved-rename">Rename</button>
-          <button type="button" id="saved-delete">Delete</button>
-        </div>
-        <small id="saved-views-capacity"></small>
-      </div>
-    `,
-    didOpen: () => {
-      const el = id => document.getElementById(id);
-      const redraw = () => {
-        const entries = readNamedViews();
-        if (entries.length) savedViewsCursor %= entries.length;
-        else savedViewsCursor = 0;
-        const current = entries[savedViewsCursor];
-        el("saved-view-name").textContent = current ? current.name : "No saved views";
-        el("saved-view-details").textContent = current ?
-          `Zoom ${current.zoom.toFixed(2)} · ${savedViewsCursor + 1} of ${entries.length}` :
-          "Save your current map center and zoom";
-        el("saved-views-capacity").textContent =
-          `${entries.length} of ${SAVED_VIEWS_LIMIT} saved · wraps around`;
-        for (const id of ["saved-prev", "saved-next", "saved-go", "saved-replace",
-                            "saved-rename", "saved-delete"]) {
-          el(id).disabled = !current;
-        }
-        el("saved-add").disabled = entries.length >= SAVED_VIEWS_LIMIT;
-      };
-      const notifyFailure = () => Swal.fire({
-        icon: "error", title: "Saved Views",
-        text: "Couldn't save the change. Check browser storage permissions.",
-        confirmButtonText: "OK"
-      });
-      el("saved-prev").addEventListener("click", () => {
-        cycleNamedView(-1);
-        redraw();
-      });
-      el("saved-next").addEventListener("click", () => {
-        cycleNamedView(1);
-        redraw();
-      });
-      el("saved-go").addEventListener("click", () => {
-        if (goToNamedView(savedViewsCursor)) Swal.close();
-      });
-      el("saved-add").addEventListener("click", async () => {
-        const suggested = `View ${readNamedViews().length + 1}`;
-        const result = await Swal.fire({
-          title: "Save current map view",
-          input: "text", inputValue: suggested,
-          inputAttributes: {maxlength: "40", "aria-label": "Saved view name"},
-          showCancelButton: true,
-          inputValidator: value => !value.trim() ? "Enter a view name" : undefined
-        });
-        if (result.isConfirmed) {
-          if (saveNamedView(result.value)) showSavedViews();
-          else notifyFailure();
-        } else {
-          showSavedViews();
-        }
-      });
-      el("saved-replace").addEventListener("click", async () => {
-        const selected = readNamedViews()[savedViewsCursor];
-        if (!selected) return;
-        const result = await Swal.fire({
-          title: "Replace saved view?",
-          text: `Overwrite "${selected.name}" with the map's current center and zoom?`,
-          showCancelButton: true, confirmButtonText: "Replace"
-        });
-        if (result.isConfirmed) {
-          if (saveNamedView(selected.name, savedViewsCursor)) showSavedViews();
-          else notifyFailure();
-        } else showSavedViews();
-      });
-      el("saved-rename").addEventListener("click", async () => {
-        const selected = readNamedViews()[savedViewsCursor];
-        if (!selected) return;
-        const result = await Swal.fire({
-          title: "Rename saved view",
-          input: "text", inputValue: selected.name,
-          inputAttributes: {maxlength: "40", "aria-label": "Saved view name"},
-          showCancelButton: true,
-          inputValidator: value => !value.trim() ? "Enter a view name" : undefined
-        });
-        if (result.isConfirmed) {
-          if (renameNamedView(savedViewsCursor, result.value)) showSavedViews();
-          else notifyFailure();
-        } else showSavedViews();
-      });
-      el("saved-delete").addEventListener("click", async () => {
-        const selected = readNamedViews()[savedViewsCursor];
-        if (!selected) return;
-        const result = await Swal.fire({
-          title: "Delete saved view?",
-          text: `Delete "${selected.name}"? The map itself will be unchanged.`,
-          showCancelButton: true, confirmButtonText: "Delete",
-          confirmButtonColor: "#d33"
-        });
-        if (result.isConfirmed) {
-          if (deleteNamedView(savedViewsCursor)) showSavedViews();
-          else notifyFailure();
-        } else showSavedViews();
-      });
-      redraw();
-    }
-  });
-}
-
 // Save map control
 L.Control.Savemap = L.Control.extend({
   onAdd: (map) => {
@@ -1153,12 +1046,14 @@ L.Control.GpsPanel = L.Control.extend({
     panel.setAttribute("aria-label", "GPS navigation data");
     panel.innerHTML = `<div class="gps-panel-top">
       <span class="gps-panel-status">GPS off</span>
+      <span class="gps-panel-rec" hidden aria-label="GPS track recording in progress"></span>
       <span class="gps-panel-reading">SOG <strong class="gps-panel-speed">—</strong> mph</span>
     </div>
-    <div class="gps-panel-position">—</div>
-    <div class="gps-panel-track-summary" hidden></div>
-    <div class="gps-panel-rec" hidden aria-label="GPS track recording in progress"></div>
-    <div class="gps-scale-slot"></div>`;
+    <div class="gps-panel-body"><div class="gps-panel-values">
+      <div class="gps-panel-position">—</div>
+      <div class="gps-panel-track-summary" hidden></div>
+      <div class="gps-scale-slot"></div>
+    </div><div class="map-north-indicator" role="img" aria-label="True north indicator"><span class="map-north-needle">↑<br>N</span></div></div>`;
     L.DomEvent.disableClickPropagation(panel);
     return panel;
   }
@@ -1166,10 +1061,6 @@ L.Control.GpsPanel = L.Control.extend({
 L.control.gpsPanel = opts => new L.Control.GpsPanel(opts);
 
 const controls = {
-  savedViewsCtrl: L.control.savedViews({
-    position: "bottomright"
-  }).addTo(map),
-
   // Put the dedicated + / - controls under the GPS control on the right.
   chartZoomCtrl: L.control.chartZoom({
     position: "bottomright"
@@ -1264,6 +1155,79 @@ const controls = {
   })
 };
 
+// Move the existing control nodes; do not remove/re-add the GPS watch or
+// duplicate its handlers. Only the explicit edge tab captures touch input.
+function bindMapControlDrawer(container, tab, panel, map) {
+  let timer = null, hovered = false;
+  const cancelTimer = () => { if (timer !== null) clearTimeout(timer); timer = null; };
+  const close = () => {
+    cancelTimer();
+    if (panel.contains(document.activeElement)) tab.focus();
+    panel.hidden = true;
+    tab.setAttribute("aria-expanded", "false");
+    tab.setAttribute("aria-label", "Show map controls");
+    tab.textContent = "‹";
+  };
+  const schedule = () => {
+    cancelTimer();
+    if (!panel.hidden && !hovered && !panel.contains(document.activeElement)) timer = setTimeout(close, 5000);
+  };
+  const open = () => {
+    panel.hidden = false;
+    tab.setAttribute("aria-expanded", "true");
+    tab.setAttribute("aria-label", "Hide map controls");
+    tab.textContent = "›";
+    schedule();
+  };
+  tab.addEventListener("click", () => {
+    if (panel.hidden) open(); else close();
+  });
+  container.addEventListener("pointerenter", event => {
+    if (event.pointerType === "mouse") { hovered = true; open(); }
+  });
+  container.addEventListener("pointerleave", event => {
+    if (event.pointerType === "mouse") {
+      hovered = false;
+      if (!panel.contains(document.activeElement)) close(); else schedule();
+    }
+  });
+  container.addEventListener("pointerdown", () => { cancelTimer(); });
+  container.addEventListener("pointermove", event => { if (event.pointerType === "mouse" && panel.hidden) open(); });
+  container.addEventListener("pointerup", schedule);
+  container.addEventListener("pointercancel", schedule);
+  container.addEventListener("focusin", cancelTimer);
+  container.addEventListener("focusout", () => { setTimeout(schedule, 0); });
+  container.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !panel.hidden) { event.preventDefault(); event.stopPropagation(); close(); }
+  });
+  // A touch activation can leave a button focused. Do not let that prevent
+  // timeout indefinitely; preserve keyboard focus when navigating by Tab.
+  container.addEventListener("click", event => {
+    if (event.detail > 0 && document.activeElement && panel.contains(document.activeElement)) document.activeElement.blur();
+    schedule();
+  }, true);
+  map.on("click dragstart", close);
+  close();
+}
+
+function installMapControlDrawer() {
+  const container = L.DomUtil.create("div", "map-control-drawer", map.getContainer());
+  const tab = L.DomUtil.create("button", "map-control-tab", container);
+  tab.type = "button";
+  tab.setAttribute("aria-controls", "map-control-panel");
+  const panel = L.DomUtil.create("div", "map-control-panel", container);
+  panel.id = "map-control-panel";
+  panel.setAttribute("role", "group");
+  panel.setAttribute("aria-label", "Map controls");
+  for (const control of [controls.fileCtrl, controls.locateCtrl, controls.chartZoomCtrl]) {
+    panel.appendChild(control.getContainer());
+  }
+  L.DomEvent.disableClickPropagation(container);
+  L.DomEvent.disableScrollPropagation(container);
+  bindMapControlDrawer(container, tab, panel, map);
+}
+installMapControlDrawer();
+
 // Keep the buttons and the map-wide pinch/wheel ceiling synchronized when
 // charts are added/switched and when map zoom or latitude changes.
 map.on("layeradd layerremove zoomend moveend", syncChartZoomLimits);
@@ -1272,6 +1236,7 @@ syncChartZoomLimits();
 // Move (do not duplicate) the real scale node into the instrument strip.
 controls.gpsPanelCtrl.getContainer().querySelector(".gps-scale-slot")
   .appendChild(controls.scaleCtrl.getContainer());
+applyMapOrientation();
 updateGpsPanel();
 // Re-render stale status as time passes, even if GPS fixes stop arriving.
 setInterval(updateGpsPanel, 5000);
@@ -1741,6 +1706,81 @@ function hideLoader() {
   document.getElementById("progress-bar").style.display = "none";
 }
 
+// Info is the sole Saved Views interface; existing storage and navigation functions remain.
+function bindInfoSavedViews() {
+  const el = id => document.getElementById(id);
+  const select=el("info-view-select"), action=el("info-view-action"), result=el("info-views-result");
+  const fileInput=el("info-views-import"), exportButton=el("info-views-export");
+  const redraw = () => {
+    const snapshot=readNamedViewsForTransfer();
+    const entries=snapshot?.views || [];
+    select.replaceChildren();
+    entries.forEach((v,i) => {
+      const option=document.createElement("option");
+      option.value=String(i); option.textContent=v.name; select.appendChild(option);
+    });
+    savedViewsCursor=entries.length ? Math.min(savedViewsCursor,entries.length-1) : 0;
+    if (entries.length) select.value=String(savedViewsCursor);
+    select.disabled=!entries.length;
+    for (const option of action.options) {
+      option.disabled=!snapshot || (option.value==="save" ? entries.length>=SAVED_VIEWS_LIMIT :
+        option.value!=="" && !entries.length);
+    }
+    fileInput.disabled=!snapshot; exportButton.disabled=!snapshot || !entries.length;
+    el("info-views-capacity").textContent=snapshot ? entries.length+" of "+SAVED_VIEWS_LIMIT+" saved views" :
+      "Saved Views storage unreadable";
+  };
+  select.addEventListener("change",()=>{savedViewsCursor=Number(select.value);});
+  exportButton.addEventListener("click",()=>{result.textContent=exportNamedViews() ? "Saved Views export prepared" : "Could not export Saved Views";});
+  fileInput.addEventListener("change",async()=>{
+    const file=fileInput.files?.[0]; fileInput.value="";
+    if (!file) return;
+    if (!/\.json$/i.test(file.name) || file.size>65536) {result.textContent="Choose a JSON file no larger than 64 KB";return;}
+    try {
+      const imported=importNamedViewsJson(await file.text());
+      redraw();
+      result.textContent=imported.ok ? "Imported "+imported.imported+", skipped "+imported.skipped+", rejected "+imported.rejected : imported.error;
+    } catch (_) {result.textContent="Could not read Saved Views file";}
+  });
+  action.addEventListener("change",async()=>{
+    const value=action.value; action.value="";
+    const snapshot=readNamedViewsForTransfer();
+    if (!snapshot) return;
+    const index=Number(select.value), selected=snapshot.views[index];
+    if (value==="go") {if(selected && goToNamedView(index)) Swal.close();return;}
+    if (value==="save" && snapshot.views.length>=SAVED_VIEWS_LIMIT) return;
+    if (value!=="save" && !selected) return;
+    let response;
+    if (value==="save" || value==="rename") {
+      response=await Swal.fire({title:value==="save"?"Save current map view":"Rename saved view",input:"text",
+        inputValue:value==="save"?"View "+(snapshot.views.length+1):selected.name,
+        inputAttributes:{maxlength:"40"},showCancelButton:true,
+        inputValidator:v=>!v.trim()?"Enter a view name":undefined});
+    } else if (value==="replace" || value==="delete") {
+      response=await Swal.fire({title:value==="replace"?"Replace saved view?":"Delete saved view?",
+        text:value==="replace"?"Overwrite "+selected.name+" with the current map center and zoom?":"Delete "+selected.name+"? The map is unchanged.",
+        showCancelButton:true,confirmButtonText:value==="replace"?"Replace":"Delete"});
+    } else return;
+    let ok=true;
+    if (response.isConfirmed) {
+      const latest=readNamedViewsForTransfer();
+      ok=!!latest && latest.raw===snapshot.raw;
+      if (ok) {
+        if(value==="save") ok=saveNamedView(response.value);
+        else if(value==="rename") ok=renameNamedView(index,response.value);
+        else if(value==="replace") ok=saveNamedView(selected.name,index);
+        else ok=deleteNamedView(index);
+      }
+    }
+    showInfo();
+    const section=document.getElementById("info-section-views");
+    if(section) section.open=true;
+    const notice=document.getElementById("info-views-result");
+    if(notice && !ok) notice.textContent="Saved Views change failed — existing views preserved";
+  });
+  redraw();
+}
+
 function showInfo() {
   Swal.fire({
     customClass: {
@@ -1750,10 +1790,14 @@ function showInfo() {
     title: "Sailing GPS Map",
     html: `
       <div class="compact-info-header"><img class="info-boat-photo" src="data:image/jpeg;base64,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" alt="Sailboat under sail">Version: <b>${app.version}</b> · <a href='javascript: showCredits();'>Open Source Credits</a></div>
-        <form class="compact-info-form">
+        <form class="compact-info-form" onsubmit="return false;">
+          <details class="info-section" id="info-section-maps"><summary>Maps</summary><div class="info-section-body">
           <div class="info-setting-row"><label for="info-map-select">Map</label><select id="info-map-select" aria-label="Choose imported map"></select></div>
           <div class="info-setting-row"><label for="info-map-action">Map actions</label><select id="info-map-action"><option value="">Map actions</option><option value="delete">Delete selected map</option></select></div>
           <div id="info-overlays" hidden></div>
+          <div class="gpx-picker"><label class="gpx-picker-button" for="info-map-import-file"><span>Import Map</span><input type="file" id="info-map-import-file" aria-label="Import Map"></label></div>
+          </div></details>
+          <details class="info-section" id="info-section-gps"><summary>GPS &amp; Orientation</summary><div class="info-section-body">
           <div class="info-setting-row"><label for="gpsFollowMode">GPS Follow</label>
           <select id="gpsFollowMode">
             <option value="off" ${gpsFollowMode === "off" ? "selected" : ""}>Off (stationary map)</option>
@@ -1765,8 +1809,8 @@ function showInfo() {
             <option value="track" ${mapOrientation === "track" ? "selected" : ""}>Track-up</option>
           </select></div>
           <small>Dragging pauses GPS follow until the bullseye is tapped.</small>
-          <fieldset class="track-info-controls">
-            <legend>Track Recording</legend>
+          </div></details>
+          <details class="info-section" id="info-section-recording"><summary>Track Recording</summary><div class="info-section-body">
             <div id="track-status" role="status"></div>
             <select id="recording-action" aria-label="Recording actions">
               <option value="">Recording actions</option>
@@ -1775,9 +1819,13 @@ function showInfo() {
               <option id="track-save" value="save">Save</option>
               <option id="track-discard" value="discard">Discard</option>
             </select>
+            <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground.</small>
+          </div></details>
+          <details class="info-section" id="info-section-tracks"><summary>Saved Tracks</summary><div class="info-section-body">
             <div class="track-saved-manager">
               <label for="track-saved-select">Saved tracks</label>
               <select id="track-saved-select" aria-label="Select a saved track"></select>
+              <div id="track-selected-summary" role="status"></div>
               <select id="saved-track-action" aria-label="Saved track actions">
                 <option value="">Saved track actions</option>
                 <option id="track-show" value="show">Show track</option>
@@ -1785,15 +1833,12 @@ function showInfo() {
                 <option id="track-delete" value="delete">Delete saved track</option>
               </select>
               <div class="gpx-picker">
-                <label id="track-import" for="track-import-file">Import track GPX</label>
-                <input type="file" id="track-import-file" aria-labelledby="track-import">
-              </div>
-              <div id="track-selected-summary" role="status"></div>
+              <label class="gpx-picker-button" id="track-import" for="track-import-file"><span>Import track GPX</span><input type="file" id="track-import-file" aria-label="Import track GPX" aria-describedby="track-import-result"></label>
+              <div class="gpx-import-result" id="track-import-result" role="status" aria-live="polite"></div>
             </div>
-            <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground.</small>
-          </fieldset>
-          <fieldset class="track-info-controls">
-            <legend>Waypoints</legend>
+            </div>
+          </div></details>
+          <details class="info-section" id="info-section-waypoints"><summary>Waypoints</summary><div class="info-section-body">
             <div id="waypoint-status" role="status"></div>
             <label for="waypoint-filter">Visibility</label>
             <select id="waypoint-filter"><option value="all">Show all</option><option value="none">Hide all</option></select>
@@ -1807,15 +1852,39 @@ function showInfo() {
               <option value="export-all">Export all GPX</option>
             </select>
             <div class="gpx-picker">
-              <label id="waypoint-import" for="waypoint-import-file">Import waypoint GPX</label>
-              <input type="file" id="waypoint-import-file" aria-labelledby="waypoint-import">
+              <label class="gpx-picker-button" id="waypoint-import" for="waypoint-import-file"><span>Import waypoint GPX</span><input type="file" id="waypoint-import-file" aria-label="Import waypoint GPX" aria-describedby="waypoint-import-result"></label>
+              <div class="gpx-import-result" id="waypoint-import-result" role="status" aria-live="polite"></div>
             </div>
             <small>Right-click or hold the chart to add a pin. GPX transfers waypoints between browsers; tracks are separate.</small>
-          </fieldset>
+          </div></details>
+          <details class="info-section" id="info-section-views"><summary>Saved Views</summary><div class="info-section-body">
+            <div id="info-views-capacity" role="status"></div>
+            <label for="info-view-select">Saved views</label>
+            <select id="info-view-select"></select>
+            <select id="info-view-action" aria-label="Saved view actions">
+              <option value="">Saved view actions</option><option value="go">Go to view</option>
+              <option value="save">Save current view</option><option value="replace">Replace</option>
+              <option value="rename">Rename</option><option value="delete">Delete</option>
+            </select>
+            <button type="button" class="info-view-export" id="info-views-export">Export Views JSON</button>
+            <div class="gpx-picker"><label class="gpx-picker-button" for="info-views-import"><span>Import Views JSON</span><input type="file" id="info-views-import" aria-label="Import Views JSON" aria-describedby="info-views-result"></label></div>
+            <div class="gpx-import-result" id="info-views-result" role="status" aria-live="polite"></div>
+          </div></details>
+          <details class="info-section" id="info-section-settings"><summary>Settings</summary><div class="info-section-body">
           <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}> Keep Screen Awake</label>
+          <label class="wake-row" for="waypoint-auto-show"><input type="checkbox" id="waypoint-auto-show" checked> Automatically show new waypoint types</label>
+          </div></details>
         </form>
     `,
     didOpen: () => {
+      const mapImport = document.getElementById("info-map-import-file");
+      mapImport.addEventListener("change", () => {
+        const file = mapImport.files?.[0];
+        mapImport.value = "";
+        if (!file) return;
+        Swal.close();
+        handleFile(file);
+      });
       const mapSelect = document.getElementById("info-map-select");
       const mapAction = document.getElementById("info-map-action");
       const placeholder = document.createElement("option");
@@ -1859,6 +1928,7 @@ function showInfo() {
       const exportSaved = document.getElementById("track-export");
       const savedSelect = document.getElementById("track-saved-select");
       const importFile = document.getElementById("track-import-file");
+      const importResult = document.getElementById("track-import-result");
       const selectedSummary = document.getElementById("track-selected-summary");
       const redrawTrack = () => {
         trackStatus.textContent = trackStatusText();
@@ -1884,7 +1954,7 @@ function showInfo() {
         showSaved.disabled = !hasSaved || trackState !== "idle";
         showSaved.textContent = hasSaved && isSavedTrackDisplayed(savedSelect.value) ?
           "Hide track" : "Show track";
-        selectedSummary.textContent = displayedTrackSummary();
+        selectedSummary.textContent = selectedTrackSummary(savedSelect.value);
       };
       const actionHandlers = new Map();
       const bindAction = (option, handler) => actionHandlers.set(option, handler);
@@ -1900,18 +1970,19 @@ function showInfo() {
         const file = importFile.files?.[0];
         importFile.value = "";
         if (!file) return;
+        importResult.textContent = "Importing GPX…";
         if (!/\.gpx$/i.test(file.name) || file.size > 2000000) {
-          trackStatus.textContent = "Choose a GPX file smaller than 2 MB";
+          importResult.textContent = "Choose a GPX file smaller than 2 MB";
           return;
         }
         try {
           const xml = await file.text();
           const fallback = file.name.replace(/\.gpx$/i, "") || "Imported track";
           const result = importGpxText(xml, fallback);
-          if (!result.ok) trackStatus.textContent = result.error;
-          else redrawTrack();
+          if (!result.ok) importResult.textContent = result.error;
+          else { redrawTrack(); savedSelect.value = result.name; redrawTrack(); importResult.textContent = "Imported track: " + result.name; }
         } catch (error) {
-          trackStatus.textContent = "Could not read GPX file; saved tracks unchanged";
+          importResult.textContent = "Could not read GPX file; saved tracks unchanged";
         }
       });
       savedSelect.addEventListener("change", redrawTrack);
@@ -1970,6 +2041,7 @@ function showInfo() {
       });
       redrawTrack();
       globalThis.bindWaypointInfo?.();
+      bindInfoSavedViews();
       document.getElementById("gpsFollowMode").addEventListener("change", (event) => {
         setGpsFollowMode(event.target.value);
       });
@@ -1988,17 +2060,13 @@ function showInfo() {
     //   checkboxState = checkbox.checked;
     // },
     showCloseButton: true,
-    showConfirmButton: true,
-    confirmButtonText: "Import Map",
-    confirmButtonColor: "#3085d6",
+    showConfirmButton: false,
     cancelButtonText: "Learn More",
     showCancelButton: true,
     reverseButtons: true,
     footer: `<span style='font-size:smaller;'><i>Maps made available through this app are provided for informational and planning purposes only. Not responsible for the misuse or misrepresentation of any maps or this app.</i></span>`
   }).then((result) => {
-    if (result.isConfirmed) {
-      fileInput.click();
-    } else if (result.dismiss === Swal.DismissReason.cancel) {
+    if (result.dismiss === Swal.DismissReason.cancel) {
       window.open("https://github.com/bmcbride/gps-map", "_blank");
     }
   });

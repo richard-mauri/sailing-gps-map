@@ -72,3 +72,13 @@ Pre-rendered image tiles are still one of the absolute best mapping formats avai
 Right-click the chart on Mac or hold it on iPhone to add a named pin. Info → Waypoints offers Mark current GPS position, visibility/category filters, inspection, editing, confirmed deletion and GPX import/export. Waypoints remain in the current browser origin independently of charts and recorded tracks. Export GPX to Files/Downloads for backup or transfer; no automatic synchronization.
 
 For GPX import, use the separate **Import track GPX** or **Import waypoint GPX** file control in Info. Choose a local `.gpx` file; the app validates it before importing.
+
+The Info saved-track distance and duration appear directly beneath the selected track. GPX import buttons report the import result beneath the corresponding control.
+
+Info starts with six collapsed sections: Maps, GPS & Orientation, Track Recording, Saved Tracks, Waypoints and Settings. Open any combination of sections; collapsing a section does not stop GPS or track recording. Import Map is in Maps.
+
+Info also includes Saved Views for Go, Save current, Replace, Rename, Delete and JSON transfer. Saved Views is available exclusively in Info. Export Views JSON saves a portable backup; Import Views JSON merges into the existing eight slots, skipping duplicate names (case-insensitive) or identical viewports and rejecting excess/invalid entries.
+
+The right-edge tab reveals Info, GPS and zoom controls. Hover with a mouse or tap on a touchscreen; tap the chart or wait five seconds when not interacting to retract. The bottom-left instrument panel includes the true-north indicator and active REC badge.
+
+Settings → Automatically show new waypoint types defaults on. Successfully adding a waypoint switches the visibility selector to its category, including when Show all was selected. Disable this preference for manual visibility only. Editing, cancelling and GPX importing do not change visibility.

@@ -178,11 +178,34 @@
     }
     return {records, rejected};
   }
+  // Fixed visibility choices: all, none, or exactly one category.
+  const FILTER_KEY = "gpsWaypointFilter", AUTO_SHOW_KEY = "gpsWaypointAutoShow";
+  function readFilter(storage) {
+    try {
+      const raw = storage.getItem(FILTER_KEY);
+      if (raw === "all" || raw === "none" || owns(categories, raw)) return raw;
+    } catch (_) {}
+    // Includes temporary combined filters from earlier development builds.
+    return "all";
+  }
+  function autoShowEnabled(storage) {
+    try { return storage.getItem(AUTO_SHOW_KEY) !== "false"; } catch (_) { return true; }
+  }
+  function saveAutoShow(storage, enabled) {
+    try { storage.setItem(AUTO_SHOW_KEY, String(!!enabled)); return true; } catch (_) { return false; }
+  }
+  function revealNewCategory(storage, category) {
+    const filter = readFilter(storage);
+    if (!autoShowEnabled(storage) || !owns(categories, category) || filter === category) return {ok:true, filter};
+    const next = category;
+    try { storage.setItem(FILTER_KEY,next); return {ok:true,filter:next}; }
+    catch (_) { return {ok:false,filter}; }
+  }
   function currentPosition(active, fix, received, now, maxAge) {
     const p = fix?.latlng;
     return active && received > 0 && now >= received && now - received <= maxAge &&
       coordinate(p?.lat, p?.lng) ? {lat: p.lat, lon: p.lng} : null;
   }
   return {KEY, LIMIT, MAX_BYTES, categories, valid, read, write, create, save, remove, merge,
-    duplicateKey, toGpx, parseGpx, currentPosition, coordinate};
+    duplicateKey, toGpx, parseGpx, currentPosition, coordinate, FILTER_KEY, AUTO_SHOW_KEY, readFilter, autoShowEnabled, saveAutoShow, revealNewCategory};
 });

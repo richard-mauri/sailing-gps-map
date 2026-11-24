@@ -348,44 +348,6 @@ th, td {
 .chart-zoom-btn:disabled:active { background: #e0e0e0; }
 
 
-/* One compact bottom-right bookmark; controls are visible only when requested. */
-.saved-views-toggle {
-  width: 56px;
-  height: 56px;
-  border: 0;
-  border-radius: 50%;
-  background: white;
-  color: #333;
-  box-shadow: 0 1px 5px rgba(0,0,0,.65);
-  font: 26px/1 system-ui, sans-serif;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.saved-views-toggle:focus-visible {
-  outline: 3px solid #2074b6;
-  outline-offset: 2px;
-}
-.saved-views-dialog { display: grid; gap: 9px; font: 14px/1.35 system-ui, sans-serif; }
-.saved-views-navigator { display: flex; align-items: center; gap: 8px; }
-.saved-views-navigator > button { flex: 0 0 44px; height: 44px; }
-.saved-views-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.saved-views-name strong, .saved-views-name small { display: block; }
-.saved-views-name small, #saved-views-capacity { color: #666; }
-.saved-views-dialog button {
-  border: 1px solid #bbb;
-  background: #fff;
-  color: #222;
-  border-radius: 6px;
-  min-height: 40px;
-  padding: 7px;
-  font: inherit;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.saved-views-dialog button:disabled { opacity: .35; cursor: not-allowed; }
-.saved-views-dialog .saved-views-primary { background: #2779bc; color: white; border-color: #2779bc; }
-.saved-views-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-
 /* Compact bottom-left GPS instrument: position, speed and native Leaflet scale. */
 .gps-status-panel {
   width: max-content;
@@ -509,10 +471,13 @@ th, td {
 #track-selected-summary {font-size: 12px; font-weight: 600; min-height: 1em;}
 /* Native file inputs retain trusted browser activation and keyboard access. */
 .compact-info-form .gpx-picker { display: grid; gap: 3px; min-width: 0; margin: 4px 0; }
-.compact-info-form .gpx-picker label { font-weight: 600; font-size: 13px; }
-.compact-info-form .gpx-picker input[type="file"] { box-sizing: border-box; display: block; width: 100%; min-width: 0; min-height: 44px; padding: 4px; font: 16px system-ui, sans-serif; border: 1px solid #bbb; border-radius: 6px; background: #fff; color: #222; }
-.compact-info-form .gpx-picker input[type="file"]::file-selector-button { min-height: 34px; }
-.compact-info-form .gpx-picker input[type="file"]:disabled { opacity: .4; }
+.compact-info-form .gpx-picker-button { position: relative; display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px; padding: 4px 8px; border: 1px solid #bbb; border-radius: 6px; background: #fff; color: #222; font: 600 14px system-ui, sans-serif; overflow: hidden; }
+/* The real, focusable input covers the entire button; no scripted activation. */
+.compact-info-form .gpx-picker input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 44px; opacity: 0; cursor: pointer; }
+.compact-info-form .gpx-picker-button:focus-within { outline: 2px solid #3085d6; outline-offset: 2px; }
+.compact-info-form .gpx-picker-button:has(input:disabled) { opacity: .4; }
+.compact-info-form .gpx-import-result { font: 13px/1.3 system-ui,sans-serif; overflow-wrap: anywhere; }
+.compact-info-form .gpx-import-result:empty { display: none; }
 
 /* Compact Info dialog: selectors stay within the available width. */
 .compact-info-popup { max-width: calc(100vw - 24px); padding-bottom: 8px; }
@@ -530,7 +495,7 @@ th, td {
 .compact-info-popup .swal2-actions button { min-height: 44px; margin: 3px; }
 .compact-info-popup .swal2-footer { margin-top: 6px; padding: 6px 12px 0; font-size: 12px; }
 .compact-info-form .wake-row { display: flex; align-items: center; min-height: 44px; gap: 6px; }
-.map-north-indicator { background: rgba(255,255,255,.94); border-radius: 50%; width: 44px; height: 44px; display: grid; place-items: center; box-shadow: 0 1px 5px #0005; }
+.map-north-indicator { border: 1px solid #aaa; border-radius: 50%; width: 40px; height: 40px; display: grid; place-items: center; flex: 0 0 40px; box-sizing: border-box; }
 .map-north-needle { display: block; text-align: center; font: bold 13px/1 system-ui,sans-serif; color: #9c2424; }
 .info-boat-photo { display:block; width:72px; height:54px; object-fit:cover; border-radius:6px; margin: 0 auto 4px; }
 
@@ -542,3 +507,28 @@ th, td {
 .waypoint-editor input, .waypoint-editor select, .waypoint-editor textarea, .waypoint-editor button { box-sizing: border-box; width: 100%; min-height: 44px; margin: 0; font-size: 16px; }
 .waypoint-editor textarea { min-height: 88px; }
 #wp-description { white-space: pre-wrap; }
+
+/* Info sections are native, independently expandable and initially closed. */
+.compact-info-form .info-section { margin: 4px 0; border: 1px solid #d0d0d0; border-radius: 7px; min-width: 0; }
+.compact-info-form .info-section > summary { box-sizing: border-box; min-height: 44px; padding: 11px 10px; font: 600 15px/22px system-ui,sans-serif; cursor: pointer; }
+.compact-info-form .info-section > summary:focus-visible { outline: 2px solid #3085d6; outline-offset: -2px; border-radius: 6px; }
+.compact-info-form .info-section[open] > summary { border-bottom: 1px solid #ddd; }
+.compact-info-form .info-section-body { min-width: 0; padding: 6px 8px 8px; }
+.compact-info-form .info-section-body > small { display: block; margin-top: 5px; }
+
+.compact-info-form .info-view-export { box-sizing: border-box; width: 100%; min-height: 44px; margin-top: 5px; border: 1px solid #bbb; border-radius: 6px; background: #fff; color: #222; font: 600 14px system-ui,sans-serif; cursor: pointer; }
+.compact-info-form .info-view-export:disabled { opacity: .4; cursor: not-allowed; }
+#info-views-capacity { font-size: 13px; margin-bottom: 4px; }
+#info-view-action { margin-top: 4px; }
+
+/* Only the edge tab is present when the drawer is closed. No full-height touch overlay. */
+.map-control-drawer { position: absolute; z-index: 1000; right: max(4px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: row-reverse; align-items: center; gap: 5px; }
+.map-control-tab { width: 28px; min-height: 44px; padding: 0; border: 1px solid #aaa; border-radius: 8px; background: rgba(255,255,255,.86); color: #333; font: 700 24px/1 system-ui,sans-serif; cursor: pointer; touch-action: manipulation; }
+.map-control-panel { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px; border-radius: 12px; background: rgba(255,255,255,.72); max-height: calc(100dvh - 32px); overflow: auto; }
+.map-control-panel[hidden] { display: none; }
+.map-control-panel > .leaflet-control { margin: 0; float: none; }
+.map-control-tab:focus-visible { outline: 2px solid #2074b6; outline-offset: 2px; }
+.gps-panel-body { display: flex; align-items: center; gap: 7px; }
+.gps-panel-values { flex: 1; min-width: 0; }
+.gps-panel-top .gps-panel-rec { margin: 0; white-space: nowrap; }
+@media (max-height: 350px) { .map-control-panel { gap: 4px; padding: 4px; } .map-control-panel .chart-zoom-control { gap: 4px; } }

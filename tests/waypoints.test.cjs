@@ -149,15 +149,15 @@ test("waypoint GPX picker is native, independent and retains validation and retr
   assert.ok(input);
   assert.match(input,/type="file"/);
   assert.doesNotMatch(input,/\bhidden\b|display\s*:\s*none/);
-  assert.match(app,/<label id="waypoint-import" for="waypoint-import-file">Import waypoint GPX<\/label>/);
+  assert.match(app,/<label class="gpx-picker-button" id="waypoint-import" for="waypoint-import-file"><span>Import waypoint GPX<\/span><input/);
   assert.doesNotMatch(ui,/fileInput\.click\(/);
   assert.match(ui,/fileInput.disabled = !state.ok/);
   assert.match(css,/\.gpx-picker input\[type="file"\].*min-height: 44px/);
   const start=ui.indexOf("fileInput.onchange = async");
   const end=ui.indexOf("\n    update();",start);
   assert.ok(start>=0 && end>start);
-  const calls=[], fileInput={files:[],value:""}, status={textContent:""};
-  const context={fileInput,status,localStorage:{},state:{},refresh(){},update(){},
+  const calls=[], fileInput={files:[],value:""}, importResult={textContent:""};
+  const context={fileInput,importResult,localStorage:{},state:{},refresh(){},update(){},
     W:{MAX_BYTES:2000000,parseGpx(xml){calls.push(xml);return {records:[],rejected:0};},read(){return {ok:true,records:[]};},merge(){return {ok:true,records:[],imported:0,skipped:1,rejected:0};}}};
   vm.runInNewContext(ui.slice(start,end),context);
   await fileInput.onchange();
@@ -165,9 +165,88 @@ test("waypoint GPX picker is native, independent and retains validation and retr
   const file={name:"pins.gpx",size:12,text:async()=>"<gpx/>"};
   for(let i=0;i<2;i++){fileInput.files=[file];fileInput.value="pins.gpx";await fileInput.onchange();assert.equal(fileInput.value,"");}
   assert.deepEqual(calls,["<gpx/>","<gpx/>"]);
-  assert.match(status.textContent,/Imported 0, skipped 1, rejected 0/);
+  assert.match(importResult.textContent,/Imported 0, skipped 1, rejected 0/);
   fileInput.files=[{name:"big.gpx",size:2000001}];
   await fileInput.onchange();
-  assert.match(status.textContent,/no larger than 2 MB/);
+  assert.match(importResult.textContent,/no larger than 2 MB/);
   assert.equal(calls.length,2);
+});
+
+
+test("native file overlay is directly clickable and hides browser filename text", () => {
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\.gpx-picker input\[type="file"\]\s*\{[^}]*position: absolute;[^}]*inset: 0;[^}]*opacity: 0;[^}]*\}/);
+  assert.match(css,/\.gpx-picker-button:focus-within/);
+  assert.match(css,/\.gpx-import-result:empty \{ display: none; \}/);
+});
+
+test("automatic waypoint visibility defaults on and selects exactly the new category", () => {
+  const s=storage({gpsWaypointFilter:"marina",gpsSavedTracks:"unchanged"});
+  assert.equal(W.autoShowEnabled(s),true);
+  assert.equal(W.readFilter(s),"marina");
+  assert.equal(W.revealNewCategory(s,"anchorage").ok,true);
+  assert.equal(W.readFilter(s),"anchorage");
+  W.revealNewCategory(s,"hazard");
+  assert.equal(W.readFilter(s),"hazard");
+  const previous=s.data.get(W.FILTER_KEY);
+  assert.equal(W.saveAutoShow(s,false),true);
+  assert.equal(W.autoShowEnabled(s),false);
+  W.revealNewCategory(s,"fishing");
+  assert.equal(s.data.get(W.FILTER_KEY),previous);
+  assert.equal(s.data.get("gpsSavedTracks"),"unchanged");
+  assert.equal(W.saveAutoShow(s,true),true);
+  s.data.set(W.FILTER_KEY,"none");
+  W.revealNewCategory(s,"general");
+  assert.equal(W.readFilter(s),"general");
+  s.data.set(W.FILTER_KEY,"all");
+  W.revealNewCategory(s,"hazard");
+  assert.equal(W.readFilter(s),"hazard");
+  s.data.set(W.FILTER_KEY,JSON.stringify(["anchorage","fishing"]));
+  assert.equal(W.readFilter(s),"all");
+  W.revealNewCategory(s,"marina");
+  assert.equal(s.data.get(W.FILTER_KEY),"marina");
+  s.data.set(W.FILTER_KEY,"none");s.fail=true;
+  assert.equal(W.revealNewCategory(s,"marina").ok,false);
+  assert.equal(W.readFilter(s),"none");
+  assert.equal(W.saveAutoShow(s,false),false);
+});
+test("new waypoint editor reveals category only after successful create, not cancel, failure, edit or import", async () => {
+  const vm=require("node:vm");
+  const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+  const start=ui.indexOf("  async function edit("),end=ui.indexOf("  async function inspect(",start);
+  const s=storage({gpsWaypointFilter:"none"});
+  const inputs={"#wp-category":{value:"anchorage"},"#wp-name":{value:"New anchor"},"#wp-notes":{value:""}};
+  let cancel=true,id=0;
+  const actualW={...W,create(fields,key,created){return W.create(fields,key||"id"+(++id),created||time);}};
+  const context={W:actualW,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){context.state=W.read(s);},
+    Swal:{getPopup(){return {querySelector:k=>inputs[k]};},showValidationMessage(){},async fire(opts){return {isConfirmed:!cancel && opts.preConfirm()===true};}}};
+  vm.runInNewContext(ui.slice(start,end)+";globalThis.editWaypoint=edit;",context);
+  await context.editWaypoint({lat:38,lon:-121});
+  assert.equal(W.readFilter(s),"none");assert.equal(W.read(s).records.length,0);
+  cancel=false;s.fail=true;
+  await context.editWaypoint({lat:38,lon:-121});
+  assert.equal(W.readFilter(s),"none");assert.equal(W.read(s).records.length,0);
+  s.fail=false;
+  await context.editWaypoint({lat:38,lon:-121});
+  assert.equal(W.readFilter(s),"anchorage");
+  inputs["#wp-category"].value="marina";
+  await context.editWaypoint(null,W.read(s).records[0].id);
+  assert.equal(W.readFilter(s),"anchorage");
+  W.merge(s,W.read(s),[record("import",{category:"hazard",name:"Imported"})]);
+  assert.equal(W.readFilter(s),"anchorage");
+  await context.editWaypoint({lat:38,lon:-121});
+  assert.equal(W.readFilter(s),"marina");
+  W.saveAutoShow(s,false);
+  inputs["#wp-category"].value="fishing";
+  await context.editWaypoint({lat:38,lon:-121});
+  assert.equal(W.readFilter(s),"marina");
+});
+
+test("visibility selector has only the original fixed choices", () => {
+  const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+  const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+  assert.match(app, /<select id="waypoint-filter"><option value="all">Show all<\/option><option value="none">Hide all<\/option><\/select>/);
+  assert.equal(Object.keys(W.categories).length,5);
+  assert.equal((ui.match(/visibility\.add\(/g)||[]).length,1);
+  assert.doesNotMatch(ui,/visibleCategories/);
 });

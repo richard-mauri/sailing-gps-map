@@ -50,7 +50,7 @@ function harness(raw) {
     localStorage
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
+    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -351,22 +351,14 @@ test('saved-view storage validation rejects malformed records and blocked writes
   assert.equal(api.captureNamedView('Nope'), null);
 });
 
-test('Saved Views popup stays hidden until a single bookmark control opens it', () => {
-  assert.match(appSource, /savedViewsCtrl:\s*L\.control\.savedViews\(\{\s*position:\s*"bottomright"/);
-  assert.match(appSource, /button\.setAttribute\("aria-label", "Saved Views"\)/);
-  assert.match(appSource, /L\.DomEvent\.disableClickPropagation\(wrap\)/);
-  assert.match(appSource, /function showSavedViews\(\) \{/);
-  assert.match(appSource, /showConfirmButton:\s*false/);
-  assert.match(appSource, /showCloseButton:\s*true/);
-  assert.match(appSource, /el\("saved-view-name"\)\.textContent/);
-  assert.match(appSource, /el\("saved-go"\)\.addEventListener/);
-  assert.match(appSource, /el\("saved-prev"\)\.addEventListener/);
-  assert.match(appSource, /el\("saved-next"\)\.addEventListener/);
-  assert.match(appSource, /el\("saved-replace"\)\.addEventListener/);
-  assert.match(appSource, /el\("saved-rename"\)\.addEventListener/);
-  assert.match(appSource, /el\("saved-delete"\)\.addEventListener/);
-  const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
-  assert.match(css, /\.saved-views-toggle\s*\{[\s\S]*?width:\s*56px;/);
+test("Info is the sole Saved Views interface and retains all actions", () => {
+  assert.doesNotMatch(appSource,/savedViewsCtrl|function showSavedViews\(|L\.Control\.SavedViews/);
+  assert.match(appSource,/function bindInfoSavedViews\(/);
+  for (const action of ["go","save","replace","rename","delete"]) assert.ok(appSource.includes('value="'+action+'"'));
+  assert.match(appSource,/id="info-views-export"/);
+  assert.match(appSource,/id="info-views-import"/);
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.doesNotMatch(css,/\.saved-views-toggle|\.saved-views-dialog/);
 });
 
 test('bullseye states: initially black, blue after GPS start, red on manual drag, blue on resume', () => {
@@ -697,7 +689,7 @@ test('Info sample wording and zero-fix Discard visibility reflect the idle state
 });
 
 test('Info displays a semantic version rather than an upstream calendar build', () => {
-  assert.match(appSource, /version: "1\.4\.1"/);
+  assert.match(appSource, /version: "1\.5\.0"/);
   assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
   assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
 });
@@ -1059,7 +1051,7 @@ test("track GPX picker is a directly accessible native input, not a dropdown act
   assert.ok(input);
   assert.match(input, /type="file"/);
   assert.doesNotMatch(input, /\bhidden\b|display\s*:\s*none|\bdisabled\b/);
-  assert.match(appSource, /<label id="track-import" for="track-import-file">Import track GPX<\/label>/);
+  assert.match(appSource, /<label class="gpx-picker-button" id="track-import" for="track-import-file"><span>Import track GPX<\/span><input/);
   assert.doesNotMatch(appSource, /importFile\.click\(|id="track-import" value="import"/);
   const handler = appSource.slice(appSource.indexOf('importFile.addEventListener("change"'), appSource.indexOf('savedSelect.addEventListener("change"'));
   assert.match(handler, /const file = importFile\.files\?\.\[0\]/);
@@ -1070,8 +1062,8 @@ test("track GPX picker is a directly accessible native input, not a dropdown act
   // valid and rejected files, without any saved-track selection requirement.
   const calls = [], listeners = {};
   const importFile = {files: [], value: "", addEventListener(name, fn) {listeners[name] = fn;}};
-  const trackStatus = {textContent: ""};
-  const ctx = {importFile, trackStatus, importGpxText(xml,name) {calls.push([xml,name]); return {ok:true};}, redrawTrack() {calls.push("redraw");}};
+  const importResult = {textContent: ""}, savedSelect = {value:""};
+  const ctx = {importFile, importResult, savedSelect, importGpxText(xml,name) {calls.push([xml,name]); return {ok:true,name};}, redrawTrack() {calls.push("redraw");}};
   vm.runInNewContext(handler, ctx);
   return (async () => {
     await listeners.change();
@@ -1082,10 +1074,144 @@ test("track GPX picker is a directly accessible native input, not a dropdown act
       await listeners.change();
       assert.equal(importFile.value,"");
     }
-    assert.deepEqual(calls,[["<gpx/>","test"],"redraw",["<gpx/>","test"],"redraw"]);
+    assert.deepEqual(calls,[["<gpx/>","test"],"redraw","redraw",["<gpx/>","test"],"redraw","redraw"]);
+    assert.equal(importResult.textContent,"Imported track: test");
+    assert.equal(savedSelect.value,"test");
     importFile.files=[{name:"bad.txt",size:10,text:async()=>{throw Error("must not read");}}];
     await listeners.change();
-    assert.match(trackStatus.textContent,/Choose a GPX file/);
-    assert.equal(calls.length,4);
+    assert.match(importResult.textContent,/Choose a GPX file/);
+    assert.equal(calls.length,6);
   })();
+});
+
+
+test("Info selected-track summary is adjacent to selector and independent of displayed track", () => {
+  const start=appSource.indexOf("function displayedTrackSummary()");
+  const end=appSource.indexOf("// Read-only XML parsing",start);
+  const records=[{name:"A",points:[1]},{name:"B",points:[2]}];
+  const ctx={trackState:"idle",trackLineVisible:true,displayedSavedTrackName:"A",
+    readSavedTracks:()=>records,savedTrackMetrics:p=>({miles:p[0],elapsedMs:p[0]}),formatTrackElapsed:ms=>ms+"s"};
+  vm.runInNewContext(appSource.slice(start,end)+";globalThis.selected=selectedTrackSummary;globalThis.displayed=displayedTrackSummary;",ctx);
+  assert.equal(ctx.selected("B"),"2.00 mi · 2s");
+  assert.equal(ctx.displayed(),"1.00 mi · 1s");
+  ctx.trackLineVisible=false;
+  assert.equal(ctx.displayed(),"");
+  assert.equal(ctx.selected("B"),"2.00 mi · 2s");
+  ctx.trackState="recording";
+  assert.equal(ctx.selected("A"),"1.00 mi · 1s");
+  assert.equal(ctx.selected("missing"),"");
+  assert.match(appSource, /id="track-saved-select"[^>]*><\/select>\s*<div id="track-selected-summary"/);
+  assert.match(appSource, /selectedSummary.textContent = selectedTrackSummary\(savedSelect.value\)/);
+  assert.match(appSource, /id="track-import-result" role="status" aria-live="polite"/);
+});
+
+
+test("Info has seven independent initially collapsed sections with all original controls", () => {
+  const info=appSource.slice(appSource.indexOf("function showInfo()"),appSource.indexOf("function showCredits()"));
+  const sections=[...info.matchAll(/<details class="info-section" id="info-section-([^"]+)"([^>]*)><summary>([^<]+)<\/summary>([\s\S]*?)<\/details>/g)];
+  assert.deepEqual(sections.map(m=>m[1]),["maps","gps","recording","tracks","waypoints","views","settings"]);
+  const expected=[["info-map-select","info-map-action","info-overlays","info-map-import-file"],["gpsFollowMode","map-orientation"],["track-status","recording-action","track-start","track-stop","track-save","track-discard"],["track-saved-select","track-selected-summary","saved-track-action","track-import-file","track-import-result"],["waypoint-filter","waypoint-select","waypoint-action","waypoint-import-file","waypoint-import-result"],["info-view-select","info-view-action","info-views-export","info-views-import","info-views-result"],["wakelockCheckbox","waypoint-auto-show"]];
+  for(let i=0;i<sections.length;i++){
+    assert.equal(sections[i][2],"","native details has neither open nor mutually exclusive name attribute");
+    for(const id of expected[i]) assert.ok(sections[i][4].includes('id="'+id+'"'),id);
+  }
+  assert.equal((info.match(/<\/details>/g)||[]).length,7);
+  assert.doesNotMatch(info,/confirmButtonText: "Import Map"|fileInput\.click\(/);
+  assert.match(info,/showConfirmButton: false/);
+  assert.match(info,/class="info-boat-photo"/);
+  assert.match(info,/Open Source Credits/);
+  assert.doesNotMatch(info,/addEventListener\("toggle"|ontoggle=/);
+});
+test("direct Maps picker cancel and retry preserves original import path", () => {
+  const start=appSource.indexOf('mapImport.addEventListener("change"');
+  const end=appSource.indexOf('const mapSelect =',start);
+  assert.ok(start>=0 && end>start);
+  const calls=[], handlers={}, mapImport={files:[],value:"",addEventListener(name,fn){handlers[name]=fn;}};
+  vm.runInNewContext(appSource.slice(start,end),{mapImport,Swal:{close(){calls.push("close");}},handleFile(file){calls.push(file);}});
+  handlers.change();
+  assert.deepEqual(calls,[]);
+  const file={name:"chart.pmtiles"};
+  mapImport.files=[file];mapImport.value=file.name;handlers.change();
+  assert.equal(mapImport.value,"");
+  assert.deepEqual(calls,["close",file]);
+  mapImport.files=[file];handlers.change();
+  assert.deepEqual(calls,["close",file,"close",file]);
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\.info-section > summary \{[^}]*min-height: 44px/);
+});
+
+test("Saved Views JSON round trips and merges without changing map or other storage", () => {
+  const {api,items,map}=harness();
+  const first={name:"Marina",lat:38,lng:-121,zoom:18.5};
+  const second={name:"Bay",lat:37,lng:-122,zoom:14};
+  assert.equal(api.writeNamedViews([first]),true);
+  items.set("gpsSavedTracks","unchanged");
+  map.getMaxZoom=()=>17;
+  const json=api.savedViewsJson();
+  assert.deepEqual(JSON.parse(json),{format:"sailing-gps-map-saved-views",version:1,views:[first]});
+  const result=api.importNamedViewsJson(JSON.stringify({format:"sailing-gps-map-saved-views",version:1,views:[first,{...second,name:"marina"},second,{...first,name:"Same position"},{name:"bad",lat:91,lng:0,zoom:1}]}));
+  assert.equal(result.ok,true);assert.equal(result.imported,1);assert.equal(result.skipped,3);assert.equal(result.rejected,1);
+  assert.deepEqual(JSON.parse(items.get("namedMapViews")),[first,second]);
+  assert.equal(items.get("gpsSavedTracks"),"unchanged");
+  assert.equal(map.zoom,4);
+  assert.equal(api.importNamedViewsJson(json).skipped,1);
+});
+test("Saved Views transfer rejects invalid files, capacity overflow and unreadable storage safely", () => {
+  const {api,items,localStorage}=harness();
+  const views=Array.from({length:8},(_,i)=>({name:"View "+i,lat:i,lng:0,zoom:4}));
+  const payload=JSON.stringify({format:"sailing-gps-map-saved-views",version:1,views:[{name:"New",lat:20,lng:0,zoom:4}]});
+  api.writeNamedViews(views);
+  const before=items.get("namedMapViews");
+  assert.equal(api.importNamedViewsJson(payload).rejected,1);
+  for(const bad of ["{bad","[]",JSON.stringify({format:"sailing-gps-map-saved-views",version:2,views:[]})," ".repeat(65537)]) assert.equal(api.importNamedViewsJson(bad).ok,false);
+  assert.equal(items.get("namedMapViews"),before);
+  items.set("namedMapViews","{corrupt");
+  assert.equal(api.savedViewsJson(),null);
+  assert.equal(api.importNamedViewsJson(payload).ok,false);
+  assert.equal(items.get("namedMapViews"),"{corrupt");
+  items.delete("namedMapViews");
+  localStorage.setItem=()=>{throw Error("blocked");};
+  assert.equal(api.importNamedViewsJson(payload).ok,false);
+  assert.equal(items.has("namedMapViews"),false);
+});
+
+
+test("drawer reuses the existing Info, GPS and zoom controls; north and REC share instrument panel", () => {
+  assert.match(appSource,/for \(const control of \[controls\.fileCtrl, controls\.locateCtrl, controls\.chartZoomCtrl\]\)/);
+  assert.match(appSource,/panel\.appendChild\(control\.getContainer\(\)\)/);
+  const gps=appSource.slice(appSource.indexOf("L.Control.GpsPanel ="),appSource.indexOf("const controls ="));
+  for (const name of ["gps-panel-rec","gps-panel-speed","gps-panel-position","gps-scale-slot","map-north-needle"]) assert.ok(gps.includes(name));
+  assert.doesNotMatch(appSource,/northIndicator\.addTo\(map\)/);
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\.map-control-panel\[hidden\] \{ display: none; \}/);
+  assert.match(css,/\.gps-panel-rec\[hidden\] \{ display: none; \}/);
+});
+
+test("drawer hover, touch, timeout, chart interaction and keyboard preserve the original controls", () => {
+  const start=appSource.indexOf("function bindMapControlDrawer("),end=appSource.indexOf("function installMapControlDrawer()",start);
+  const events={}, tabEvents={}, mapEvents={}, timers=new Map(), attrs={};
+  let next=0;
+  const document={activeElement:null};
+  const tab={textContent:"",setAttribute(k,v){attrs[k]=v;},addEventListener(k,fn){tabEvents[k]=fn;},focus(){document.activeElement=this;}};
+  const inner={blur(){document.activeElement=null;}};
+  const panel={hidden:false,contains:x=>x===inner};
+  const container={addEventListener(k,fn){events[k]=fn;}};
+  const map={on(keys,fn){for(const key of keys.split(" "))mapEvents[key]=fn;}};
+  const ctx={document,setTimeout(fn,ms){timers.set(++next,{fn,ms});return next;},clearTimeout(id){timers.delete(id);},container,tab,panel,map};
+  vm.runInNewContext(appSource.slice(start,end)+";bindMapControlDrawer(container,tab,panel,map);",ctx);
+  assert.equal(panel.hidden,true);assert.equal(attrs["aria-expanded"],"false");
+  events.pointerenter({pointerType:"touch"});assert.equal(panel.hidden,true);
+  tabEvents.click();assert.equal(panel.hidden,false);
+  assert.ok([...timers.values()].some(t=>t.ms===5000));
+  events.pointerdown();assert.equal(timers.size,0);
+  events.pointerup();assert.equal(timers.size,1);
+  [...timers.values()][0].fn();assert.equal(panel.hidden,true);
+  events.pointerenter({pointerType:"mouse"});assert.equal(panel.hidden,false);assert.equal(timers.size,0);
+  events.pointerleave({pointerType:"mouse"});assert.equal(panel.hidden,true);
+  tabEvents.click();mapEvents.click();assert.equal(panel.hidden,true);
+  tabEvents.click();mapEvents.dragstart();assert.equal(panel.hidden,true);
+  tabEvents.click();document.activeElement=inner;
+  events.keydown({key:"Escape",preventDefault(){},stopPropagation(){}});
+  assert.equal(panel.hidden,true);assert.equal(document.activeElement,tab);
+  assert.equal(attrs["aria-expanded"],"false");
 });
