@@ -135,6 +135,7 @@
       for (const option of action.options) {
         option.disabled = !state.ok || (["inspect", "export-one", "export-all"].includes(option.value) && !state.records.length);
       }
+      fileInput.disabled = !state.ok;
       status.textContent = state.ok ? state.records.length + " saved waypoints" : state.error;
     };
     for (const [key, cat] of Object.entries(W.categories)) visibility.add(new Option(cat.label, key));
@@ -151,7 +152,6 @@
         if (!position) { status.textContent = "A current valid GPS fix is required"; return; }
         edit(position);
       } else if (value === "inspect") inspect(select.value);
-      else if (value === "import") fileInput.click();
       else if (value === "export-all" || value === "export-one") {
         const latest = W.read(localStorage);
         const records = value === "export-all" ? latest.records : latest.records.filter(w => w.id === select.value);
