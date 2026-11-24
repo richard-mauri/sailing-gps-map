@@ -138,3 +138,36 @@ test('GPX decimal coordinates never use scientific notation', () => {
   const xml=W.toGpx([record('tiny',{lat:1e-8,lon:-2e-7})]);
   assert.match(xml, /lat="0\.00000001" lon="-0\.0000002"/);
 });
+
+
+test("waypoint GPX picker is native, independent and retains validation and retry", async () => {
+  const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+  const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  const vm=require("node:vm");
+  const input=app.match(/<input\b[^>]*id="waypoint-import-file"[^>]*>/)?.[0];
+  assert.ok(input);
+  assert.match(input,/type="file"/);
+  assert.doesNotMatch(input,/\bhidden\b|display\s*:\s*none/);
+  assert.match(app,/<label id="waypoint-import" for="waypoint-import-file">Import waypoint GPX<\/label>/);
+  assert.doesNotMatch(ui,/fileInput\.click\(/);
+  assert.match(ui,/fileInput.disabled = !state.ok/);
+  assert.match(css,/\.gpx-picker input\[type="file"\].*min-height: 44px/);
+  const start=ui.indexOf("fileInput.onchange = async");
+  const end=ui.indexOf("\n    update();",start);
+  assert.ok(start>=0 && end>start);
+  const calls=[], fileInput={files:[],value:""}, status={textContent:""};
+  const context={fileInput,status,localStorage:{},state:{},refresh(){},update(){},
+    W:{MAX_BYTES:2000000,parseGpx(xml){calls.push(xml);return {records:[],rejected:0};},read(){return {ok:true,records:[]};},merge(){return {ok:true,records:[],imported:0,skipped:1,rejected:0};}}};
+  vm.runInNewContext(ui.slice(start,end),context);
+  await fileInput.onchange();
+  assert.equal(calls.length,0);
+  const file={name:"pins.gpx",size:12,text:async()=>"<gpx/>"};
+  for(let i=0;i<2;i++){fileInput.files=[file];fileInput.value="pins.gpx";await fileInput.onchange();assert.equal(fileInput.value,"");}
+  assert.deepEqual(calls,["<gpx/>","<gpx/>"]);
+  assert.match(status.textContent,/Imported 0, skipped 1, rejected 0/);
+  fileInput.files=[{name:"big.gpx",size:2000001}];
+  await fileInput.onchange();
+  assert.match(status.textContent,/no larger than 2 MB/);
+  assert.equal(calls.length,2);
+});
