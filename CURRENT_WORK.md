@@ -4,7 +4,7 @@
 **Repository:** https://github.com/richard-mauri/sailing-gps-map  
 **Integration branch:** `gh-pages`  
 **Verified merged baseline:** `70cbc677a8228786f53ccccefac939209159310a` — PR #23 merged, v1.2.1.  
-**Scoped work:** [Issue #24](https://github.com/richard-mauri/sailing-gps-map/issues/24), `feature/issue-24-track-up`, target `gh-pages`. Owner NEXT authorizes Track-up orientation and compact Info dialog, including owner-provided sailboat image. Draft PR and exact-head CI pending. No merge authorization.
+**Scoped work:** [Issue #24](https://github.com/richard-mauri/sailing-gps-map/issues/24), `feature/issue-24-track-up`, target `gh-pages`. Owner NEXT authorizes Track-up orientation and compact Info dialog, including owner-provided sailboat image. Draft [PR #25](https://github.com/richard-mauri/sailing-gps-map/pull/25) active; final exact-head CI pending. No merge authorization.
 
 ## Current feature and evidence
 
@@ -28,4 +28,4 @@ Optional online Streets, transparent Hybrid vector road overlays and a lower-zoo
 
 ## Issue #24 development scope
 
-Investigate pinned, licensed Leaflet rotation support with no online runtime dependency. Track-up uses valid GPS COG, not magnetic heading; preserve viewport, overlays, follow modes and touch gestures. Compact Info header, orientation selector and state-aware recording/saved-track actions; replace Info logo only with optimized owner photo. Implementation and CI not yet verified.
+Investigate pinned, licensed Leaflet rotation support with no online runtime dependency. Track-up uses valid GPS COG, not magnetic heading; preserve viewport, overlays, follow modes and touch gestures. Compact Info header, orientation selector and state-aware recording/saved-track actions; replace Info logo only with optimized owner photo. Runtime implementation, local MIT vendor bundle/license, compact CSS and owner sailboat JPEG (inline) committed. Tests cover GPS orientation threshold, smoothing, preference, harness viewport invariance, selector guards and offline loading. CI #236 passed syntax, 49/50 tests; isolated GPS harness lacked orientation callback, corrected in 400e0d43 with callback assertion. Final head CI and actual Mac/iPhone rendering/rotation remain unverified. Version remains 1.2.1 under NEXT; branch preview must not be confused with production.
