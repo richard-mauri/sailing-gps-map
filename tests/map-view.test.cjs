@@ -50,7 +50,7 @@ function harness(raw) {
     localStorage
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
+    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -1114,16 +1114,16 @@ test("Info selected-track summary is adjacent to selector and independent of dis
 });
 
 
-test("Info has six independent initially collapsed sections with all original controls", () => {
+test("Info has seven independent initially collapsed sections with all original controls", () => {
   const info=appSource.slice(appSource.indexOf("function showInfo()"),appSource.indexOf("function showCredits()"));
   const sections=[...info.matchAll(/<details class="info-section" id="info-section-([^"]+)"([^>]*)><summary>([^<]+)<\/summary>([\s\S]*?)<\/details>/g)];
-  assert.deepEqual(sections.map(m=>m[1]),["maps","gps","recording","tracks","waypoints","settings"]);
-  const expected=[["info-map-select","info-map-action","info-overlays","info-map-import-file"],["gpsFollowMode","map-orientation"],["track-status","recording-action","track-start","track-stop","track-save","track-discard"],["track-saved-select","track-selected-summary","saved-track-action","track-import-file","track-import-result"],["waypoint-filter","waypoint-select","waypoint-action","waypoint-import-file","waypoint-import-result"],["wakelockCheckbox"]];
+  assert.deepEqual(sections.map(m=>m[1]),["maps","gps","recording","tracks","waypoints","views","settings"]);
+  const expected=[["info-map-select","info-map-action","info-overlays","info-map-import-file"],["gpsFollowMode","map-orientation"],["track-status","recording-action","track-start","track-stop","track-save","track-discard"],["track-saved-select","track-selected-summary","saved-track-action","track-import-file","track-import-result"],["waypoint-filter","waypoint-select","waypoint-action","waypoint-import-file","waypoint-import-result"],["info-view-select","info-view-action","info-views-export","info-views-import","info-views-result"],["wakelockCheckbox"]];
   for(let i=0;i<sections.length;i++){
     assert.equal(sections[i][2],"","native details has neither open nor mutually exclusive name attribute");
     for(const id of expected[i]) assert.ok(sections[i][4].includes('id="'+id+'"'),id);
   }
-  assert.equal((info.match(/<\/details>/g)||[]).length,6);
+  assert.equal((info.match(/<\/details>/g)||[]).length,7);
   assert.doesNotMatch(info,/confirmButtonText: "Import Map"|fileInput\.click\(/);
   assert.match(info,/showConfirmButton: false/);
   assert.match(info,/class="info-boat-photo"/);
@@ -1146,4 +1146,39 @@ test("direct Maps picker cancel and retry preserves original import path", () =>
   assert.deepEqual(calls,["close",file,"close",file]);
   const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
   assert.match(css,/\.info-section > summary \{[^}]*min-height: 44px/);
+});
+
+test("Saved Views JSON round trips and merges without changing map or other storage", () => {
+  const {api,items,map}=harness();
+  const first={name:"Marina",lat:38,lng:-121,zoom:18.5};
+  const second={name:"Bay",lat:37,lng:-122,zoom:14};
+  assert.equal(api.writeNamedViews([first]),true);
+  items.set("gpsSavedTracks","unchanged");
+  map.getMaxZoom=()=>17;
+  const json=api.savedViewsJson();
+  assert.deepEqual(JSON.parse(json),{format:"sailing-gps-map-saved-views",version:1,views:[first]});
+  const result=api.importNamedViewsJson(JSON.stringify({format:"sailing-gps-map-saved-views",version:1,views:[first,{...second,name:"marina"},second,{...first,name:"Same position"},{name:"bad",lat:91,lng:0,zoom:1}]}));
+  assert.equal(result.ok,true);assert.equal(result.imported,1);assert.equal(result.skipped,3);assert.equal(result.rejected,1);
+  assert.deepEqual(JSON.parse(items.get("namedMapViews")),[first,second]);
+  assert.equal(items.get("gpsSavedTracks"),"unchanged");
+  assert.equal(map.zoom,4);
+  assert.equal(api.importNamedViewsJson(json).skipped,1);
+});
+test("Saved Views transfer rejects invalid files, capacity overflow and unreadable storage safely", () => {
+  const {api,items,localStorage}=harness();
+  const views=Array.from({length:8},(_,i)=>({name:"View "+i,lat:i,lng:0,zoom:4}));
+  const payload=JSON.stringify({format:"sailing-gps-map-saved-views",version:1,views:[{name:"New",lat:20,lng:0,zoom:4}]});
+  api.writeNamedViews(views);
+  const before=items.get("namedMapViews");
+  assert.equal(api.importNamedViewsJson(payload).rejected,1);
+  for(const bad of ["{bad","[]",JSON.stringify({format:"sailing-gps-map-saved-views",version:2,views:[]})," ".repeat(65537)]) assert.equal(api.importNamedViewsJson(bad).ok,false);
+  assert.equal(items.get("namedMapViews"),before);
+  items.set("namedMapViews","{corrupt");
+  assert.equal(api.savedViewsJson(),null);
+  assert.equal(api.importNamedViewsJson(payload).ok,false);
+  assert.equal(items.get("namedMapViews"),"{corrupt");
+  items.delete("namedMapViews");
+  localStorage.setItem=()=>{throw Error("blocked");};
+  assert.equal(api.importNamedViewsJson(payload).ok,false);
+  assert.equal(items.has("namedMapViews"),false);
 });
