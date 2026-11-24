@@ -351,22 +351,14 @@ test('saved-view storage validation rejects malformed records and blocked writes
   assert.equal(api.captureNamedView('Nope'), null);
 });
 
-test('Saved Views popup stays hidden until a single bookmark control opens it', () => {
-  assert.match(appSource, /savedViewsCtrl:\s*L\.control\.savedViews\(\{\s*position:\s*"bottomright"/);
-  assert.match(appSource, /button\.setAttribute\("aria-label", "Saved Views"\)/);
-  assert.match(appSource, /L\.DomEvent\.disableClickPropagation\(wrap\)/);
-  assert.match(appSource, /function showSavedViews\(\) \{/);
-  assert.match(appSource, /showConfirmButton:\s*false/);
-  assert.match(appSource, /showCloseButton:\s*true/);
-  assert.match(appSource, /el\("saved-view-name"\)\.textContent/);
-  assert.match(appSource, /el\("saved-go"\)\.addEventListener/);
-  assert.match(appSource, /el\("saved-prev"\)\.addEventListener/);
-  assert.match(appSource, /el\("saved-next"\)\.addEventListener/);
-  assert.match(appSource, /el\("saved-replace"\)\.addEventListener/);
-  assert.match(appSource, /el\("saved-rename"\)\.addEventListener/);
-  assert.match(appSource, /el\("saved-delete"\)\.addEventListener/);
-  const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
-  assert.match(css, /\.saved-views-toggle\s*\{[\s\S]*?width:\s*56px;/);
+test("Info is the sole Saved Views interface and retains all actions", () => {
+  assert.doesNotMatch(appSource,/savedViewsCtrl|function showSavedViews\(|L\.Control\.SavedViews/);
+  assert.match(appSource,/function bindInfoSavedViews\(/);
+  for (const action of ["go","save","replace","rename","delete"]) assert.ok(appSource.includes('value="'+action+'"'));
+  assert.match(appSource,/id="info-views-export"/);
+  assert.match(appSource,/id="info-views-import"/);
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.doesNotMatch(css,/\.saved-views-toggle|\.saved-views-dialog/);
 });
 
 test('bullseye states: initially black, blue after GPS start, red on manual drag, blue on resume', () => {
@@ -1181,4 +1173,45 @@ test("Saved Views transfer rejects invalid files, capacity overflow and unreadab
   localStorage.setItem=()=>{throw Error("blocked");};
   assert.equal(api.importNamedViewsJson(payload).ok,false);
   assert.equal(items.has("namedMapViews"),false);
+});
+
+
+test("drawer reuses the existing Info, GPS and zoom controls; north and REC share instrument panel", () => {
+  assert.match(appSource,/for \(const control of \[controls\.fileCtrl, controls\.locateCtrl, controls\.chartZoomCtrl\]\)/);
+  assert.match(appSource,/panel\.appendChild\(control\.getContainer\(\)\)/);
+  const gps=appSource.slice(appSource.indexOf("L.Control.GpsPanel ="),appSource.indexOf("const controls ="));
+  for (const name of ["gps-panel-rec","gps-panel-speed","gps-panel-position","gps-scale-slot","map-north-needle"]) assert.ok(gps.includes(name));
+  assert.doesNotMatch(appSource,/northIndicator\.addTo\(map\)/);
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\.map-control-panel\[hidden\] \{ display: none; \}/);
+  assert.match(css,/\.gps-panel-rec\[hidden\] \{ display: none; \}/);
+});
+
+test("drawer hover, touch, timeout, chart interaction and keyboard preserve the original controls", () => {
+  const start=appSource.indexOf("function bindMapControlDrawer("),end=appSource.indexOf("function installMapControlDrawer()",start);
+  const events={}, tabEvents={}, mapEvents={}, timers=new Map(), attrs={};
+  let next=0;
+  const document={activeElement:null};
+  const tab={textContent:"",setAttribute(k,v){attrs[k]=v;},addEventListener(k,fn){tabEvents[k]=fn;},focus(){document.activeElement=this;}};
+  const inner={blur(){document.activeElement=null;}};
+  const panel={hidden:false,contains:x=>x===inner};
+  const container={addEventListener(k,fn){events[k]=fn;}};
+  const map={on(keys,fn){for(const key of keys.split(" "))mapEvents[key]=fn;}};
+  const ctx={document,setTimeout(fn,ms){timers.set(++next,{fn,ms});return next;},clearTimeout(id){timers.delete(id);},container,tab,panel,map};
+  vm.runInNewContext(appSource.slice(start,end)+";bindMapControlDrawer(container,tab,panel,map);",ctx);
+  assert.equal(panel.hidden,true);assert.equal(attrs["aria-expanded"],"false");
+  events.pointerenter({pointerType:"touch"});assert.equal(panel.hidden,true);
+  tabEvents.click();assert.equal(panel.hidden,false);
+  assert.ok([...timers.values()].some(t=>t.ms===5000));
+  events.pointerdown();assert.equal(timers.size,0);
+  events.pointerup();assert.equal(timers.size,1);
+  [...timers.values()][0].fn();assert.equal(panel.hidden,true);
+  events.pointerenter({pointerType:"mouse"});assert.equal(panel.hidden,false);assert.equal(timers.size,0);
+  events.pointerleave({pointerType:"mouse"});assert.equal(panel.hidden,true);
+  tabEvents.click();mapEvents.click();assert.equal(panel.hidden,true);
+  tabEvents.click();mapEvents.dragstart();assert.equal(panel.hidden,true);
+  tabEvents.click();document.activeElement=inner;
+  events.keydown({key:"Escape",preventDefault(){},stopPropagation(){}});
+  assert.equal(panel.hidden,true);assert.equal(document.activeElement,tab);
+  assert.equal(attrs["aria-expanded"],"false");
 });
