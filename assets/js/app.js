@@ -1782,10 +1782,12 @@ function showInfo() {
                 <option value="">Saved track actions</option>
                 <option id="track-show" value="show">Show track</option>
                 <option id="track-export" value="export">Export GPX</option>
-                <option id="track-import" value="import">Import GPX</option>
                 <option id="track-delete" value="delete">Delete saved track</option>
               </select>
-              <input type="file" id="track-import-file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+              <div class="gpx-picker">
+                <label id="track-import" for="track-import-file">Import track GPX</label>
+                <input type="file" id="track-import-file" aria-labelledby="track-import">
+              </div>
               <div id="track-selected-summary" role="status"></div>
             </div>
             <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground.</small>
@@ -1803,9 +1805,11 @@ function showInfo() {
               <option value="inspect">Inspect / edit / delete</option>
               <option value="export-one">Export selected GPX</option>
               <option value="export-all">Export all GPX</option>
-              <option value="import">Import waypoint GPX</option>
             </select>
-            <input type="file" id="waypoint-import-file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+            <div class="gpx-picker">
+              <label id="waypoint-import" for="waypoint-import-file">Import waypoint GPX</label>
+              <input type="file" id="waypoint-import-file" aria-labelledby="waypoint-import">
+            </div>
             <small>Right-click or hold the chart to add a pin. GPX transfers waypoints between browsers; tracks are separate.</small>
           </fieldset>
           <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}> Keep Screen Awake</label>
@@ -1854,7 +1858,6 @@ function showInfo() {
       const showSaved = document.getElementById("track-show");
       const exportSaved = document.getElementById("track-export");
       const savedSelect = document.getElementById("track-saved-select");
-      const importButton = document.getElementById("track-import");
       const importFile = document.getElementById("track-import-file");
       const selectedSummary = document.getElementById("track-selected-summary");
       const redrawTrack = () => {
@@ -1893,7 +1896,6 @@ function showInfo() {
           if (option && !option.disabled) actionHandlers.get(option)?.();
         });
       }
-      bindAction(importButton, () => importFile.click());
       importFile.addEventListener("change", async () => {
         const file = importFile.files?.[0];
         importFile.value = "";
