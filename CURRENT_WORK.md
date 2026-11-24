@@ -4,7 +4,7 @@
 **Repository:** https://github.com/richard-mauri/sailing-gps-map  
 **Integration branch:** `gh-pages`  
 **Baseline before this work:** `55066953a154a9f8342030311fc87870dfc4e048` — [PR #18](https://github.com/richard-mauri/sailing-gps-map/pull/18) merged, Issue #17 closed.  
-**Active scoped NEXT:** [Issue #20](https://github.com/richard-mauri/sailing-gps-map/issues/20), branch `feature/issue-19-gpx-import-stats-mph`, draft PR to `gh-pages` (verify PR number, final head and checks on GitHub). The branch was named before the GitHub Issue number was returned; Issue #20 is the authoritative scope.  
+**Active scoped NEXT:** [Issue #20](https://github.com/richard-mauri/sailing-gps-map/issues/20), [draft PR #21](https://github.com/richard-mauri/sailing-gps-map/pull/21), branch `feature/issue-19-gpx-import-stats-mph`, targeting `gh-pages` (verify final head and CI on GitHub). The branch was named before the GitHub Issue number was returned; Issue #20 is the authoritative scope.  
 **Concurrent work:** [draft docs-only PR #14](https://github.com/richard-mauri/sailing-gps-map/pull/14) / Issue #13 remains open and untouched. Its documentation may conflict with current feature docs; reconcile separately before that PR's FINISH.
 
 ## Current merged functionality and owner acceptance
