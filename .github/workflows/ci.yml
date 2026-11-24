@@ -30,11 +30,13 @@ jobs:
       - name: Check application JavaScript syntax
         run: |
           node --check assets/js/app.js
+          node --check assets/js/waypoints.js
+          node --check assets/js/waypoints-ui.js
           node --check service-worker.js
           node --check assets/vendor/leaflet-rotate-0.3.0/leaflet-rotate.umd.min.js
 
       - name: Test map view persistence and locate zoom behavior
-        run: node --test tests/map-view.test.cjs
+        run: node --test tests/map-view.test.cjs tests/waypoints.test.cjs
 
       - name: Validate web app manifest JSON
         run: |
@@ -48,6 +50,8 @@ jobs:
             manifest.json \
             service-worker.js \
             assets/js/app.js \
+            assets/js/waypoints.js \
+            assets/js/waypoints-ui.js \
             assets/css/app.css \
             assets/img/32.png \
             assets/img/180.png \
