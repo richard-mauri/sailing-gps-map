@@ -125,6 +125,7 @@
     const visibility = document.getElementById("waypoint-filter");
     const action = document.getElementById("waypoint-action");
     const fileInput = document.getElementById("waypoint-import-file");
+    const importResult = document.getElementById("waypoint-import-result");
     const status = document.getElementById("waypoint-status");
     const update = () => {
       const chosen = select.value;
@@ -161,17 +162,18 @@
     fileInput.onchange = async () => {
       const file = fileInput.files?.[0]; fileInput.value = "";
       if (!file) return;
+      importResult.textContent = "Importing GPX…";
       if (file.size > W.MAX_BYTES || !/\.gpx$/i.test(file.name)) {
-        status.textContent = "Choose a GPX file no larger than 2 MB"; return;
+        importResult.textContent = "Choose a GPX file no larger than 2 MB"; return;
       }
       try {
         const parsed = W.parseGpx(await file.text());
-        if (parsed.error) { status.textContent = parsed.error; return; }
+        if (parsed.error) { importResult.textContent = parsed.error; return; }
         const result = W.merge(localStorage, W.read(localStorage), parsed.records, parsed.rejected);
         if (result.ok) { state = {ok: true, records: result.records}; refresh(); update(); }
-        status.textContent = (result.ok ? "" : result.error + " · ") +
+        importResult.textContent = (result.ok ? "" : result.error + " · ") +
           "Imported " + result.imported + ", skipped " + result.skipped + ", rejected " + result.rejected;
-      } catch (_) { status.textContent = "Could not import GPX; existing waypoints preserved"; }
+      } catch (_) { importResult.textContent = "Could not import GPX; existing waypoints preserved"; }
     };
     update();
   }
