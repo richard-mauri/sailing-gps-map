@@ -49,3 +49,5 @@ Use two dedicated synthetic users and disposable records only, after separately 
 Production origin https://gps.themauris.org is explicitly allowed. New preview origins may receive 403 for private requests unless separately authorized in NAVIGATION_ALLOWED_ORIGINS; do not modify CORS just to review the guide. HTTP 401 indicates rejected credentials; 403 can indicate origin/preflight denial; 503 may indicate missing or malformed registry/binding. Check active Worker version, exact origin and registry validity without exposing credentials. No automatic synchronization or transactional cross-store guarantees.
 
 See [user guide](guide.html), [architecture](ARCHITECTURE.md), [development procedures](DEVELOPMENT.md), and [API design](NAVIGATION_API_DESIGN.md). Source: [Worker](worker/sailing-map-library.mjs) and [browser transport](assets/js/navigation-library.js).
+
+Automated verification: `node --test tests/navigation-worker.test.mjs tests/navigation-library.test.cjs` uses synthetic credentials and in-memory KV, including all three record types, guest rejection, owner isolation, rotation and revocation. This does not verify a live registry or Cloudflare deployment.

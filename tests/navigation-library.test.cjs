@@ -135,7 +135,7 @@ test("default online save persists only a boolean preference and requires a sess
  assert.deepEqual([...values],[["gpsDefaultOnlineSave","false"]]);blocked=true;assert.equal(p.writeDefaultOnlineSave(true),false);assert.equal(p.defaultOnlineSave(),false);
  assert.match(app,/configureSaveAlso\(document.getElementById\("save-view-online"\)\)/);assert.match(app,/configureSaveAlso\(document.getElementById\("save-track-online"\)\)/);
  assert.match(app,/inputValue:defaultOnlineSave\(\)\?1:0,inputPlaceholder:"Save also"/);
- assert.match(app,/else if\(value==="replace"\)\{ok=saveNamedView\(selected.name,index\);if\(ok && response.value===1\)/);
+ assert.match(app,/else if\(value==="replace"\)\{ok=saveNamedView\(selected.name,index\);if\(ok && canUseSavedRecords\(\) && response.value===1\)/);
  const wp=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
  assert.match(wp,/configureSaveAlso\(popup.querySelector\("#wp-save-online"\)\)/);assert.match(wp,/configureSaveAlso\(online\)/);
  assert.doesNotMatch(app,/inputValue:defaultOnlineSave\(\)[^;]{0,60}Also delete/);
@@ -160,4 +160,16 @@ test('guest controls and optional saves follow token presence without clearing p
  const c=ctx.controls;const checkbox={};
  for(const mode of ['guest','token','busy','signed out']){hasToken=mode==='token'||mode==='busy';pending=mode==='busy';const enabled=mode==='token';c.refreshSavedRecordControls();c.configureSaveAlso(checkbox);for(const id of ['track-online-manage','waypoint-online-manage','info-views-online-manage','default-online-save'])assert.equal(elements[id].disabled,!enabled);for(const id of ['saved-track-action','waypoint-action','info-view-action']){assert.equal(elements[id].options[0].disabled,!enabled);assert.equal(elements[id].options[1].disabled,false);}assert.equal(checkbox.disabled,!enabled);assert.equal(checkbox.checked,enabled);assert.equal(elements['default-online-save'].checked,true);}
  assert.equal(values.get('gpsDefaultOnlineSave'),'true');assert.equal(moving.checked,false);
+});
+
+test('guest transport rejects every private operation locally and rejected tokens clear across types',async()=>{
+ const fetcher=async()=>{throw Error('unexpected network request');};
+ for(const type of ['views','waypoints','tracks']){
+  api.signOut();
+  const m={...record,type};
+  for(const op of [()=>api.listRecords(type,fetcher),()=>api.getRecord(type,m,fetcher),()=>api.exportRecord(type,payload,fetcher),()=>api.replaceRecord(type,m,payload,fetcher),()=>api.deleteRecord(type,m.id,fetcher)])await assert.rejects(op(),/token/i);
+  api.setToken(token);
+  await assert.rejects(api.listRecords(type,async()=>new Response('',{status:401})),/rejected/);
+  assert.equal(api.hasToken(),false);assert.equal(api.isPending(),false);
+ }
 });

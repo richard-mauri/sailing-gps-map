@@ -352,3 +352,7 @@ Verify Info → Learn More opens guide.html in a new tab without closing Info or
 ### Authentication-aware controls (Issue #44)
 
 Guest UI: Browse saved and Save are disabled without a session token; Save also and Save by default are unavailable. The saved default preference is retained on sign-out. Local actions and public maps are unchanged. A token entered is not proof of authentication; the Worker verifies every private request.
+
+### Phase 5 authorization regression (Issue #44)
+
+Synthetic tests exercise two owners across views, waypoints and tracks; unauthorized list/read/create/replace/delete, cross-owner read/replace/delete, owner replacement, token rotation under stable userId, revocation and retained records. Transport rejects guest requests and clears rejected tokens. No real credentials, Worker changes or live deployment. Phase 4 fixture corrections retain authenticated relocation and add guest no-write checks. Run existing CI; owner Safari/live two-user acceptance remains separate.
