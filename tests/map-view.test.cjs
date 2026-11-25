@@ -1242,3 +1242,25 @@ test("suite navigation chrome preserves live data, status semantics and offline 
   info={status:"Acquiring GPS",speed:"—",position:"—"};ctx.render();assert.equal(classes.get("gps-acquiring"),true);
   info={status:"GPS off",speed:"—",position:"—"};ctx.render();assert.equal(classes.get("gps-acquiring"),false);
 });
+
+test("instrument visibility defaults on, persists, and never removes navigation controls",()=>{
+  const start=appSource.indexOf("function bindGpsPanelVisibility("),end=appSource.indexOf("function installMapControlDrawer()",start);
+  const ctx={};vm.runInNewContext(appSource.slice(start,end),ctx);
+  const values=new Map([["gpsSavedTracks","unchanged"]]);
+  const storage=()=>({getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)});
+  const make=()=>{const attrs={},events={},button={setAttribute(k,v){attrs[k]=v;},addEventListener(k,f){events[k]=f;}},instrument={id:"gps-navigation-instrument"};return {attrs,events,button,instrument};};
+  const first=make();ctx.bindGpsPanelVisibility(first.button,first.instrument,storage);
+  assert.equal(first.instrument.hidden,false);assert.equal(first.attrs["aria-pressed"],"true");
+  assert.equal(first.attrs["aria-controls"],"gps-navigation-instrument");
+  first.events.click();assert.equal(first.instrument.hidden,true);assert.equal(first.attrs["aria-pressed"],"false");
+  assert.equal(values.get("gpsInstrumentVisible"),"false");assert.equal(values.get("gpsSavedTracks"),"unchanged");
+  const second=make();ctx.bindGpsPanelVisibility(second.button,second.instrument,storage);
+  assert.equal(second.instrument.hidden,true);second.events.click();assert.equal(second.instrument.hidden,false);
+  assert.equal(values.get("gpsInstrumentVisible"),"true");
+  const blocked=make();ctx.bindGpsPanelVisibility(blocked.button,blocked.instrument,()=>{throw Error("blocked");});
+  assert.equal(blocked.instrument.hidden,false);blocked.events.click();assert.equal(blocked.instrument.hidden,true);
+  assert.match(appSource,/bindGpsPanelVisibility\(toggle, controls\.gpsPanelCtrl\.getContainer\(\), \(\) => localStorage\)/);
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\.gps-status-panel\[hidden\]\s*\{\s*display: none !important/);
+  assert.match(css,/\.gps-instrument-toggle\[aria-pressed="true"\]/);
+});
