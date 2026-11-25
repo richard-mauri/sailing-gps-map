@@ -93,3 +93,5 @@ After an online installation the Maps dialog stays open, marks the archive Insta
 The navigation instrument, compass, scale, retractable map controls and dialogs share the locally bundled Homepage palette and subtle ambient teal illumination, following the system appearance. GPS status, recording, speed/distance units and map data remain unchanged.
 
 The circular gauge button in the right-edge map controls shows or hides the entire navigation instrument, including compass and scale. The visibility preference defaults to shown and is remembered per browser. GPS tracking and recording continue normally when hidden.
+
+Drag the small grip at the top of the navigation instrument to reposition it. The position is remembered locally, and Settings → Reset Instrument Position restores the original lower-left location. The focused grip also accepts arrow keys.
