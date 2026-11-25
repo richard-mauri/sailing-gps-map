@@ -77,3 +77,11 @@ test('GPX transport uses the correct media type and scoped route',async()=>{
   await api.exportRecord(type,body,async(url,o)=>{assert.equal(url,api.ORIGIN+'/navigation/v1/'+type);assert.equal(o.headers['Content-Type'],'application/gpx+xml');assert.equal(o.body,body);return new Response(JSON.stringify(m),{status:201});});
  }} finally {api.signOut();}
 });
+
+test('GPX UI uses explicit shared management and opt-in save for both types',()=>{
+ const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
+ const wp=fs.readFileSync(path.join(__dirname,'../assets/js/waypoints-ui.js'),'utf8');
+ for(const id of ['track-export-online','track-online-manage','waypoint-online-manage','save-track-online'])assert.ok(app.includes(id));
+ assert.match(wp,/wp-save-online/);assert.match(wp,/manageGpxOnline\(onlineAdapter\(\)\)/);
+ assert.match(app,/manageGpxOnline\(trackOnlineAdapter\(\)\)/);
+});

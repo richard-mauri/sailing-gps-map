@@ -168,3 +168,6 @@ Save current map view defaults to local only; an unchecked Save online also opti
 
 ### Tagged Saved Views baseline
 The owner-created annotated v1.7.0-views-complete tag identifies 74d08cf; both exact-head CI runs passed. Local capacity is 100, with normal capacity wording hidden. Learn More uses the shared dialog button class. The current Worker supports views only; GPX types are the next integrated phase. The owner chose direct fresh lists with a propagation disclaimer, without session reconciliation.
+
+### GPX navigation adapters
+The shared authenticated API now supports native single-record waypoint and saved-track GPX, with bounded strict native XML parsing, owner-scoped CRUD and checksums. Browser shared GPX management uses type-specific local adapters and explicit import, replacement and deletion; import does not alter the active recording. Local limits remain 500 waypoints and 12 saved tracks of up to 5,000 points. Optional online save completes local persistence first. No new storage schema, automatic sync or Worker deployment.

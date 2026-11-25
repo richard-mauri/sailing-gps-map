@@ -1921,6 +1921,99 @@ async function onlineProgress(title,operation){
 function onlineNotice(title,text,icon){
   return gpsDialog({title,text,icon,allowOutsideClick:false,allowEscapeKey:false,confirmButtonText:"OK"});
 }
+
+// Shared explicit GPX online UI. Adapters own local storage and parsing.
+function gpxOnlineLocalStatus(adapter,record,snapshot=adapter.read()){
+  if(!snapshot?.ok)return {label:"Local storage unavailable",canImport:false,match:null};
+  const exact=snapshot.records.filter(r=>adapter.equal(r,record));
+  if(exact.length)return {label:"Already saved locally",canImport:false,match:exact.length===1?exact[0]:null};
+  if(snapshot.records.some(r=>adapter.conflict(r,record)))return {label:"Local record conflict",canImport:false,match:null};
+  if(snapshot.records.length>=adapter.limit)return {label:"Local storage full",canImport:false,match:null};
+  return {label:"Available to import",canImport:true,match:null};
+}
+function readOnlineTracks(){
+  try{
+    const raw=localStorage.getItem(SAVED_TRACKS_KEY),records=raw===null?[]:JSON.parse(raw);
+    if(!Array.isArray(records)||records.length>SAVED_TRACK_LIMIT||records.some(r=>!r||typeof r.name!=="string"||!r.name.trim()||r.name.length>60||!Array.isArray(r.points)||!r.points.length||r.points.length>TRACK_POINT_LIMIT||!r.points.every(trackPointValid))||new Set(records.map(r=>r.name)).size!==records.length)return {ok:false,records:[]};
+    return {ok:true,raw,records};
+  }catch(_){return {ok:false,records:[]};}
+}
+const gpxNameKey=name=>name.trim().toLowerCase();
+function trackOnlineAdapter(){
+  return {type:"tracks",label:"Saved Track",plural:"Saved Tracks",section:"tracks",limit:SAVED_TRACK_LIMIT,read:readOnlineTracks,
+    serialize:savedTrackToGpx,parse:xml=>{const parsed=parseImportedGpx(xml);if(!parsed.record)throw Error(parsed.error);return parsed.record;},
+    equal:(a,b)=>gpxNameKey(a.name)===gpxNameKey(b.name)&&JSON.stringify(a.points)===JSON.stringify(b.points),
+    conflict:(a,b)=>gpxNameKey(a.name)===gpxNameKey(b.name),
+    import(record,before){
+      const latest=readOnlineTracks();if(!latest.ok||latest.raw!==before.raw||!gpxOnlineLocalStatus(this,record,latest).canImport)return false;
+      try{localStorage.setItem(SAVED_TRACKS_KEY,JSON.stringify([...latest.records,record]));return true;}catch(_){return false;}
+    },
+    remove(record,before){
+      const latest=readOnlineTracks();if(!latest.ok||latest.raw!==before.raw)return false;
+      const match=gpxOnlineLocalStatus(this,record,latest).match;
+      return !!match&&deleteSavedGpsTrack(match.name);
+    }};
+}
+function reopenGpxInfo(adapter){
+  showInfo();const section=document.getElementById("info-section-"+adapter.section);if(section)section.open=true;
+}
+async function exportGpxOnline(adapter,record,savedLocally=false){
+  const online=globalThis.NavigationLibrary;
+  try{
+    if(!online.hasToken())throw Error("Set your Online Library access token in Settings first.");
+    const before=adapter.read();
+    if(!before.ok||!before.records.some(r=>JSON.stringify(r)===JSON.stringify(record)))throw Error("Local record changed or storage is unreadable.");
+    const payload=adapter.serialize(record);if(!payload)throw Error("GPX export unavailable.");
+    const matches=await onlineProgress("Checking online "+adapter.plural.toLowerCase()+"…",()=>online.listRecords(adapter.type));
+    const named=matches.filter(r=>gpxNameKey(r.name)===gpxNameKey(record.name));
+    let action="export",label="Available to export",target=null;
+    if(named.length>1){action=null;label="Multiple online records use this name";}
+    else if(named.length===1){
+      target=named[0];const existing=adapter.parse(await onlineProgress("Checking online record…",()=>online.getRecord(adapter.type,target)));
+      if(adapter.equal(record,existing)){action=null;label="Already saved online";}
+      else{action="replace";label="Online name exists — replace?";}
+    }
+    const confirm=savedLocally&&action==="export"?{isConfirmed:true}:await gpsDialog({title:action==="replace"?"Replace Online "+adapter.label:"Export "+adapter.label+" Online",text:record.name+" — "+label,showCancelButton:true,confirmButtonText:action==="replace"?"Replace":"Export",didOpen:()=>{if(!action)Swal.getConfirmButton().disabled=true;}});
+    if(confirm.isConfirmed&&action){
+      const latest=adapter.read();
+      if(!latest.ok||JSON.stringify(latest.records)!==JSON.stringify(before.records))throw Error("Local collection changed. Select the record again.");
+      await onlineProgress("Saving online…",()=>action==="replace"?online.replaceRecord(adapter.type,target,payload):online.exportRecord(adapter.type,payload));
+      await onlineNotice(savedLocally?"Saved locally and online":"Online save acknowledged",record.name+" is saved online.","success");
+    }else if(savedLocally)await onlineNotice("Saved locally","Online copy unchanged.","info");
+  }catch(error){await onlineNotice(savedLocally?"Saved locally — online save not confirmed":"Export not completed",error.message,"warning");}
+  reopenGpxInfo(adapter);
+}
+async function manageGpxOnline(adapter){
+  const online=globalThis.NavigationLibrary,footer="Recent additions or deletions may take a minute or longer to appear.";
+  try{
+    if(!online.hasToken())throw Error("Set your Online Library access token in Settings first.");
+    const records=await onlineProgress("Loading online "+adapter.plural.toLowerCase()+"…",()=>online.listRecords(adapter.type));
+    if(!records.length){await gpsDialog({title:"Online "+adapter.plural,text:"No records online.",icon:"info",footer});return;}
+    const before=adapter.read();
+    const choices=Object.fromEntries(records.map(r=>[r.id,r.name+(before?.records.some(x=>gpxNameKey(x.name)===gpxNameKey(r.name))?" (local name exists)":"")+" — "+r.createdAt.slice(0,10)+" — "+r.id.slice(0,8)]));
+    const picked=await gpsDialog({title:"Online "+adapter.plural,input:"select",inputOptions:choices,showCancelButton:true,confirmButtonText:"Select",footer});
+    if(!picked.isConfirmed)return;
+    const selected=records.find(r=>r.id===picked.value);if(!selected)throw Error("Invalid selection");
+    const record=adapter.parse(await onlineProgress("Checking online record…",()=>online.getRecord(adapter.type,selected)));
+    const snapshot=adapter.read(),status=gpxOnlineLocalStatus(adapter,record,snapshot);
+    const operation=await gpsDialog({title:"Manage Online "+adapter.label,text:selected.name+" — "+status.label,showCancelButton:true,showDenyButton:true,confirmButtonText:"Import",denyButtonText:"Delete",didOpen:()=>{if(!status.canImport)Swal.getConfirmButton().disabled=true;}});
+    if(operation.isConfirmed&&status.canImport){
+      if(!adapter.import(record,snapshot))throw Error("Local import failed; existing records preserved.");
+      await onlineNotice("Imported locally",selected.name+" saved locally. Online record unchanged.","success");
+    }else if(operation.isDenied){
+      const deletionSnapshot=adapter.read(),eligible=!!gpxOnlineLocalStatus(adapter,record,deletionSnapshot).match;
+      const confirm=await gpsDialog({title:"Delete Online "+adapter.label,text:selected.name,showCancelButton:true,confirmButtonText:"Delete",focusCancel:true,...(eligible?{input:"checkbox",inputValue:0,inputPlaceholder:"Also delete locally"}:{})});
+      if(confirm.isConfirmed){
+        await onlineProgress("Deleting online record…",()=>online.deleteRecord(adapter.type,selected.id));
+        const both=eligible&&confirm.value===1;
+        const removed=both&&adapter.remove(record,deletionSnapshot);
+        await onlineNotice(removed?"Both copies deleted":"Online deletion acknowledged",removed?"Local copy removed. Online listings may take time to update.":both?"Online deletion succeeded, but local copy could not safely be deleted.":"Local records unchanged. Online listings may take time to update.",both&&!removed?"warning":"success");
+      }
+    }
+  }catch(error){await onlineNotice("Online operation not completed",error.message,"warning");}
+  finally{reopenGpxInfo(adapter);}
+}
+
 function bindInfoSavedViews() {
   const el = id => document.getElementById(id);
   const select=el("info-view-select"), action=el("info-view-action"), result=el("info-views-result");
@@ -2253,11 +2346,13 @@ function showInfo() {
                 <option value="">Saved track actions</option>
                 <option id="track-show" value="show">Show track</option>
                 <option id="track-export" value="export">Export GPX</option>
+                <option id="track-export-online" value="export-online">Export Online</option>
                 <option id="track-delete" value="delete">Delete saved track</option>
               </select>
               <div class="gpx-picker">
               <label class="gpx-picker-button" id="track-import" for="track-import-file"><span>Import track GPX</span><input type="file" id="track-import-file" aria-label="Import track GPX" aria-describedby="track-import-result"></label>
               <div class="gpx-import-result" id="track-import-result" role="status" aria-live="polite"></div>
+              <button type="button" id="track-online-manage">Manage Online Tracks</button>
             </div>
             </div>
           </div></details>
@@ -2273,10 +2368,12 @@ function showInfo() {
               <option value="inspect">Inspect / edit / delete</option>
               <option value="export-one">Export selected GPX</option>
               <option value="export-all">Export all GPX</option>
+              <option value="export-online">Export Online</option>
             </select>
             <div class="gpx-picker">
               <label class="gpx-picker-button" id="waypoint-import" for="waypoint-import-file"><span>Import waypoint GPX</span><input type="file" id="waypoint-import-file" aria-label="Import waypoint GPX" aria-describedby="waypoint-import-result"></label>
               <div class="gpx-import-result" id="waypoint-import-result" role="status" aria-live="polite"></div>
+              <button type="button" id="waypoint-online-manage">Manage Online Waypoints</button>
             </div>
             <small>Right-click or hold the chart to add a pin. GPX transfers waypoints between browsers; tracks are separate.</small>
           </div></details>
@@ -2388,6 +2485,7 @@ function showInfo() {
         savedSelect.disabled = !hasSaved;
         deleteSaved.disabled = !hasSaved;
         exportSaved.disabled = !hasSaved;
+        document.getElementById("track-export-online").disabled = !hasSaved || globalThis.NavigationLibrary.isPending();
         showSaved.disabled = !hasSaved || trackState !== "idle";
         showSaved.textContent = hasSaved && isSavedTrackDisplayed(savedSelect.value) ?
           "Hide track" : "Show track";
@@ -2435,6 +2533,8 @@ function showInfo() {
           trackStatus.textContent = "GPX export unavailable — recording preserved";
         }
       });
+      bindAction(document.getElementById("track-export-online"),()=>{const r=readOnlineTracks().records.find(t=>t.name===savedSelect.value);if(r)exportGpxOnline(trackOnlineAdapter(),r);});
+      document.getElementById("track-online-manage").onclick=()=>manageGpxOnline(trackOnlineAdapter());
       bindAction(start, () => { startGpsTrack(); redrawTrack(); });
       bindAction(stop, () => { stopGpsTrack(); redrawTrack(); });
       bindAction(discard, async () => {
@@ -2464,16 +2564,14 @@ function showInfo() {
         const suggested = `Track ${new Date().toLocaleString()}`;
         const result = await gpsDialog({
           title: "Save Track",
-          input: "text",
-          inputLabel: "Track name",
-          inputValue: suggested,
-          inputAttributes: {maxlength: "60"},
-          showCancelButton: true,
-          showCloseButton: true,
-          inputValidator: value => !value || !value.trim() ? "Enter a track name" : undefined
+          html: '<label class="save-view-name-label" for="save-track-name">Track name</label><input id="save-track-name" class="swal2-input save-view-name" maxlength="60"><label class="save-view-online"><input type="checkbox" id="save-track-online"> Save online also</label>',
+          showCancelButton: true, showCloseButton: true, confirmButtonText:"Save",
+          didOpen:()=>{const field=document.getElementById("save-track-name");field.value=suggested;field.focus();field.select();},
+          preConfirm:()=>{const name=document.getElementById("save-track-name").value.trim();if(!name){Swal.showValidationMessage("Enter a track name");return false;}return {name,online:document.getElementById("save-track-online").checked};}
         });
-        if (result.isConfirmed && !saveGpsTrack(result.value)) {
-          await gpsDialog({icon: "warning", text: trackStatusText()});
+        if(result.isConfirmed){
+          if(!saveGpsTrack(result.value.name))await gpsDialog({icon:"warning",text:trackStatusText()});
+          else if(result.value.online){const r=readOnlineTracks().records.find(t=>t.name===result.value.name);if(r)await exportGpxOnline(trackOnlineAdapter(),r,true);else await onlineNotice("Saved locally","Unable to read saved track for online export.","warning");}
         }
       });
       redrawTrack();

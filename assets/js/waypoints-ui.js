@@ -30,6 +30,18 @@
     catch (_) { return false; }
     filter = value; refresh(); return true;
   }
+
+  function onlineAdapter(){
+    return {type:"waypoints",label:"Waypoint",plural:"Waypoints",section:"waypoints",limit:W.LIMIT,read:()=>W.read(localStorage),
+      serialize:r=>W.toGpx([r]),
+      parse:xml=>{const p=W.parseGpx(xml);if(p.error||p.rejected||p.records.length!==1)throw Error(p.error||"Invalid online waypoint");return p.records[0];},
+      equal:(a,b)=>gpxNameKey(a.name)===gpxNameKey(b.name)&&a.lat===b.lat&&a.lon===b.lon&&a.created===b.created&&a.notes===b.notes&&a.category===b.category&&a.symbol===b.symbol,
+      conflict:(a,b)=>a.id===b.id||W.duplicateKey(a)===W.duplicateKey(b)||gpxNameKey(a.name)===gpxNameKey(b.name),
+      import(record,before){if(!gpxOnlineLocalStatus(this,record).canImport)return false;const result=W.merge(localStorage,before,[record]);return result.ok&&result.imported===1&&apply(result);},
+      remove(record,before){const match=gpxOnlineLocalStatus(this,record,before).match;return !!match&&apply(W.remove(localStorage,before,match.id));}
+    };
+  }
+
   async function edit(position, id) {
     reload();
     if (!state.ok) return report(state.error);
@@ -46,7 +58,7 @@
       html: '<div class="waypoint-editor"><p id="wp-coordinates"></p>' +
         '<label for="wp-name">Name</label><input id="wp-name" maxlength="80" class="swal2-input">' +
         '<label for="wp-category">Category</label><select id="wp-category"></select>' +
-        '<label for="wp-notes">Notes (optional)</label><textarea id="wp-notes" maxlength="1000"></textarea></div>',
+        '<label for="wp-notes">Notes (optional)</label><textarea id="wp-notes" maxlength="1000"></textarea><label class="save-view-online"><input type="checkbox" id="wp-save-online"> Save online also</label></div>',
       showCancelButton: true, showCloseButton: true, confirmButtonText: "Save",
       didOpen: () => {
         const popup = Swal.getPopup();
@@ -76,10 +88,11 @@
           const visibility = W.revealNewCategory(localStorage, record.category);
           filter = visibility.filter; visibilityFailed = !visibility.ok;
         }
-        refresh(); return true;
+        refresh(); return {record,online:popup.querySelector("#wp-save-online").checked};
       }
     });
     if (result.isConfirmed && visibilityFailed) await report("Waypoint saved, but its category visibility could not be saved. Change visibility in Info.");
+    if(result.isConfirmed && result.value?.online)await exportGpxOnline(onlineAdapter(),result.value.record,true);
     return result.isConfirmed;
   }
   async function inspect(id) {
@@ -151,7 +164,7 @@
       if (state.records.some(w => w.id === chosen)) select.value = chosen;
       select.disabled = !state.records.length;
       for (const option of action.options) {
-        option.disabled = !state.ok || (["inspect", "export-one", "export-all"].includes(option.value) && !state.records.length);
+        option.disabled = !state.ok || (["inspect", "export-one", "export-all", "export-online"].includes(option.value) && !state.records.length);
       }
       fileInput.disabled = !state.ok;
       status.textContent = state.ok ? state.records.length + " saved waypoints" : state.error;
@@ -170,12 +183,14 @@
         if (!position) { status.textContent = "A current valid GPS fix is required"; return; }
         edit(position);
       } else if (value === "inspect") inspect(select.value);
+      else if(value==="export-online"){const r=W.read(localStorage).records.find(w=>w.id===select.value);if(r)exportGpxOnline(onlineAdapter(),r);}
       else if (value === "export-all" || value === "export-one") {
         const latest = W.read(localStorage);
         const records = value === "export-all" ? latest.records : latest.records.filter(w => w.id === select.value);
         if (!latest.ok || !download(records, value === "export-all" ? "waypoints" : records[0]?.name)) status.textContent = "GPX export unavailable";
       }
     };
+    document.getElementById("waypoint-online-manage").onclick=()=>manageGpxOnline(onlineAdapter());
     fileInput.onchange = async () => {
       const file = fileInput.files?.[0]; fileInput.value = "";
       if (!file) return;
