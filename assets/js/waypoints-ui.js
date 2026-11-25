@@ -133,17 +133,14 @@
     }
   }
 
-  async function confirmWaypointMove(before,w,position){
+  async function saveWaypointMove(before,w,position,saveOnline=false){
     if(!W.coordinate(position.lat,position.lon))return report("Invalid waypoint position");
-    const result=await gpsDialog({title:"Move waypoint?",text:w.name+" — "+position.lat.toFixed(6)+", "+position.lon.toFixed(6),
-      input:"checkbox",inputValue:0,inputPlaceholder:"Save online also",showCancelButton:true,confirmButtonText:"Save"});
-    if(!result.isConfirmed)return false;
     const record=W.create({...w,lat:position.lat,lon:position.lon},w.id,w.created);
     if(!record)return report("Invalid waypoint position");
     const saved=W.save(localStorage,before,record,true);
     if(!saved.ok){reload();await report(saved.error);return false;}
     apply(saved);
-    if(result.value===1)await exportGpxOnline(onlineAdapter(),record,true);
+    if(saveOnline)await exportGpxOnline(onlineAdapter(),record,true);
     return true;
   }
   function moveWaypoint(id){
@@ -156,13 +153,17 @@
     const category=W.categories[w.category];
     const icon=L.divIcon({className:"gps-waypoint-icon gps-waypoint-moving",html:'<span style="background:'+category.color+'">'+category.icon+'</span>',iconSize:[42,42],iconAnchor:[21,21]});
     const marker=L.marker([w.lat,w.lon],{icon,draggable:true,autoPan:true,bubblingMouseEvents:false,rotation:0,rotateWithView:false,zIndexOffset:1000}).addTo(map);
-    const panel=document.createElement("div");panel.className="waypoint-move-panel leaflet-control";
+    const panel=document.createElement("div");panel.className="waypoint-move-panel";
     panel.setAttribute("role","group");panel.setAttribute("aria-label","Move waypoint");
-    const title=document.createElement("strong");title.textContent="Drag waypoint to new position";
-    const coords=document.createElement("span");coords.setAttribute("aria-live","polite");
+    const title=document.createElement("strong");title.textContent="Move waypoint — "+w.name;
+    const instruction=document.createElement("span");instruction.textContent="Drag waypoint to new position";
+    const coords=document.createElement("span");coords.className="waypoint-move-coordinates";coords.setAttribute("aria-live","polite");
+    const onlineLabel=document.createElement("label");onlineLabel.className="waypoint-move-online";
+    const online=document.createElement("input");online.type="checkbox";online.checked=false;
+    onlineLabel.append(online,document.createTextNode("Save online also"));
     const buttons=document.createElement("div");
-    const save=document.createElement("button"),cancel=document.createElement("button");save.type=cancel.type="button";save.textContent="Confirm position";cancel.textContent="Cancel";
-    buttons.append(save,cancel);panel.append(title,coords,buttons);
+    const save=document.createElement("button"),cancel=document.createElement("button");save.type=cancel.type="button";save.textContent="Save";cancel.textContent="Cancel";
+    buttons.append(save,cancel);panel.append(title,instruction,coords,onlineLabel,buttons);
     L.DomEvent.disableClickPropagation(panel);L.DomEvent.disableScrollPropagation(panel);
     const position=()=>{const p=map.wrapLatLng(marker.getLatLng());return {lat:p.lat,lon:p.lng};};
     const update=()=>{const p=position();coords.textContent=p.lat.toFixed(6)+", "+p.lon.toFixed(6);save.disabled=!W.coordinate(p.lat,p.lon);};
@@ -172,7 +173,7 @@
     marker.on("drag dragend",update);update();
     map.getContainer().appendChild(panel);document.addEventListener("keydown",escape);
     cancel.onclick=cleanup;
-    save.onclick=async()=>{const p=position();cleanup();await confirmWaypointMove(before,w,p);};
+    save.onclick=async()=>{if(moving?.id!==id)return;const p=position();if(!W.coordinate(p.lat,p.lon))return;const saveOnline=online.checked;cleanup();await saveWaypointMove(before,w,p,saveOnline);};
     map.panTo([w.lat,w.lon],{animate:false});
   }
 
@@ -219,7 +220,7 @@
         option.disabled = !state.ok || (["inspect", "move", "export-one", "export-all", "export-online"].includes(option.value) && !state.records.length);
       }
       fileInput.disabled = !state.ok;
-      status.textContent = state.ok ? state.records.length + " saved waypoints" : state.error;
+      status.textContent = state.ok ? state.records.length + (state.records.length===1?" locally saved waypoint":" locally saved waypoints") : state.error;
     };
     for (const [key, cat] of Object.entries(W.categories)) visibility.add(new Option(cat.label, key));
     visibility.value = filter;

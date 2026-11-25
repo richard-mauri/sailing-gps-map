@@ -2369,7 +2369,7 @@ function showInfo() {
           </div></details>
           <details class="info-section" id="info-section-tracks"><summary>Saved Tracks</summary><div class="info-section-body">
             <div class="track-saved-manager">
-              <label for="track-saved-select">Saved tracks</label>
+              <label for="track-saved-select">Local tracks</label>
               <select id="track-saved-select" aria-label="Select a saved track"></select>
               <div id="track-selected-summary" role="status"></div>
               <select id="saved-track-action" aria-label="Saved track actions">
@@ -2390,7 +2390,7 @@ function showInfo() {
             <div id="waypoint-status" role="status"></div>
             <label for="waypoint-filter">Visibility</label>
             <select id="waypoint-filter"><option value="all">Show all</option><option value="none">Hide all</option></select>
-            <label for="waypoint-select">Saved waypoints</label>
+            <label for="waypoint-select">Local waypoints</label>
             <select id="waypoint-select"></select>
             <select id="waypoint-action" aria-label="Waypoint actions">
               <option value="">Waypoint actions</option>
@@ -2410,7 +2410,7 @@ function showInfo() {
           </div></details>
           <details class="info-section" id="info-section-views"><summary>Saved Views</summary><div class="info-section-body">
             <div id="info-views-capacity" role="status"></div>
-            <label for="info-view-select">Saved views</label>
+            <label for="info-view-select">Local views</label>
             <select id="info-view-select"></select>
             <select id="info-view-action" aria-label="Saved view actions">
               <option value="">Saved view actions</option><option value="go">Go to view</option>

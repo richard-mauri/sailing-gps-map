@@ -1361,3 +1361,7 @@ test('Saved Views accepts imports beyond eight and enforces 100 without eviction
  assert.equal(api.readNamedViews()[99].name,'Place 99');
  assert.match(appSource,/capacity.hidden=!!snapshot && entries.length<SAVED_VIEWS_LIMIT/);
 });
+
+test("navigation collection selectors explicitly identify local records",()=>{
+ for(const [id,label] of [["track-saved-select","Local tracks"],["waypoint-select","Local waypoints"],["info-view-select","Local views"]])assert.ok(appSource.includes('<label for="'+id+'">'+label+'</label>'));
+});

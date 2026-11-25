@@ -295,19 +295,32 @@ test("waypoint storage rejects rename without changing existing data",()=>{
  assert.equal(W.save(s,W.read(s),{...original,notes:"Updated"},true).ok,true);
 });
 
-test("waypoint relocation commits only confirmed valid positions and retains identity",async()=>{
+test("waypoint relocation saves directly with valid coordinates and retains identity",async()=>{
  const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
  const s=storage(),w=record("move");W.save(s,W.read(s),w);
- let choice={isConfirmed:false},online=0;
- const ctx={W,localStorage:s,report(){},reload(){},apply(){},gpsDialog:async opts=>{assert.equal(opts.inputValue,0);return choice;},onlineAdapter:()=>({}),exportGpxOnline:async()=>{online++;}};
- vm.runInNewContext(ui.slice(ui.indexOf("  async function confirmWaypointMove("),ui.indexOf("  function moveWaypoint("))+";globalThis.move=confirmWaypointMove;",ctx);
- await ctx.move(W.read(s),w,{lat:39,lon:-122});assert.equal(W.read(s).records[0].lat,w.lat);
- choice={isConfirmed:true,value:1};await ctx.move(W.read(s),w,{lat:91,lon:-122});assert.equal(online,0);
- const stale=W.read(s);W.save(s,W.read(s),{...w,notes:"new"},true);await ctx.move(stale,w,{lat:39,lon:-122});assert.equal(online,0);
- await ctx.move(W.read(s),W.read(s).records[0],{lat:39,lon:-122});assert.equal(online,1);assert.deepEqual(W.read(s).records[0],{...w,lat:39,lon:-122,notes:"new"});
+ let online=0;
+ const ctx={W,localStorage:s,report(){},reload(){},apply(){},onlineAdapter:()=>({}),exportGpxOnline:async()=>{online++;}};
+ vm.runInNewContext(ui.slice(ui.indexOf("  async function saveWaypointMove("),ui.indexOf("  function moveWaypoint("))+";globalThis.move=saveWaypointMove;",ctx);
+ await ctx.move(W.read(s),w,{lat:91,lon:-122},true);assert.equal(online,0);assert.deepEqual(W.read(s).records[0],w);
+ const stale=W.read(s);W.save(s,W.read(s),{...w,notes:"new"},true);await ctx.move(stale,w,{lat:39,lon:-122},true);assert.equal(online,0);
+ await ctx.move(W.read(s),W.read(s).records[0],{lat:39,lon:-122});assert.equal(online,0);assert.deepEqual(W.read(s).records[0],{...w,lat:39,lon:-122,notes:"new"});
+ await ctx.move(W.read(s),W.read(s).records[0],{lat:40,lon:-123},true);assert.equal(online,1);assert.deepEqual(W.read(s).records[0],{...w,lat:40,lon:-123,notes:"new"});
 });
 test("waypoint relocation controls use temporary draggable marker and guarded chart gestures",()=>{
  const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8"),app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
  for(const label of ["Create at current position","Move waypoint","Export to local","Export all to local","Export to online"])assert.ok(app.includes(label));
  assert.match(ui,/draggable:true/);assert.match(ui,/map.removeLayer\(marker\)/);assert.match(ui,/cancel.onclick=cleanup/);assert.match(ui,/Create online also/);
+});
+
+test("single relocation panel supports direct save and cancel without another confirmation",async()=>{
+ const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+ const s=storage(),w=record("move");W.save(s,W.read(s),w);
+ const nodes=[];let marker,removed=0,saves=[],position={lat:w.lat,lng:w.lon};
+ const make=tag=>({tag,children:[],append(...args){this.children.push(...args);},setAttribute(){},remove(){this.removed=true;}});
+ const ctx={W,localStorage:s,state:W.read(s),moving:null,gpsFollowSuspended:false,updateGpsBullseye(){},reload(){ctx.state=W.read(s);},refresh(){},cancelHold(){},report(){},Swal:{close(){}},document:{createElement(tag){const n=make(tag);nodes.push(n);return n;},createTextNode(s){return s;},addEventListener(){},removeEventListener(){}},L:{divIcon(){},marker(){marker={addTo(){return this;},on(){},getLatLng(){return position;}};return marker;},DomEvent:{disableClickPropagation(){},disableScrollPropagation(){}}},map:{wrapLatLng(p){return p;},removeLayer(){removed++;},getContainer(){return {appendChild(){}};},panTo(){}},saveWaypointMove:async(...args)=>saves.push(args)};
+ vm.runInNewContext(ui.slice(ui.indexOf("  function moveWaypoint("),ui.indexOf("  function download("))+";globalThis.move=moveWaypoint;",ctx);
+ ctx.move(w.id);assert.equal(nodes.find(n=>n.tag==="input").checked,false);nodes.find(n=>n.textContent==="Cancel").onclick();assert.equal(saves.length,0);assert.equal(removed,1);
+ nodes.length=0;ctx.move(w.id);position={lat:39,lng:-122};nodes.find(n=>n.tag==="input").checked=true;await nodes.find(n=>n.textContent==="Save").onclick();assert.equal(saves.length,1);assert.equal(saves[0][2].lat,39);assert.equal(saves[0][3],true);assert.equal(removed,2);
+ const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");assert.equal((css.match(/#save-map-button, \.waypoint-move-panel \{/g)||[]).length,2);
+ assert.match(ui,/locally saved waypoints/);assert.doesNotMatch(ui,/confirmWaypointMove|Confirm position/);
 });

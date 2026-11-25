@@ -103,4 +103,6 @@ Local deletion offers an unchecked Also delete online option only when a unique 
 
 Names are fixed after creation for saved views, waypoints and tracks. Waypoint coordinates, category and notes remain editable; Save online also retains the existing name and replacement confirmation. Previously created mismatched copies are not automatically renamed or removed.
 
-Use Move waypoint from Info or waypoint inspection to drag a temporary marker, confirm its position, then optionally save online also. Cancel leaves the original record unchanged. Edit accepts decimal-degree latitude and longitude. Create at current position requires a current GPS fix and offers unchecked Create online also. Export to local downloads the existing GPX/JSON file format; Export all to local exports the collection.
+Use Move waypoint from Info or waypoint inspection to drag a temporary marker and use Save or Cancel in the single styled map panel, optionally checking Save online also before Save. Cancel leaves the original record unchanged. Edit accepts decimal-degree latitude and longitude. Create at current position requires a current GPS fix and offers unchecked Create online also. Export to local downloads the existing GPX/JSON file format; Export all to local exports the collection.
+
+Local tracks, Local waypoints and Local views identify records in this browser; the waypoint count is explicitly local. Online management lists the separate remote collection on demand.
