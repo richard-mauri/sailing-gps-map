@@ -650,7 +650,9 @@ test('Info deletion uses selected safe text and requires SweetAlert confirmation
   assert.match(appSource, /id="track-delete"/);
   assert.match(appSource, /option\.textContent = entry\.name/);
   assert.match(appSource, /if \(result\.isConfirmed\) \{\s*discardGpsTrack\(\)/);
-  assert.match(appSource, /result\.isConfirmed && !deleteSavedGpsTrack\(name\)/);
+  assert.match(appSource, /await deleteLocalWithOnline\(adapter,record,before,\{title:"Delete saved track\?"/);
+  assert.match(appSource, /if\(!confirm.isConfirmed\)return false;/);
+  assert.match(appSource, /unchanged\(\)&&adapter.remove\(record,before\)/);
   const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
   assert.match(css, /\.track-saved-manager/);
 });
