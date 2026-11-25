@@ -220,7 +220,9 @@ test("new waypoint editor reveals category only after successful create, not can
   const actualW={...W,create(fields,key,created){return W.create(fields,key||"id"+(++id),created||time);}};
   const context={W:actualW,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){context.state=W.read(s);},
     Swal:{getPopup(){return {querySelector:k=>inputs[k]};},showValidationMessage(){},async fire(opts){return {isConfirmed:!cancel && opts.preConfirm()===true};}}};
-  vm.runInNewContext(ui.slice(start,end)+";globalThis.editWaypoint=edit;",context);
+  const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+  const dialogSource=app.slice(app.indexOf("function gpsDialog("),app.indexOf("const app ="));
+  vm.runInNewContext(dialogSource+"\n"+ui.slice(start,end)+";globalThis.editWaypoint=edit;",context);
   await context.editWaypoint({lat:38,lon:-121});
   assert.equal(W.readFilter(s),"none");assert.equal(W.read(s).records.length,0);
   cancel=false;s.fail=true;
