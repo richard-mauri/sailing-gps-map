@@ -1925,7 +1925,6 @@ function bindInfoSavedViews() {
   const el = id => document.getElementById(id);
   const select=el("info-view-select"), action=el("info-view-action"), result=el("info-views-result");
   const fileInput=el("info-views-import"), exportButton=el("info-views-export");
-  const onlineButton=el("info-views-online-export");
   const online=globalThis.NavigationLibrary;
   const redraw = () => {
     const snapshot=readNamedViewsForTransfer();
@@ -1940,16 +1939,15 @@ function bindInfoSavedViews() {
     select.disabled=!entries.length;
     for (const option of action.options) {
       option.disabled=!snapshot || (option.value==="save" ? entries.length>=SAVED_VIEWS_LIMIT :
-        option.value!=="" && !entries.length);
+        option.value!=="" && (!entries.length || (option.value==="export-online" && online.isPending())));
     }
     fileInput.disabled=!snapshot; exportButton.disabled=!snapshot || !entries.length;
-    onlineButton.disabled=!snapshot || !entries.length || online.isPending();
     el("info-views-capacity").textContent=snapshot ? entries.length+" of "+SAVED_VIEWS_LIMIT+" saved views" :
       "Saved Views storage unreadable";
   };
   select.addEventListener("change",()=>{savedViewsCursor=Number(select.value);});
   exportButton.addEventListener("click",()=>{result.textContent=exportNamedViews() ? "Saved Views export prepared" : "Could not export Saved Views";});
-  onlineButton.addEventListener("click",async()=>{
+  const exportSelectedOnline=async()=>{
     if(online.isPending())return;
     const snapshot=readNamedViewsForTransfer();
     const selected=snapshot?.views[Number(select.value)];
@@ -1978,7 +1976,7 @@ function bindInfoSavedViews() {
       await onlineNotice("View not exported",error.message,error.code==="identical"?"info":"error");
     }
     showInfo();
-  });
+  };
   el("info-views-online-manage").addEventListener("click",async()=>{
     if(online.isPending())return;
     if(!online.hasToken()){await onlineNotice("Access token required","Set your Online Library access token in Settings first.","info");showInfo();return;}
@@ -2042,6 +2040,7 @@ function bindInfoSavedViews() {
     const snapshot=readNamedViewsForTransfer();
     if (!snapshot) return;
     const index=Number(select.value), selected=snapshot.views[index];
+    if (value==="export-online") {if(selected)await exportSelectedOnline();return;}
     if (value==="go") {if(selected && goToNamedView(index)) Swal.close();return;}
     if (value==="save" && snapshot.views.length>=SAVED_VIEWS_LIMIT) return;
     if (value!=="save" && !selected) return;
@@ -2274,9 +2273,9 @@ function showInfo() {
               <option value="">Saved view actions</option><option value="go">Go to view</option>
               <option value="save">Save current view</option><option value="replace">Replace</option>
               <option value="rename">Rename</option><option value="delete">Delete</option>
+              <option value="export-online">Export Selected View Online</option>
             </select>
             <button type="button" class="info-view-export" id="info-views-export">Export All Views to File</button>
-            <button type="button" class="info-view-export" id="info-views-online-export">Export Selected View Online</button>
             <button type="button" class="info-view-export" id="info-views-online-manage">Manage Online Views</button>
             <div class="gpx-picker"><label class="gpx-picker-button" for="info-views-import"><span>Import Views from File</span><input type="file" id="info-views-import" aria-label="Import Views from File" aria-describedby="info-views-result"></label></div>
             <div class="gpx-import-result" id="info-views-result" role="status" aria-live="polite"></div>
@@ -2486,14 +2485,8 @@ function showInfo() {
     // },
     showCloseButton: true,
     showConfirmButton: false,
-    cancelButtonText: "Learn More",
-    showCancelButton: true,
-    reverseButtons: true,
-    footer: `<span style='font-size:smaller;'><i>Maps made available through this app are provided for informational and planning purposes only. Not responsible for the misuse or misrepresentation of any maps or this app.</i></span>`
-  }).then((result) => {
-    if (result.dismiss === Swal.DismissReason.cancel) {
-      window.open("https://github.com/bmcbride/gps-map", "_blank");
-    }
+    showCancelButton: false,
+    footer: `<div class="info-learn-footer"><a class="info-learn-more" href="https://github.com/richard-mauri/sailing-gps-map" target="_blank" rel="noopener noreferrer">Learn More</a><span style='font-size:smaller;'><i>Maps made available through this app are provided for informational and planning purposes only. Not responsible for the misuse or misrepresentation of any maps or this app.</i></span></div>`
   });
 }
 
@@ -2502,7 +2495,8 @@ function showCredits() {
     showCloseButton: true,
     showConfirmButton: false,
     title: "Open Source Credits",
-    html: `<a href='https://leafletjs.com/' target='_blank'>Leaflet JS</a><br>
+    html: `<a href='https://github.com/bmcbride/gps-map' target='_blank' rel='noopener noreferrer'>Original GPS Map by bmcbride</a><br>
+          <a href='https://leafletjs.com/' target='_blank'>Leaflet JS</a><br>
           <a href='https://github.com/tomickigrzegorz/leaflet-rotate' target='_blank'>Leaflet Rotate (MIT)</a><br>
           <a href='https://github.com/domoritz/leaflet-locatecontrol' target='_blank'>Leaflet Locate</a><br>
           <a href='https://docs.protomaps.com/pmtiles/' target='_blank'>Protomaps PMTiles</a><br>

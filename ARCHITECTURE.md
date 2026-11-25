@@ -157,3 +157,6 @@ The browser retrieves and checksum-verifies the selected online payload before p
 
 ### Saved Views proactive export and deletion dialog refinement
 Explicit export selection first lists online records, compares normalized names, and retrieves the unique matching payload with checksum validation to compare viewports. Identical or ambiguous records disable confirmation; changed viewports offer Replace; a failed check prevents any write. Worker duplicate and replacement checksum guards remain authoritative. The Delete action opens Delete Online Saved View with Delete/Cancel and a single unchecked Also delete locally checkbox for an eligible match. Checkbox styling follows the suite palette. No Worker changes.
+
+### Info action consolidation
+Selected-view online export is a Saved view actions option using the existing eligibility and write flow. Collection-level transfer and management remain separate. Learn More is a styled external link to the fork; original upstream attribution remains in Open Source Credits.

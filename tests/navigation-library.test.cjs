@@ -36,7 +36,7 @@ test('new script is loaded before app and cached; controls present',()=>{
   const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
   const html=read('index.html');assert.ok(html.indexOf('navigation-library.js')<html.indexOf('assets/js/app.js'));
   assert.match(read('service-worker.js'),/assets\/js\/navigation-library\.js/);
-  const app=read('assets/js/app.js');for(const id of ['online-token-set','online-token-clear','info-views-online-export'])assert.ok(app.includes('id="'+id+'"'));
+  const app=read('assets/js/app.js');for(const id of ['online-token-set','online-token-clear','info-view-action'])assert.ok(app.includes('id="'+id+'"'));
   assert.match(app,/views:\[selected\]/);
 });
 
@@ -49,4 +49,13 @@ test('online list, replacement, conflict and delete use explicit scoped requests
  assert.deepEqual(await api.replaceRecord('views',m,payload,async(url,o)=>{assert.equal(o.method,'PUT');assert.ok(url.endsWith(m.id+'?checksum='+m.checksum));return response(m,200);}),m);
  assert.equal(await api.deleteRecord('views',m.id,async(url,o)=>{assert.equal(o.method,'DELETE');return new Response(null,{status:204});}),true);
  api.signOut();
+});
+
+test('selected export is an action and Learn More links to the fork',()=>{
+ const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
+ assert.match(app,/<option value="export-online">Export Selected View Online<\/option>/);
+ assert.doesNotMatch(app,/id="info-views-online-export"/);
+ assert.match(app,/if \(value==="export-online"\) \{if\(selected\)await exportSelectedOnline\(\);return;\}/);
+ assert.match(app,/class="info-learn-more" href="https:\/\/github.com\/richard-mauri\/sailing-gps-map" target="_blank" rel="noopener noreferrer"/);
+ assert.match(app,/https:\/\/github.com\/bmcbride\/gps-map/);
 });

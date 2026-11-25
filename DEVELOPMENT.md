@@ -297,3 +297,6 @@ With an exact local copy, select the online view and verify Import is disabled, 
 
 ### Proactive export and deletion dialog acceptance
 On Mac and iPhone Safari, select an identical online view for export: checking indicator precedes the confirmation, Export is disabled and status says Already saved online. Verify new-name export, changed viewport Replace, ambiguous duplicates, and failed list/retrieval (no write). Verify Delete Online Saved View title, selected name, Delete and Cancel, one readable unchecked Also delete locally checkbox for eligible matches, no checkbox for online-only/conflicting records, and light/dark contrast. No Worker update required.
+
+### Info action consolidation acceptance
+Verify Export Selected View Online appears only in Saved view actions, is disabled without a selected record, and retains token, eligibility, cancellation and replacement behavior. Verify Learn More matches Info controls in both themes, opens the fork in a new tab without closing Info, and Open Source Credits includes upstream attribution. No Worker change.
