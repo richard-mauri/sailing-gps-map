@@ -797,3 +797,29 @@ th, td {
   --locate-control-active-color:var(--suite-danger);
   --locate-control-following-color:var(--suite-danger);
 }
+
+/* Instrument visibility is independent of GPS activation. Preserve the
+   existing drawer and scale node rather than removing any Leaflet control. */
+.gps-status-panel[hidden] { display: none !important; }
+.map-control-drawer .gps-instrument-toggle {
+  appearance:none;box-sizing:border-box;flex:0 0 56px;width:56px;height:56px;
+  padding:0;display:grid;place-items:center;border-radius:50%;
+  background:var(--suite-surface);color:var(--suite-text);
+  border:1px solid var(--suite-line);box-shadow:0 2px 6px rgba(0,0,0,.28);
+  cursor:pointer;touch-action:manipulation;
+}
+.map-control-drawer .gps-instrument-toggle[aria-pressed="true"] {
+  color:var(--suite-accent);border-color:var(--suite-accent);
+}
+@media(hover:hover){
+  .map-control-drawer .gps-instrument-toggle:hover {
+    color:var(--suite-accent);border-color:var(--suite-accent);
+    box-shadow:0 0 0 2px color-mix(in srgb,var(--suite-accent) 22%,transparent);
+  }
+}
+.map-control-drawer .gps-instrument-toggle:focus-visible {
+  outline:2px solid var(--suite-accent);outline-offset:2px;
+}
+/* Allow all five controls to be reached by scrolling on short screens. */
+.map-control-panel { box-sizing:border-box; max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.map-control-panel > * { flex-shrink:0; }
