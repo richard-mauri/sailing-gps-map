@@ -1060,7 +1060,7 @@ L.Control.GpsPanel = L.Control.extend({
     const panel = L.DomUtil.create("section", "gps-status-panel leaflet-control");
     panel.id = "gps-navigation-instrument";
     panel.setAttribute("aria-label", "GPS navigation data");
-    panel.innerHTML = `<div class="gps-panel-top">
+    panel.innerHTML = `<button type="button" class="gps-panel-drag-handle" aria-label="Move navigation instrument with arrow keys or drag" title="Drag to move navigation instrument"><span aria-hidden="true"></span></button><div class="gps-panel-top">
       <span class="gps-panel-status">GPS off</span>
       <span class="gps-panel-rec" hidden aria-label="GPS track recording in progress"></span>
       <span class="gps-panel-reading">SOG <strong class="gps-panel-speed">—</strong> mph</span>
@@ -1228,7 +1228,96 @@ function bindMapControlDrawer(container, tab, panel, map) {
 
 // Visibility is presentation-only: keep the GPS watch, instrument DOM,
  // compass, scale and recording state alive even when the strip is hidden.
-function bindGpsPanelVisibility(button, instrument, storage) {
+// Move the existing instrument with a CSS translation from its native
+// Leaflet bottom-left position. Keep its control, scale and GPS listeners.
+function bindGpsInstrumentPosition(instrument, chart, storage, viewport) {
+  const key = "gpsInstrumentPosition";
+  const clamp = (n, lo, hi) => Math.min(Math.max(n,lo),Math.max(lo,hi));
+  let position = null, dx=0, dy=0, drag=null;
+  try {
+    const value=JSON.parse(storage().getItem(key));
+    if(value && Number.isFinite(value.x) && Number.isFinite(value.y))
+      position={x:clamp(value.x,0,1),y:clamp(value.y,0,1)};
+  } catch (_) {}
+  const handle=instrument.querySelector(".gps-panel-drag-handle");
+  const bounds=()=>{
+    const c=chart.getBoundingClientRect(), p=instrument.getBoundingClientRect();
+    // The chart already accounts for its own viewport; use the safe-area
+    // insets supplied by CSS on the instrument.
+    const style=viewport.getComputedStyle(instrument);
+    const inset=name=>Math.max(8,parseFloat(style.getPropertyValue(name))||0);
+    const left=c.left+inset("--instrument-safe-left"), top=c.top+inset("--instrument-safe-top");
+    return {left,top,width:Math.max(0,c.right-inset("--instrument-safe-right")-left-p.width),
+      height:Math.max(0,c.bottom-inset("--instrument-safe-bottom")-top-p.height),
+      baseX:p.left-dx,baseY:p.top-dy};
+  };
+  const translate=(x,y,b)=>{
+    dx=clamp(x,b.left,b.left+b.width)-b.baseX;
+    dy=clamp(y,b.top,b.top+b.height)-b.baseY;
+    instrument.style.transform="translate("+dx+"px,"+dy+"px)";
+  };
+  const reflow=()=>{
+    if(instrument.hidden || drag || !position)return;
+    const b=bounds();translate(b.left+position.x*b.width,b.top+position.y*b.height,b);
+  };
+  const persist=()=>{try{storage().setItem(key,JSON.stringify(position));}catch(_){}};
+  const remember=()=>{
+    const b=bounds(),p=instrument.getBoundingClientRect();
+    position={x:b.width?clamp((p.left-b.left)/b.width,0,1):0,y:b.height?clamp((p.top-b.top)/b.height,0,1):0};
+    persist();
+  };
+  const stop=event=>{
+    if(!drag || event.pointerId!==drag.id)return;
+    event.stopPropagation();
+    const moved=drag.moved;drag=null;
+    instrument.classList.remove("gps-instrument-dragging");
+    if(moved)remember();
+    reflow();
+  };
+  handle.addEventListener("pointerdown",event=>{
+    if(drag || event.button!==0 || !event.isPrimary)return;
+    event.preventDefault();event.stopPropagation();
+    const p=instrument.getBoundingClientRect();
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,left:p.left,top:p.top,moved:false};
+    handle.setPointerCapture(event.pointerId);
+    instrument.classList.add("gps-instrument-dragging");
+  });
+  handle.addEventListener("pointermove",event=>{
+    if(!drag || event.pointerId!==drag.id)return;
+    event.preventDefault();event.stopPropagation();
+    const x=event.clientX-drag.x,y=event.clientY-drag.y;
+    if(!drag.moved && Math.hypot(x,y)<3)return;
+    drag.moved=true;
+    translate(drag.left+x,drag.top+y,bounds());
+  });
+  for(const event of ["pointerup","pointercancel","lostpointercapture"])handle.addEventListener(event,stop);
+  // Leaflet listens to compatibility mouse/touch events as well as pointers.
+  for(const event of ["mousedown","touchstart","dblclick","contextmenu"])
+    handle.addEventListener(event,e=>e.stopPropagation());
+  handle.addEventListener("keydown",event=>{
+    const moves={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+    const move=moves[event.key];
+    if(!move)return;
+    event.preventDefault();event.stopPropagation();
+    const p=instrument.getBoundingClientRect(),step=event.shiftKey?32:8;
+    translate(p.left+move[0]*step,p.top+move[1]*step,bounds());remember();
+  });
+  viewport.addEventListener("resize",reflow);
+  if(typeof viewport.ResizeObserver==="function"){
+    const observer=new viewport.ResizeObserver(reflow);
+    observer.observe(chart);observer.observe(instrument);
+  }
+  reflow();
+  return {reflow,reset(){
+    drag=null;position=null;dx=dy=0;
+    instrument.classList.remove("gps-instrument-dragging");
+    instrument.style.transform="";
+    try{storage().removeItem(key);}catch(_){}
+  }};
+}
+
+let gpsInstrumentPosition;
+function bindGpsPanelVisibility(button, instrument, storage, onShow=()=>{}) {
   const key = "gpsInstrumentVisible";
   let visible = true;
   try { visible = storage().getItem(key) !== "false"; } catch (_) {}
@@ -1236,6 +1325,7 @@ function bindGpsPanelVisibility(button, instrument, storage) {
     instrument.hidden = !visible;
     button.setAttribute("aria-pressed", String(visible));
     button.title = visible ? "Hide navigation instrument" : "Show navigation instrument";
+    if(visible)onShow();
   };
   button.setAttribute("aria-label", "Navigation instrument visibility");
   button.setAttribute("aria-controls", instrument.id);
@@ -1261,7 +1351,7 @@ function installMapControlDrawer() {
       const toggle = L.DomUtil.create("button", "gps-instrument-toggle", panel);
       toggle.type = "button";
       toggle.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18a9 9 0 1 1 16 0H4Z"/><path d="m12 13 4-5"/><circle cx="12" cy="13" r="1"/><path d="M6 12h1m5-6v1m5 5h1"/></svg>';
-      bindGpsPanelVisibility(toggle, controls.gpsPanelCtrl.getContainer(), () => localStorage);
+      bindGpsPanelVisibility(toggle, controls.gpsPanelCtrl.getContainer(), () => localStorage, () => gpsInstrumentPosition?.reflow());
     }
     panel.appendChild(control.getContainer());
   }
@@ -1279,6 +1369,7 @@ syncChartZoomLimits();
 // Move (do not duplicate) the real scale node into the instrument strip.
 controls.gpsPanelCtrl.getContainer().querySelector(".gps-scale-slot")
   .appendChild(controls.scaleCtrl.getContainer());
+gpsInstrumentPosition=bindGpsInstrumentPosition(controls.gpsPanelCtrl.getContainer(),map.getContainer(),()=>localStorage,window);
 applyMapOrientation();
 updateGpsPanel();
 // Re-render stale status as time passes, even if GPS fixes stop arriving.
@@ -2029,6 +2120,7 @@ function showInfo() {
           <details class="info-section" id="info-section-settings"><summary>Settings</summary><div class="info-section-body">
           <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}> Keep Screen Awake</label>
           <label class="wake-row" for="waypoint-auto-show"><input type="checkbox" id="waypoint-auto-show" checked> Automatically show new waypoint types</label>
+          <button type="button" id="reset-instrument-position" class="info-view-export">Reset Instrument Position</button>
           </div></details>
         </form>
     `,
@@ -2210,6 +2302,7 @@ function showInfo() {
         setGpsFollowMode(event.target.value);
       });
       document.getElementById("map-orientation").addEventListener("change", event => setMapOrientation(event.target.value));
+      document.getElementById("reset-instrument-position").addEventListener("click",()=>gpsInstrumentPosition?.reset());
       const checkbox = document.getElementById("wakelockCheckbox");
       checkbox.addEventListener("change", (e) => {
         if (e.target.checked) {
