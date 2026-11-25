@@ -754,6 +754,37 @@ function readNamedViewsForTransfer() {
   } catch (_) { return null; }
 }
 
+// Compare actual view content, not serialized bytes or name alone.
+function onlineViewLocalStatus(view,snapshot=readNamedViewsForTransfer()){
+  if(!snapshot)return {label:"Local storage unreadable",canImport:false,deleteIndex:null};
+  const sameName=v=>v.name.trim().toLowerCase()===view.name.trim().toLowerCase();
+  const sameViewport=v=>v.lat===view.lat && v.lng===view.lng && v.zoom===view.zoom;
+  const exact=[], names=[];
+  snapshot.views.forEach((v,i)=>{if(sameName(v)){names.push(i);if(sameViewport(v))exact.push(i);}});
+  if(exact.length)return {label:"Already saved locally",canImport:false,deleteIndex:exact.length===1 && names.length===1?exact[0]:null};
+  if(names.length)return {label:"Local name conflict",canImport:false,deleteIndex:null};
+  if(snapshot.views.some(sameViewport))return {label:"Matching viewport already saved locally",canImport:false,deleteIndex:null};
+  if(snapshot.views.length>=SAVED_VIEWS_LIMIT)return {label:"Local storage full",canImport:false,deleteIndex:null};
+  return {label:"Available to import",canImport:true,deleteIndex:null};
+}
+function parseOnlineSavedView(payload){
+  const data=JSON.parse(payload);
+  if(!data || data.format!=="sailing-gps-map-saved-views" || data.version!==1 ||
+    !Array.isArray(data.views) || data.views.length!==1 || !validSavedView(data.views[0]))throw Error("Invalid online view");
+  return data.views[0];
+}
+function deleteMatchedLocalView(view,snapshot){
+  const latest=readNamedViewsForTransfer();
+  if(!latest || !snapshot || latest.raw!==snapshot.raw)return false;
+  const status=onlineViewLocalStatus(view,latest);
+  if(status.deleteIndex===null)return false;
+  const views=latest.views.slice();
+  views.splice(status.deleteIndex,1);
+  if(!writeNamedViews(views))return false;
+  savedViewsCursor=views.length?Math.min(savedViewsCursor,views.length-1):0;
+  return true;
+}
+
 function savedViewsJson() {
   const snapshot = readNamedViewsForTransfer();
   return snapshot ? JSON.stringify({format:"sailing-gps-map-saved-views", version:1, views:snapshot.views}, null, 2) : null;
@@ -1876,36 +1907,6 @@ async function onlineProgress(title,operation){
 }
 function onlineNotice(title,text,icon){
   return gpsDialog({title,text,icon,allowOutsideClick:false,allowEscapeKey:false,confirmButtonText:"OK"});
-}
-// Compare actual view content, not serialized bytes or name alone.
-function onlineViewLocalStatus(view,snapshot=readNamedViewsForTransfer()){
-  if(!snapshot)return {label:"Local storage unreadable",canImport:false,deleteIndex:null};
-  const sameName=v=>v.name.trim().toLowerCase()===view.name.trim().toLowerCase();
-  const sameViewport=v=>v.lat===view.lat && v.lng===view.lng && v.zoom===view.zoom;
-  const exact=[], names=[];
-  snapshot.views.forEach((v,i)=>{if(sameName(v)){names.push(i);if(sameViewport(v))exact.push(i);}});
-  if(exact.length)return {label:"Already saved locally",canImport:false,deleteIndex:exact.length===1 && names.length===1?exact[0]:null};
-  if(names.length)return {label:"Local name conflict",canImport:false,deleteIndex:null};
-  if(snapshot.views.some(sameViewport))return {label:"Matching viewport already saved locally",canImport:false,deleteIndex:null};
-  if(snapshot.views.length>=SAVED_VIEWS_LIMIT)return {label:"Local storage full",canImport:false,deleteIndex:null};
-  return {label:"Available to import",canImport:true,deleteIndex:null};
-}
-function parseOnlineSavedView(payload){
-  const data=JSON.parse(payload);
-  if(!data || data.format!=="sailing-gps-map-saved-views" || data.version!==1 ||
-    !Array.isArray(data.views) || data.views.length!==1 || !validSavedView(data.views[0]))throw Error("Invalid online view");
-  return data.views[0];
-}
-function deleteMatchedLocalView(view,snapshot){
-  const latest=readNamedViewsForTransfer();
-  if(!latest || !snapshot || latest.raw!==snapshot.raw)return false;
-  const status=onlineViewLocalStatus(view,latest);
-  if(status.deleteIndex===null)return false;
-  const views=latest.views.slice();
-  views.splice(status.deleteIndex,1);
-  if(!writeNamedViews(views))return false;
-  savedViewsCursor=views.length?Math.min(savedViewsCursor,views.length-1):0;
-  return true;
 }
 function bindInfoSavedViews() {
   const el = id => document.getElementById(id);
