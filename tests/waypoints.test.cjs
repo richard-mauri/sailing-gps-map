@@ -300,7 +300,7 @@ test("single relocation panel supports direct save and cancel without another co
  ctx.move(w.id);assert.equal(nodes.find(n=>n.tag==="input").checked,false);nodes.find(n=>n.textContent==="Cancel").onclick();assert.equal(saves.length,0);assert.equal(removed,1);
  nodes.length=0;ctx.move(w.id);position={lat:39,lng:-122};nodes.find(n=>n.tag==="input").checked=true;await nodes.find(n=>n.textContent==="Load").onclick();assert.equal(saves.length,1);assert.equal(saves[0][2].lat,39);assert.equal(saves[0][3],true);assert.equal(removed,2);
  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");assert.equal((css.match(/#save-map-button, \.waypoint-move-panel \{/g)||[]).length,2);
- assert.match(ui,/locally saved waypoints/);assert.doesNotMatch(ui,/confirmWaypointMove|Confirm position/);
+ assert.match(ui,/loaded waypoints/);assert.doesNotMatch(ui,/confirmWaypointMove|Confirm position/);
 });
 
 test("relocation panel shares the final ambient dialog surface without a local override",()=>{
