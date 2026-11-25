@@ -113,3 +113,8 @@ Settings → Save by default is off initially and persists per browser. With a s
 
 Current UI vocabulary (supersedes earlier terminology): Load creates or updates a browser record; Save creates or updates a remote record; Show/Hide affect visibility only; Remove affects loaded records; Delete affects saved records. Loaded collections have Loaded … actions and Browse saved … opens the separate saved collection with Load and Delete. Save also and Save by default retain their existing semantics. Routine UI avoids online/browser/library and Import/Export. Replacement remains explicitly confirmed with Replace. Public saved maps offer Load, never Delete or Save. Internal identifiers, formats and storage keys are unchanged.
 
+
+
+### Authentication-aware controls (Issue #44)
+
+Guest UI: Browse saved and Save are disabled without a session token; Save also and Save by default are unavailable. The saved default preference is retained on sign-out. Local actions and public maps are unchanged. A token entered is not proof of authentication; the Worker verifies every private request.

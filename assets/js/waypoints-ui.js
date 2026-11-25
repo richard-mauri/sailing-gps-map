@@ -64,7 +64,7 @@
       showCancelButton: true, showCloseButton: true, confirmButtonText: "Load",
       didOpen: () => {
         const popup = Swal.getPopup();
-        popup.querySelector("#wp-save-online").checked=defaultOnlineSave();
+        configureSaveAlso(popup.querySelector("#wp-save-online"));
         popup.querySelector("#wp-coordinates").textContent = lat.toFixed(6) + ", " + lon.toFixed(6);
         if(existing){popup.querySelector("#wp-lat").value=String(lat);popup.querySelector("#wp-lon").value=String(lon);}
         const nameInput = popup.querySelector("#wp-name");
@@ -97,7 +97,7 @@
           const visibility = W.revealNewCategory(localStorage, record.category);
           filter = visibility.filter; visibilityFailed = !visibility.ok;
         }
-        refresh(); return {record,online:popup.querySelector("#wp-save-online").checked};
+        refresh(); return {record,online:canUseSavedRecords() && popup.querySelector("#wp-save-online").checked};
       }
     });
     if (result.isConfirmed && visibilityFailed) await report("Waypoint loaded, but its category visibility could not be retained. Change visibility in Info.");
@@ -157,7 +157,7 @@
     const instruction=document.createElement("span");instruction.textContent="Drag waypoint to new position";
     const coords=document.createElement("span");coords.className="waypoint-move-coordinates";coords.setAttribute("aria-live","polite");
     const onlineLabel=document.createElement("label");onlineLabel.className="waypoint-move-online";
-    const online=document.createElement("input");online.type="checkbox";online.checked=defaultOnlineSave();
+    const online=document.createElement("input");online.type="checkbox";configureSaveAlso(online);
     onlineLabel.append(online,document.createTextNode("Save also"));
     const buttons=document.createElement("div");
     const save=document.createElement("button"),cancel=document.createElement("button");save.type=cancel.type="button";save.textContent="Load";cancel.textContent="Cancel";
@@ -171,7 +171,7 @@
     marker.on("drag dragend",update);update();
     map.getContainer().appendChild(panel);document.addEventListener("keydown",escape);
     cancel.onclick=cleanup;
-    save.onclick=async()=>{if(moving?.id!==id)return;const p=position();if(!W.coordinate(p.lat,p.lon))return;const saveOnline=online.checked;cleanup();await saveWaypointMove(before,w,p,saveOnline);};
+    save.onclick=async()=>{if(moving?.id!==id)return;const p=position();if(!W.coordinate(p.lat,p.lon))return;const saveOnline=canUseSavedRecords() && online.checked;cleanup();await saveWaypointMove(before,w,p,saveOnline);};
     map.panTo([w.lat,w.lon],{animate:false});
   }
 
@@ -196,9 +196,9 @@
       select.replaceChildren();
       for (const w of state.records) select.add(new Option(w.name + " — " + W.categories[w.category].label, w.id));
       if (state.records.some(w => w.id === chosen)) select.value = chosen;
-      select.disabled = !state.records.length;
+      select.disabled = !state.ok || !state.records.length;
       for (const option of action.options) {
-        option.disabled = !state.ok || (["inspect", "move", "export-online"].includes(option.value) && !state.records.length);
+        option.disabled = !state.ok || (["inspect", "move", "export-online"].includes(option.value) && !state.records.length) || (option.value==="export-online" && !canUseSavedRecords());
       }
       status.textContent = state.ok ? state.records.length + (state.records.length===1?" loaded waypoint":" loaded waypoints") : state.error;
     };
@@ -217,7 +217,7 @@
         edit(position);
       } else if (value === "inspect") inspect(select.value);
       else if(value==="move") moveWaypoint(select.value);
-      else if(value==="export-online"){const r=W.read(localStorage).records.find(w=>w.id===select.value);if(r)exportGpxOnline(onlineAdapter(),r);}
+      else if(value==="export-online" && canUseSavedRecords()){const r=W.read(localStorage).records.find(w=>w.id===select.value);if(r)exportGpxOnline(onlineAdapter(),r);}
     };
     document.getElementById("waypoint-online-manage").onclick=()=>manageGpxOnline(onlineAdapter());
     update();

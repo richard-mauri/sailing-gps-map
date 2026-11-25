@@ -198,3 +198,8 @@ Current UI vocabulary (supersedes earlier terminology): Load creates or updates 
 ## Current access policy and user guide — Issue #44
 
 Public maps are browse/load accessible without a token; only the owner publishes/removes public archives administratively. Loaded navigation data is available without authentication, scoped to browser origin/profile. Remote Browse/Load/Save/Delete for tracks, waypoints and views require individual tokens and are owner-scoped; no public sharing or privileged admin app token. SHA-256 of the literal token resolves to stable userId; KV keys use owner/type/UUID. Administrator dashboard access is separate. See [ADMIN_GUIDE.md](ADMIN_GUIDE.md). Learn More opens [guide.html](guide.html) in a new tab; Workbox precaches the self-contained guide. No Worker, registry, schema or storage changes.
+
+
+### Authentication-aware controls (Issue #44)
+
+Guest UI: Browse saved and Save are disabled without a session token; Save also and Save by default are unavailable. The saved default preference is retained on sign-out. Local actions and public maps are unchanged. A token entered is not proof of authentication; the Worker verifies every private request.

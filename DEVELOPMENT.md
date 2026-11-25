@@ -347,3 +347,8 @@ Owner FINISH authorizes MINOR 1.6.0 → 1.7.0 for authenticated navigation stora
 ## User guide and access policy — Issue #44
 
 Verify Info → Learn More opens guide.html in a new tab without closing Info or stopping GPS/recording; check section links, application and GitHub links, responsive appearance and offline reopening after service-worker installation. Run existing CI and check public map/guest local access and authenticated owner isolation using existing tests. New preview origins may not permit private API access; do not modify CORS for guide review. Use production or separately authorized synthetic testing for live authentication; no Worker deployment for this change. See [ADMIN_GUIDE.md](ADMIN_GUIDE.md) for credential provisioning and rotation. Expected PATCH 1.7.0 → 1.7.1 at FINISH; development cache app 11.25.26.20, guide 11.25.26.1. No credentials or private records committed.
+
+
+### Authentication-aware controls (Issue #44)
+
+Guest UI: Browse saved and Save are disabled without a session token; Save also and Save by default are unavailable. The saved default preference is retained on sign-out. Local actions and public maps are unchanged. A token entered is not proof of authentication; the Worker verifies every private request.
