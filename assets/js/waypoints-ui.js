@@ -19,7 +19,7 @@
       marker.addTo(group);
     }
   };
-  const report = text => Swal.fire({icon: "warning", title: "Waypoints", text});
+  const report = text => gpsDialog({icon: "warning", title: "Waypoints", text});
   function reload() { state = W.read(localStorage); filter = W.readFilter(localStorage); refresh(); }
   function apply(result) {
     if (!result.ok) { report(result.error); return false; }
@@ -41,7 +41,7 @@
     const lon = existing ? existing.lon : position.lon;
     if (!W.coordinate(lat, lon)) return report("Invalid waypoint position");
     let visibilityFailed = false;
-    const result = await Swal.fire({
+    const result = await gpsDialog({
       title: existing ? "Edit waypoint" : "Add waypoint",
       html: '<div class="waypoint-editor"><p id="wp-coordinates"></p>' +
         '<label for="wp-name">Name</label><input id="wp-name" maxlength="80" class="swal2-input">' +
@@ -84,7 +84,7 @@
     const before = state;
     const w = before.records.find(item => item.id === id);
     if (!w) return report("Waypoint no longer exists");
-    const result = await Swal.fire({
+    const result = await gpsDialog({
       titleText: w.name,
       html: '<div class="waypoint-editor"><p id="wp-detail"></p><p id="wp-created"></p><p id="wp-description"></p>' +
         '<button type="button" id="wp-export">Export GPX</button></div>',
@@ -102,7 +102,7 @@
     });
     if (result.isConfirmed) return edit(null, id);
     if (result.isDenied) {
-      const confirm = await Swal.fire({title: "Delete waypoint?", text: w.name,
+      const confirm = await gpsDialog({title: "Delete waypoint?", text: w.name,
         icon: "warning", showCancelButton: true, confirmButtonText: "Delete"});
       if (confirm.isConfirmed) apply(W.remove(localStorage, before, id));
     }
