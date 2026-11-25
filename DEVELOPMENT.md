@@ -215,6 +215,6 @@ Owner dashboard configuration and verification on 2026-11-25: existing sailing-m
 
 Before further testing rotate the partially exposed test token; never include it in screenshots, public issues, source, URLs or logs. Isolate preview storage before real records. Use synthetic fixtures. Verify NOAA and USGS HEAD and full download/install/offline regression without clearing site data; test invalid JSON, wrong token, missing/oversized body, invalid coordinates, storage failure and repeated exports. Browser integration requires separately approved CORS and authentication design with per-user isolation, unauthorized access tests, explicit export actions and preserved offline behavior. KV eventual consistency and concurrent writes need review. No online import UI yet. No runtime changes, semantic increment or precache revisions in this documentation phase.
 
-### Online Saved Views API design (Issue #40)
+### Unified online navigation API design (Issue #40)
 
-See [NAVIGATION_API_DESIGN.md](NAVIGATION_API_DESIGN.md) for proposed routes, owner-derived keys, authentication/CORS, deletion semantics and phased synthetic acceptance. No Worker or browser code change in this documentation PR; actual deployment and per-user testing remain separately authorized.
+See [NAVIGATION_API_DESIGN.md](NAVIGATION_API_DESIGN.md) for generic type-parameterized routes, owner/type-derived keys, shared metadata/checksum, JSON and GPX adapters, authentication/CORS, deletion semantics and phased synthetic acceptance (views first; waypoint and track adapters later). No Worker or browser code change in this documentation PR; actual deployment and per-user testing remain separately authorized.

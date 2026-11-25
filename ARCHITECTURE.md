@@ -138,4 +138,4 @@ Next authorized runtime phase should address browser-specific CORS and per-user 
 
 ### Proposed authenticated navigation API (Issue #40)
 
-The [Saved Views API design](NAVIGATION_API_DESIGN.md) specifies explicit export, list, retrieval and online deletion using the same Worker and KV. Local and online records are independent; online deletion is confirmed and owner-scoped. This is a proposal, not a deployed API. Export remains first in implementation order.
+The [unified navigation API design](NAVIGATION_API_DESIGN.md) specifies shared export, list, retrieval and online deletion under /navigation/v1/{type} using the same Worker and KV. Owner/type/UUID key prefixes and bounded shared metadata distinguish views, waypoints and tracks; values retain their native JSON or GPX transfer documents. One logical object per record, type-specific adapters, views enabled first. Local and online records are independent; online deletion is confirmed and owner-scoped. This is a proposal, not a deployed API. GPX adapters remain follow-up scope.
