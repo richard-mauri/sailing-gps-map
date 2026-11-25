@@ -863,3 +863,26 @@ th, td {
 .gps-panel-drag-handle:hover span {background:var(--suite-accent);}
 .gps-panel-drag-handle:focus-visible {outline:2px solid var(--suite-accent);outline-offset:1px;}
 .gps-instrument-dragging .gps-panel-drag-handle {cursor:grabbing;}
+
+/* Native SweetAlert checkbox: match the dialog in both appearance modes. */
+.gps-suite-dialog .swal2-checkbox {
+  background: transparent;
+  color: var(--suite-text);
+  gap: 10px;
+  min-height: 44px;
+  margin: 12px 24px 0;
+  align-items: center;
+  justify-content: center;
+  font: 500 15px/1.4 var(--suite-font);
+  cursor: pointer;
+}
+.gps-suite-dialog .swal2-checkbox input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  margin: 0;
+  accent-color: var(--suite-accent);
+  cursor: pointer;
+}
+.gps-suite-dialog .swal2-checkbox .swal2-label { color: var(--suite-text); margin: 0; }
+.gps-suite-dialog .swal2-checkbox input:focus-visible { outline: 2px solid var(--suite-accent); outline-offset: 3px; }

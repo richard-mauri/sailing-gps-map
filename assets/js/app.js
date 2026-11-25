@@ -767,6 +767,19 @@ function onlineViewLocalStatus(view,snapshot=readNamedViewsForTransfer()){
   if(snapshot.views.length>=SAVED_VIEWS_LIMIT)return {label:"Local storage full",canImport:false,deleteIndex:null};
   return {label:"Available to import",canImport:true,deleteIndex:null};
 }
+async function onlineViewExportStatus(view,online){
+  const name=v=>v.name.trim().toLowerCase();
+  const records=await online.listRecords("views");
+  const matches=records.filter(r=>name(r)===name(view));
+  if(matches.length===0)return {action:"export",label:"Available to export"};
+  if(matches.length>1)return {action:null,label:"Multiple online records use this name. Remove unwanted duplicates first."};
+  const record=matches[0];
+  const remote=parseOnlineSavedView(await online.getRecord("views",record));
+  if(name(remote)!==name(view))throw Error("Online record changed. Reload and try again.");
+  if(remote.lat===view.lat && remote.lng===view.lng && remote.zoom===view.zoom)
+    return {action:null,label:"Already saved online"};
+  return {action:"replace",label:"An online view with this name has a different viewport.",record};
+}
 function parseOnlineSavedView(payload){
   const data=JSON.parse(payload);
   if(!data || data.format!=="sailing-gps-map-saved-views" || data.version!==1 ||
@@ -1947,24 +1960,22 @@ function bindInfoSavedViews() {
       return;
     }
     const payload=JSON.stringify({format:"sailing-gps-map-saved-views",version:1,views:[selected]});
-    const response=await gpsDialog({title:"Export saved view online?",
-      text:"Export "+selected.name+" to your Online Navigation Library? Local data is unchanged.",
-      showCancelButton:true,confirmButtonText:"Export"});
-    if(!response.isConfirmed){showInfo();return;}
     try{
-      const record=await onlineProgress("Exporting view…",()=>online.exportRecord("views",payload));
-      await onlineNotice("View exported",record.name+" is saved online.","success");
+      const status=await onlineProgress("Checking online views…",()=>onlineViewExportStatus(selected,online));
+      const replacing=status.action==="replace";
+      const response=await gpsDialog({title:replacing?"Replace Online Saved View":"Export Saved View Online",
+        text:selected.name+" — "+status.label,
+        showCancelButton:true,confirmButtonText:replacing?"Replace":"Export",
+        didOpen:()=>{if(!status.action)Swal.getConfirmButton().disabled=true;}});
+      if(response.isConfirmed && status.action){
+        const latest=readNamedViewsForTransfer();
+        if(!latest || latest.raw!==snapshot.raw)throw Error("Local Saved Views changed. Select the view again.");
+        const record=await onlineProgress(replacing?"Replacing view…":"Exporting view…",()=>replacing?
+          online.replaceRecord("views",status.record,payload):online.exportRecord("views",payload));
+        await onlineNotice(replacing?"Online view replaced":"View exported",record.name+" is saved online.","success");
+      }
     }catch(error){
-      if(error.code==="name_conflict" && error.records.length===1){
-        const existing=error.records[0];
-        const confirm=await gpsDialog({title:"Replace online view?",text:existing.name+" already exists online. Replace it with the selected local view?",showCancelButton:true,confirmButtonText:"Replace"});
-        if(confirm.isConfirmed){
-          try{
-            const record=await onlineProgress("Replacing view…",()=>online.replaceRecord("views",existing,payload));
-            await onlineNotice("Online view replaced",record.name,"success");
-          }catch(e){await onlineNotice("Replacement not confirmed",e.message,"error");}
-        }
-      }else await onlineNotice("View not exported",error.message,error.code==="identical"?"info":"error");
+      await onlineNotice("View not exported",error.message,error.code==="identical"?"info":"error");
     }
     showInfo();
   });
@@ -1989,7 +2000,7 @@ function bindInfoSavedViews() {
       const localSnapshot=readNamedViewsForTransfer();
       const status=onlineViewLocalStatus(view,localSnapshot);
       const operation=await gpsDialog({title:"Manage online view",text:selectedRecord.name+" — "+status.label,
-        showCancelButton:true,showDenyButton:true,confirmButtonText:"Import",denyButtonText:"Delete Online",
+        showCancelButton:true,showDenyButton:true,confirmButtonText:"Import",denyButtonText:"Delete",
         didOpen:()=>{if(!status.canImport)Swal.getConfirmButton().disabled=true;},
         preConfirm:()=>{if(!onlineViewLocalStatus(view).canImport){Swal.showValidationMessage("This view cannot be imported into the current local collection.");return false;}return true;}});
       if(operation.isConfirmed && status.canImport){
@@ -1999,10 +2010,9 @@ function bindInfoSavedViews() {
       }else if(operation.isDenied){
         const deletionSnapshot=readNamedViewsForTransfer();
         const eligible=onlineViewLocalStatus(view,deletionSnapshot).deleteIndex!==null;
-        const options={title:"Delete online view?",text:"Delete "+selectedRecord.name+" from the Online Navigation Library? Local views are unchanged unless you select the option below.",showCancelButton:true,confirmButtonText:"Delete Online"};
+        const options={title:"Delete Online Saved View",text:selectedRecord.name,showCancelButton:true,confirmButtonText:"Delete",focusCancel:true};
         if(eligible){
-          options.input="checkbox"; options.inputValue=0; options.inputPlaceholder="Also delete local copy";
-          options.didOpen=()=>{const input=Swal.getInput();input.addEventListener("change",()=>{Swal.getConfirmButton().textContent=input.checked?"Delete Both":"Delete Online";});};
+          options.input="checkbox"; options.inputValue=0; options.inputPlaceholder="Also delete locally";
         }
         const confirm=await gpsDialog(options);
         if(confirm.isConfirmed){
