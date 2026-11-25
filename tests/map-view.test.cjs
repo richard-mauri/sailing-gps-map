@@ -1216,3 +1216,29 @@ test("drawer hover, touch, timeout, chart interaction and keyboard preserve the 
   assert.equal(panel.hidden,true);assert.equal(document.activeElement,tab);
   assert.equal(attrs["aria-expanded"],"false");
 });
+
+test("suite navigation chrome preserves live data, status semantics and offline rendering",()=>{
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\.gps-suite-dialog,\s*\.gps-status-panel,\s*\.map-control-panel\s*\{\s*background:\s*radial-gradient/);
+  assert.match(css,/--suite-glow: rgba\(48,200,184,\.12\)/);
+  assert.match(css,/--suite-glow: rgba\(12,147,150,\.12\)/);
+  assert.match(css,/\.gps-status-panel\.gps-live \.gps-panel-status/);
+  assert.match(css,/\.gps-status-panel\.gps-stale \.gps-panel-status/);
+  assert.match(css,/\.map-control-drawer \.leaflet-control-locate\.gps-follow-suspended\.active a/);
+  assert.match(css,/\.gps-scale-slot \.leaflet-control-scale-line/);
+  assert.doesNotMatch(css,/@import\s+url/);
+  const begin=appSource.indexOf("function updateGpsPanel()"),end=appSource.indexOf("function receiveGpsFix(",begin);
+  const elements=new Map(),classes=new Map();
+  const panel={querySelector(k){if(!elements.has(k))elements.set(k,{});return elements.get(k);},classList:{toggle(k,v){classes.set(k,v);}}};
+  let info={status:"GPS live",speed:"4.5",position:"38 N"};
+  const ctx={document:{querySelector:()=>panel},gpsPanelData:()=>info,displayedTrackSummary:()=>"12.53 mi · 35m 08s",trackState:"idle"};
+  vm.runInNewContext(appSource.slice(begin,end)+";globalThis.render=updateGpsPanel;",ctx);
+  ctx.render();assert.equal(classes.get("gps-live"),true);assert.equal(classes.get("gps-stale"),false);
+  assert.equal(elements.get(".gps-panel-speed").textContent,"4.5");
+  assert.equal(elements.get(".gps-panel-track-summary").textContent,"12.53 mi · 35m 08s");
+  info={status:"GPS stale · 1m old",speed:"—",position:"38 N"};
+  ctx.render();assert.equal(classes.get("gps-stale"),true);assert.equal(classes.get("gps-live"),false);
+  assert.equal(elements.get(".gps-panel-speed").textContent,"—");
+  info={status:"Acquiring GPS",speed:"—",position:"—"};ctx.render();assert.equal(classes.get("gps-acquiring"),true);
+  info={status:"GPS off",speed:"—",position:"—"};ctx.render();assert.equal(classes.get("gps-acquiring"),false);
+});
