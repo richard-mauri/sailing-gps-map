@@ -35,7 +35,7 @@ const adapters = Object.freeze({
       // Reject unknown fields rather than storing unvalidated personal data.
       if (Object.keys(data).some(k => !['format','version','views'].includes(k)) ||
           Object.keys(v).some(k => !['name','lat','lng','zoom'].includes(k))) throw new Error('Invalid fields');
-      return v.name;
+      return v.name.trim();
     }
   }
 });
@@ -86,6 +86,39 @@ async function readBounded(request, limit) {
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return bytes;
 }
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const normalizedName=name=>name.trim().toLowerCase();
+async function ownedRecords(kv,prefix,type){
+  const records=[]; let cursor;
+  for(let page=0;page<20;page++){
+    const result=await kv.list({prefix,limit:100,...(cursor?{cursor}:{})});
+    for(const key of result.keys){
+      const m=key.metadata;
+      if(!key.name.startsWith(prefix) || !m || !UUID.test(m.id) || key.name!==prefix+m.id ||
+         m.type!==type || typeof m.name!=='string' || !m.name.trim() ||
+         !/^[0-9a-f]{64}$/.test(m.checksum) || !Number.isSafeInteger(m.size) ||
+         typeof m.createdAt!=='string') throw Error('Invalid record metadata');
+      records.push(m);
+    }
+    if(result.list_complete)return records;
+    if(!result.cursor || result.cursor===cursor)throw Error('Invalid cursor');
+    cursor=result.cursor;
+  }
+  throw Error('Collection exceeds supported size');
+}
+async function verifiedRecord(kv,key,adapter,type,id){
+  const {value,metadata:m}=await kv.getWithMetadata(key,{type:'arrayBuffer'});
+  if(value===null)return null;
+  if(!m || m.id!==id || m.type!==type || m.format!==adapter.format || m.version!==adapter.version ||
+     value.byteLength>adapter.limit || value.byteLength!==m.size || await digest(value)!==m.checksum ||
+     normalizedName(adapter.validate(value))!==normalizedName(m.name))throw Error('Invalid stored record');
+  return {value,m};
+}
+function sameView(a,b){
+  const parse=bytes=>JSON.parse(new TextDecoder().decode(bytes)).views[0];
+  const x=parse(a),y=parse(b);
+  return normalizedName(x.name)===normalizedName(y.name) && x.lat===y.lat && x.lng===y.lng && x.zoom===y.zoom;
+}
 async function navigation(request, env, url) {
   const headers = new Headers({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Vary':'Origin'});
   const reply = (data, status) => Response.json(data, {status, headers});
@@ -102,20 +135,22 @@ async function navigation(request, env, url) {
     if (!origins.includes(origin)) return reply({error:'Origin denied'},403);
     headers.set('Access-Control-Allow-Origin',origin);
   }
-  const route = /^\/navigation\/v1\/([a-z]+)$/.exec(url.pathname);
+  const route = /^\/navigation\/v1\/([a-z]+)(?:\/([^/]+))?$/.exec(url.pathname);
   if (!route || !Object.hasOwn(adapters,route[1])) return reply({error:'Not found'},404);
-  const type = route[1], adapter = adapters[type];
+  const type = route[1], adapter = adapters[type], id=route[2];
+  if(id && !UUID.test(id))return reply({error:'Not found'},404);
+  const methods=id?['GET','PUT','DELETE']:['GET','POST'];
   if (request.method === 'OPTIONS') {
     headers.set('Vary','Origin, Access-Control-Request-Method, Access-Control-Request-Headers');
     const requested = (request.headers.get('Access-Control-Request-Headers') || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
-    if (!origin || request.headers.get('Access-Control-Request-Method') !== 'POST' ||
+    if (!origin || !methods.includes(request.headers.get('Access-Control-Request-Method')) ||
         requested.some(h => !['authorization','content-type'].includes(h))) return reply({error:'Preflight denied'},403);
-    headers.set('Access-Control-Allow-Methods','POST, OPTIONS');
+    headers.set('Access-Control-Allow-Methods',methods.join(', ')+', OPTIONS');
     headers.set('Access-Control-Allow-Headers','Authorization, Content-Type');
     return new Response(null,{status:204,headers});
   }
-  if (request.method !== 'POST') {
-    headers.set('Allow','POST, OPTIONS');
+  if (!methods.includes(request.method)) {
+    headers.set('Allow',methods.join(', ')+', OPTIONS');
     return reply({error:'Method not allowed'},405);
   }
   let entries, user;
@@ -125,6 +160,21 @@ async function navigation(request, env, url) {
     user = await authenticate(request,entries);
   } catch { return reply({error:'Export unavailable'},503); }
   if (!user) return reply({error:'Unauthorized'},401);
+  const kv=env.NAVIGATION_DATA, prefix='navigation/v1/users/'+user+'/'+type+'/';
+  const key=id?prefix+id:null;
+  if(request.method==='GET'){
+    try{
+      if(!id)return reply({records:await ownedRecords(kv,prefix,type)},200);
+      const record=await verifiedRecord(kv,key,adapter,type,id);
+      if(!record)return reply({error:'Not found'},404);
+      headers.set('Content-Type',adapter.contentType);
+      return new Response(record.value,{status:200,headers});
+    }catch{return reply({error:'Storage read failed'},502);}
+  }
+  if(request.method==='DELETE'){
+    try{await kv.delete(key);return new Response(null,{status:204,headers});}
+    catch{return reply({error:'Storage delete failed'},502);}
+  }
   if ((request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase() !== adapter.contentType)
     return reply({error:'Unsupported media type'},415);
   let bytes, name;
@@ -134,11 +184,24 @@ async function navigation(request, env, url) {
     name = adapter.validate(bytes);
   } catch { return reply({error:'Invalid payload'},400); }
   try {
-    const id = crypto.randomUUID();
-    const metadata = {id,type,name,format:adapter.format,version:adapter.version,createdAt:new Date().toISOString(),size:bytes.byteLength,checksum:await digest(bytes)};
+    const matches=(await ownedRecords(kv,prefix,type)).filter(m=>normalizedName(m.name)===normalizedName(name));
+    if(request.method==='POST' && matches.length){
+      const existing=matches.length===1?await verifiedRecord(kv,prefix+matches[0].id,adapter,type,matches[0].id):null;
+      return reply({error:matches.length>1?'duplicate_names':existing && sameView(existing.value,bytes)?'identical':'name_conflict',records:matches},409);
+    }
+    if(request.method==='PUT'){
+      const previous=await verifiedRecord(kv,key,adapter,type,id);
+      if(!previous)return reply({error:'Not found'},404);
+      if(normalizedName(previous.m.name)!==normalizedName(name) || matches.some(m=>m.id!==id))
+        return reply({error:'duplicate_names',records:matches},409);
+      if(url.searchParams.get('checksum')!==previous.m.checksum)return reply({error:'record_changed'},409);
+      if(sameView(previous.value,bytes))return reply({error:'identical',records:[previous.m]},409);
+    }
+    const recordId=id||crypto.randomUUID();
+    const metadata = {id:recordId,type,name,format:adapter.format,version:adapter.version,createdAt:new Date().toISOString(),size:bytes.byteLength,checksum:await digest(bytes)};
     if (encoder.encode(JSON.stringify(metadata)).byteLength > 1024) return reply({error:'Metadata too large'},400);
-    await env.NAVIGATION_DATA.put('navigation/v1/users/'+user+'/'+type+'/'+id,bytes.buffer,{metadata});
-    return reply(metadata,201);
+    await kv.put(prefix+recordId,bytes.buffer,{metadata});
+    return reply(metadata,request.method==='PUT'?200:201);
   } catch { return reply({error:'Storage write failed'},502); }
 }
 
