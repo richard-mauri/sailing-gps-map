@@ -1036,7 +1036,7 @@ test("PMTiles display error after successful write does not misreport storage fa
   const {run,calls,saved}=mapImportHarness("display","TypeError");
   assert.equal(await run(),false);
   assert.equal(saved.size,2);
-  assert.match(calls.find(x=>x.icon==="error").text,/archive was saved/);
+  assert.match(calls.find(x=>x.icon==="error").text,/archive was loaded/);
   assert.equal(calls.at(-1),"hide");
 });
 test("successful PMTiles import retains existing map and hides loader", async () => {
@@ -1096,7 +1096,7 @@ test("Info has seven independent initially collapsed sections with all original 
   assert.match(info,/Open Source Credits/);
   assert.doesNotMatch(info,/addEventListener\("toggle"|ontoggle=/);
 });
-test("Maps library replaces the manual picker",()=>{assert.doesNotMatch(appSource,/id="info-map-import-file"|mapImport\.addEventListener/);assert.match(appSource,/id="map-library-load">Search for saved maps/);assert.match(appSource,/id="map-library-download" disabled>Import/);});
+test("Maps library replaces the manual picker",()=>{assert.doesNotMatch(appSource,/id="info-map-import-file"|mapImport\.addEventListener/);assert.match(appSource,/id="map-library-load">Search for saved maps/);assert.match(appSource,/id="map-library-download" disabled>Load/);});
 
 test("Saved Views JSON round trips and merges without changing map or other storage", () => {
   const {api,items,map}=harness();

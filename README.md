@@ -77,14 +77,14 @@ The Info saved-track distance and duration appear directly beneath the selected 
 
 Info starts with seven collapsed sections: Maps, GPS & Orientation, Track Recording, Tracks, Waypoints, Views and Settings. Open any combination of sections; collapsing a section does not stop GPS or track recording.
 
-Info → Views offers Show, Load current view, Update, Export and Remove. Saved Views is available exclusively in Info. Online imports preserve the local limit of 100 views and reject duplicate names or identical viewports.
+Info → Views offers Show, Load current view, Load updated view, Save and Remove. Saved Views is available exclusively in Info. Online imports preserve the local limit of 100 views and reject duplicate names or identical viewports.
 
 The right-edge tab reveals Info, GPS, instrument visibility and zoom controls. Hover with a mouse or tap on a touchscreen; tap the chart or wait five seconds when not interacting to retract. The navigation instrument defaults to the lower-left and includes the true-north indicator and active REC badge.
 
 Settings → Automatically show newly created waypoints defaults on. Successfully adding a waypoint switches the visibility selector to its category, including when Show all was selected. Disable this preference for manual visibility only. Editing, cancelling and GPX importing do not change visibility.
 
 ### Map Library (v1.6.0)
-In Info → Maps, select Search for saved maps, choose a verified NOAA or USGS archive, then Import. Sizes appear in the selector. Internet is needed only during catalog retrieval and download; cancel before installation to leave existing maps unchanged. The app checks the downloaded byte count and SHA-256 before using the normal local PMTiles import. Use normal Safari; browser storage limits apply. Downloaded maps remain local to this browser origin.
+In Info → Maps, select Search for saved maps, choose a verified NOAA or USGS archive, then Load. Sizes appear in the selector. Internet is needed only during catalog retrieval and download; cancel before installation to leave existing maps unchanged. The app checks the downloaded byte count and SHA-256 before using the normal local PMTiles import. Use normal Safari; browser storage limits apply. Downloaded maps remain local to this browser origin.
 
 The online library checks existing stored map contents, including local imports, and marks identical archives Installed. Download is disabled for an exact match; existing duplicates are never removed automatically. Info follows the system light/dark appearance using locally bundled Homepage-inspired styling.
 
@@ -109,4 +109,9 @@ Loaded tracks, Loaded waypoints and Loaded views identify records in this browse
 
 Settings → Save by default is off initially and persists per browser. With a session access token set, it preselects online saving for new tracks, new/edited/moved waypoints, and new/updated views. Each save can override the default. Without a token the options default unchecked; deletion checkboxes always default unchecked. No background synchronization; Worker authentication and replacement confirmation remain required. Saved Views Show navigates to the view, Update replaces its local center/zoom under the same name and optionally saves online.
 
-User vocabulary: Loaded means available in the current browser; Saved means retained in the library. Load creates or updates the browser copy; Save also optionally persists it in the library; Export saves a loaded record; Import retrieves a saved record; Remove affects the browser copy; Delete affects a saved copy. Maps uses Search for saved maps and Import; the manual file-picker button is removed. Existing loaded maps and internal map decoding are retained.
+Current UI vocabulary (supersedes earlier terminology): Load creates or updates a browser record; Save creates or updates a remote record; Show/Hide affect visibility only; Remove affects loaded records; Delete affects saved records. Loaded collections have Loaded … actions and Browse saved … opens the separate saved collection with Load and Delete. Save also and Save by default retain their existing semantics. Routine UI avoids online/browser/library and Import/Export. Replacement remains explicitly confirmed with Replace. Public saved maps offer Load, never Delete or Save. Internal identifiers, formats and storage keys are unchanged.
+
+
+### Load/Save terminology (current candidate)
+
+Current UI vocabulary (supersedes earlier terminology): Load creates or updates a browser record; Save creates or updates a remote record; Show/Hide affect visibility only; Remove affects loaded records; Delete affects saved records. Loaded collections have Loaded … actions and Browse saved … opens the separate saved collection with Load and Delete. Save also and Save by default retain their existing semantics. Routine UI avoids online/browser/library and Import/Export. Replacement remains explicitly confirmed with Replace. Public saved maps offer Load, never Delete or Save. Internal identifiers, formats and storage keys are unchanged.

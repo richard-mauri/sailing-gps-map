@@ -70,7 +70,7 @@
         const nameInput = popup.querySelector("#wp-name");
         nameInput.value = existing?.name || "";
         nameInput.readOnly = !!existing;
-        if(existing) nameInput.title = "Saved waypoint names cannot be changed";
+        if(existing) nameInput.title = "Waypoint names cannot be changed";
         const syncSave = () => { Swal.getConfirmButton().disabled = !(existing?.name ?? nameInput.value).trim(); };
         nameInput.addEventListener("input", syncSave);
         syncSave();
@@ -100,7 +100,7 @@
         refresh(); return {record,online:popup.querySelector("#wp-save-online").checked};
       }
     });
-    if (result.isConfirmed && visibilityFailed) await report("Waypoint saved, but its category visibility could not be saved. Change visibility in Info.");
+    if (result.isConfirmed && visibilityFailed) await report("Waypoint loaded, but its category visibility could not be retained. Change visibility in Info.");
     if(result.isConfirmed && result.value?.online)await exportGpxOnline(onlineAdapter(),result.value.record,true);
     return result.isConfirmed;
   }

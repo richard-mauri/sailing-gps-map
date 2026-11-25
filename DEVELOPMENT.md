@@ -332,3 +332,10 @@ Current navigation transfer acceptance supersedes historical manual GPX/JSON fil
 Verify Default to saving online off initially, enable and reload, confirm it persists but save boxes remain unchecked until token set. Test each creation/edit/move/update dialog, manual uncheck, signout/invalid token, blocked preference storage, offline local save and online replacement confirmation. All deletion checkboxes remain unchecked. Verify renamed menus and unchanged waypoint visibility filter behavior. No Worker deployment.
 
 Terminology acceptance: check Maps Search for saved maps/Import and Loaded status, no manual map picker, Tracks/Waypoints/Views loaded selectors and saved management, Save also and Save by default, loaded versus saved acknowledgments, explicit Remove versus Delete and optional combined removal. Existing maps and records remain intact. No Worker update.
+
+
+### Load/Save terminology (current candidate)
+
+Current UI vocabulary (supersedes earlier terminology): Load creates or updates a browser record; Save creates or updates a remote record; Show/Hide affect visibility only; Remove affects loaded records; Delete affects saved records. Loaded collections have Loaded … actions and Browse saved … opens the separate saved collection with Load and Delete. Save also and Save by default retain their existing semantics. Routine UI avoids online/browser/library and Import/Export. Replacement remains explicitly confirmed with Replace. Public saved maps offer Load, never Delete or Save. Internal identifiers, formats and storage keys are unchanged.
+
+Safari acceptance: inspect each loaded selector and action menu; Browse saved tracks/waypoints/views must work with an empty loaded collection. Verify saved-only entries can be loaded or deleted, loaded-only entries saved or removed, Show/Hide leaves both copies unchanged, explicit Replace confirmation and unchecked combined deletion. Verify Maps Load/Remove, Settings access token and Save by default, status/error wording and both appearance modes. No Worker deployment.

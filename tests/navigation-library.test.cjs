@@ -54,7 +54,7 @@ test('online list, replacement, conflict and delete use explicit scoped requests
 
 test('selected export is an action and Learn More links to the fork',()=>{
  const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
- assert.match(app,/<option value="export-online">Export<\/option>/);
+ assert.match(app,/<option value="export-online">Save<\/option>/);
  assert.doesNotMatch(app,/id="info-views-online-export"/);
  assert.match(app,/if \(value==="export-online"\) \{if\(selected\)await exportSelectedOnline\(\);return;\}/);
  assert.match(app,/class="gps-dialog-button info-learn-more" href="https:\/\/github.com\/richard-mauri\/sailing-gps-map" target="_blank" rel="noopener noreferrer"/);
@@ -139,4 +139,11 @@ test("default online save persists only a boolean preference and requires a sess
  const wp=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
  assert.match(wp,/wp-save-online"\).checked=defaultOnlineSave\(\)/);assert.match(wp,/online.checked=defaultOnlineSave\(\)/);
  assert.doesNotMatch(app,/inputValue:defaultOnlineSave\(\)[^;]{0,60}Also delete/);
+});
+
+test('loaded and saved collections use distinct actions',()=>{
+ const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../assets/js/app.js'),'utf8');
+ for(const label of ['Loaded track actions','Loaded waypoint actions','Loaded view actions','Browse saved tracks','Browse saved waypoints','Browse saved views']) assert.ok(app.includes(label),label);
+ assert.doesNotMatch(app, />(?:Import|Export|Saved track actions|Saved view actions)<\/option>/);
+ assert.match(app,/confirmButtonText:"Load",denyButtonText:"Delete"/);
 });

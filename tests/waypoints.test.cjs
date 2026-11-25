@@ -286,7 +286,7 @@ test("waypoint relocation saves directly with valid coordinates and retains iden
 });
 test("waypoint relocation controls use temporary draggable marker and guarded chart gestures",()=>{
  const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8"),app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
- for(const label of ["Create at current position","Move","Export"])assert.ok(app.includes(label));
+ for(const label of ["Create at current position","Move","Save"])assert.ok(app.includes(label));
  assert.match(ui,/draggable:true/);assert.match(ui,/map.removeLayer\(marker\)/);assert.match(ui,/cancel.onclick=cleanup/);assert.match(ui,/Save also/);
 });
 

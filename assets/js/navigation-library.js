@@ -22,25 +22,25 @@
   function validRecord(r,type){return r && r.type===type && UUID.test(r.id) && typeof r.name==="string" && checksum.test(r.checksum);}
   async function request(type,method,path,payload,fetcher,expected,decode){
     if(!TYPES.has(type))throw Error("Unsupported navigation type");
-    if(!token)throw Error("Set an Library access token in Settings first");
-    if(pending)throw Error("A library operation is already in progress");
-    if(payload!==undefined && (typeof payload!=="string" || new TextEncoder().encode(payload).byteLength>limit(type)))throw Error("Invalid or oversized export");
+    if(!token)throw Error("Set an access token in Settings first");
+    if(pending)throw Error("Another operation is already in progress");
+    if(payload!==undefined && (typeof payload!=="string" || new TextEncoder().encode(payload).byteLength>limit(type)))throw Error("Invalid or oversized record");
     pending=true;
     const writing=method!=="GET";
     try{
       let response;
       try{response=await fetcher(ORIGIN+"/navigation/v1/"+type+path,{method,mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",headers:{"Authorization":"Bearer "+token,...(payload!==undefined?{"Content-Type":type==="views"?"application/json":"application/gpx+xml"}:{})},...(payload!==undefined?{body:payload}:{})});}
-      catch(_){throw Error(writing?"No confirmation received. Export or change may have succeeded; do not retry blindly.":"Could not reach Library.");}
+      catch(_){throw Error(writing?"No confirmation received. Save or change may have succeeded; do not retry blindly.":"Could not retrieve saved records.");}
       if(response.status===401){token="";throw Error("Access token rejected. Enter it again in Settings.");}
       if(response.status===409){
         const data=await response.json();
-        const messages={identical:"This record is already saved.",name_conflict:"This name already exists in the library.",duplicate_names:"Multiple records use this name. Delete unwanted duplicates before replacing.",record_changed:"The saved record changed. Reload before replacing."};
+        const messages={identical:"This record is already saved.",name_conflict:"A saved record already uses this name.",duplicate_names:"Multiple records use this name. Delete unwanted duplicates before replacing.",record_changed:"The saved record changed. Reload before replacing."};
         const error=Error(messages[data.error]||"Saved record conflict.");
         error.code=data.error;
         error.records=Array.isArray(data.records)?data.records.filter(r=>validRecord(r,type)):[];
         throw error;
       }
-      if(response.status!==expected)throw Error(response.status>=500 && writing?"Server could not confirm change. Check saved records before retrying.":"Library operation rejected (HTTP "+response.status+").");
+      if(response.status!==expected)throw Error(response.status>=500 && writing?"Server could not confirm change. Check saved records before retrying.":"Operation rejected (HTTP "+response.status+").");
       return await decode(response);
     }finally{pending=false;}
   }

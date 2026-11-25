@@ -189,3 +189,8 @@ Owner-directed UI simplification: manual navigation file pickers and download ac
 The local boolean gpsDefaultOnlineSave preference (default false) is separate from the session-only token. A shared helper preselects optional online save only when a token is present, including view Update. No automatic writes, token persistence or deletion defaults change. Existing online confirmation and local-first semantics retained. Menu labels shortened to Export, Move, Show/Hide, Delete and Update without changing internal action IDs.
 
 Owner-approved terminology separates Loaded (browser) from Saved (library). UI labels/messages change without changing storage keys, transport, or authentication. Maps manual file-picker control and handler removed; existing map parsing/installation retained. Map catalog still public; private navigation routes still authenticated.
+
+
+### Load/Save terminology (current candidate)
+
+Current UI vocabulary (supersedes earlier terminology): Load creates or updates a browser record; Save creates or updates a remote record; Show/Hide affect visibility only; Remove affects loaded records; Delete affects saved records. Loaded collections have Loaded … actions and Browse saved … opens the separate saved collection with Load and Delete. Save also and Save by default retain their existing semantics. Routine UI avoids online/browser/library and Import/Export. Replacement remains explicitly confirmed with Replace. Public saved maps offer Load, never Delete or Save. Internal identifiers, formats and storage keys are unchanged.
