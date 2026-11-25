@@ -47,10 +47,11 @@ Run the CI-equivalent local checks from the repository root:
 
 ```bash
 node --check assets/js/app.js
+node --check assets/js/map-library.js
 node --check service-worker.js
 node --check assets/js/waypoints.js
 node --check assets/js/waypoints-ui.js
-node --test tests/map-view.test.cjs tests/waypoints.test.cjs
+node --test tests/map-view.test.cjs tests/waypoints.test.cjs tests/map-library.test.cjs
 node -e "JSON.parse(require('node:fs').readFileSync('manifest.json','utf8')); console.log('manifest.json: valid JSON')"
 ```
 
@@ -79,7 +80,7 @@ For changes affecting browser behavior, explicitly test a secure-context build i
 
 ## GPS follow bullseye status acceptance (Issue #8 draft PR)
 
-With an unchanged imported NOAA chart or even white map background, verify **black GPS bullseye and no location marker** before location activation. Tap the bullseye and grant location access: the bullseye turns **blue** when GPS is active and the marker appears. In the Info dialog choose **Follow at Edge** or **Continuous Follow**; drag the map a little: the bullseye turns **red with a small pause symbol** to indicate deliberate suspension while the location marker can still update. Tapping red must recenter at the **same zoom** and return to blue. Selecting **Off** while GPS is active must show blue rather than red; the user-selected mode is preserved. If the plugin's stop action is used, the bullseye returns to black without a displayed GPS marker. Check the title/aria label conveys state, including for keyboard/VoiceOver. Do not infer GPS movement-based edge triggering from static indoor Mac testing. On iPhone use a secure HTTPS preview; GPS permission, satellite accuracy and Safari foreground limitations apply. Ensure no new chart-occupying overlay, and no change to stored maps or saved views.
+With an unchanged imported NOAA chart or even white map background, verify **theme-foreground GPS bullseye and no location marker** before location activation. Tap the bullseye and grant location access: the bullseye turns **blue** when GPS is active and the marker appears. In the Info dialog choose **Follow at Edge** or **Continuous Follow**; drag the map a little: the bullseye turns **red with a small pause symbol** to indicate deliberate suspension while the location marker can still update. Tapping red must recenter at the **same zoom** and return to blue. Selecting **Off** while GPS is active must show blue rather than red; the user-selected mode is preserved. If the plugin's stop action is used, the bullseye returns to the theme foreground without a displayed GPS marker. Check the title/aria label conveys state, including for keyboard/VoiceOver. Do not infer GPS movement-based edge triggering from static indoor Mac testing. On iPhone use a secure HTTPS preview; GPS permission, satellite accuracy and Safari foreground limitations apply. Ensure no new chart-occupying overlay, and no change to stored maps or saved views.
 
 Future separate phases requested: a start/stop track recorder, speed readout with clear GPS source/units, and current latitude/longitude (possibly in Info). These are **not** implemented in Issue #8 and need separate design/Issue/owner NEXT.
 
@@ -181,3 +182,27 @@ In Info → Settings verify default-on Automatically show new waypoint types; wi
 
 ### v1.5.0 — Issue #32 / PR #33
 Owner FINISH authorizes the MINOR increment from 1.4.1 to 1.5.0 for Saved Views JSON transfer, consolidated map controls and automatic single-category waypoint visibility. Synchronize semantic version assertion and app.js Workbox revision 11.24.26.16. Prior exact head 457a8801452081bd613f4dba305abe193b0913b1 passed CI #404. Final exact-head CI and merge evidence belong in PR #33. Owner tested intermediate Safari builds and requested refinements; final corrected browser acceptance was not separately reported. No data clearing, schema migration, tag or release creation.
+
+## Issue #34 — online map library acceptance
+Owner Mac Safari proved the Worker catalog HTTP 200 and NOAA fetch 58,594,534 bytes after direct GitHub CORS failure. On branch preview open Maps, Load online maps, verify both names and sizes, download NOAA then USGS (186,115,818 bytes), check progress, checksum and successful local install. Reload and reopen offline; select each downloaded chart, verify existing maps, GPS, tracks and waypoints. Cancel during download or verification, close Info, disconnect network and retry; failed downloads must not install anything. Test actual normal iPhone Safari including the larger USGS memory/storage load; Web Crypto uses whole-file memory. Browser storage estimate is not a guarantee. Never clear site data. No Worker or GitHub release changes required for the tested catalog. Future archive additions require pinned digest review and app manifest update. Existing local import remains available.
+
+### Duplicate prevention and Info style acceptance
+Owner Mac Safari verified online NOAA installation and observed duplicate names. Test catalog load with preexisting local NOAA/USGS files, exact Installed labels and disabled download, same-size different-content archive, deletion of one disposable duplicate, and catalog reload. Existing duplicates are retained. Test light/dark OS appearance, all seven Info sections, native file activation, select focus, disabled buttons, keyboard/touch and narrow Safari viewport; no changes to chart pixels; subsequent refinements style the instrument. Sequential whole-file hashing may take time and memory on iPhone; verify with both archives. Cancel/close during checking must not install a map.
+
+### Dialog audit acceptance
+Owner confirmed checksum duplicate prevention on Mac and reported permanent teal button highlight, Info closure between installations and inconsistent Delete map modal. Verify neutral enabled button resting states, hover/focus teal, disabled state and red destructive actions. Install both archives sequentially without reopening Info, verify installed selector refresh and inline failure/success messages. Inspect map deletion (cancel without deleting), URL map download/update, GPS warnings, track save/delete/discard, saved view save/rename/replace/delete, waypoint add/edit/inspect/export/delete, credits, validation errors and toasts in both appearance modes. Native Safari pickers remain native. Confirm storage write cannot be cancelled mid-commit and existing data remains intact. No automatic deletion.
+
+### Navigation chrome acceptance
+Owner Mac Safari confirmed restyled waypoint inspection; requested Homepage ambient glow and matching GPS instrument. Verify two subtle glows on dialogs, instrument and drawer, both system themes; check live/acquiring/stale/off status, recording indicator, unchanged speed/position/track metrics and native scale, compass rotation, zoom disabled states, GPS active/follow suspended colors, right-edge drawer hover/touch and narrow/landscape iPhone. Ensure charts and map interaction unchanged; offline reload retains styles. Compact instrument keeps distance and elapsed time in the existing combined summary to minimize obstruction.
+
+### Final contrast and waypoint eligibility acceptance
+Owner Mac screenshots confirm ambient dialog and instrument styling; reported unnamed waypoint Save enabled, red compass and black inactive bullseye. Verify blank/whitespace names disable Save, typing enables and clearing disables, existing valid names enable on edit. Verify teal compass and legible inactive LocateControl icon in both themes, blue active/amber following/red suspended and pause badge unchanged. Existing preConfirm validation remains.
+
+### Instrument visibility acceptance
+Toggle the new circular gauge between visible (teal) and hidden (neutral), verify the entire instrument including compass/scale disappears, then reload to verify preference persistence. Restore it while GPS or track recording is active and confirm current readings, recording state and compass/scale are intact. Check keyboard/touch and landscape iPhone drawer scrolling; verify offline operation and storage-denied fallback. Hiding the panel intentionally hides its REC readout but does not stop recording.
+
+### Movable instrument and glow acceptance
+Verify stronger teal glow and translucent sections in light/dark Safari, drag the grip on Mac/iPhone, clamp at edges, rotate/re-size, hide/show, reload, reset in Settings, and use keyboard arrows. Verify chart does not pan or suspend GPS following during drag; scale, compass and recording remain current. Check narrow landscape and safe-area boundaries. Regression fixtures cover bounds, normalized persistence, resizing, keyboard and reset; browser pointer behavior remains owner acceptance.
+
+### v1.6.0 FINISH — Issue #34 / PR #35
+Owner FINISH authorizes MINOR 1.5.0 → 1.6.0 for online map library, duplicate prevention, suite chrome, and movable/hideable instrument. Synchronize version assertion and app.js cache revision 11.24.26.23. Pre-version CI #513 passed at 970bc8e. Final exact-head CI and merge evidence recorded in PR #35. Full USGS download, final drag/touch, offline and iPhone acceptance not separately reported; owner authorized FINISH. No tag/release or separate deployment operation.

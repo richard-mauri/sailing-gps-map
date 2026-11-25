@@ -532,3 +532,334 @@ th, td {
 .gps-panel-values { flex: 1; min-width: 0; }
 .gps-panel-top .gps-panel-rec { margin: 0; white-space: nowrap; }
 @media (max-height: 350px) { .map-control-panel { gap: 4px; padding: 4px; } .map-control-panel .chart-zoom-control { gap: 4px; } }
+
+/* Local adaptation of Homepage shared/ui/design.css and buttons.css,
+   merged Homepage main 96c77cfeb6e1089c9dea966147ab844af42c5b68.
+   Local tokens keep all application chrome offline; chart pixels unchanged. */
+.gps-suite-dialog, .gps-status-panel, .map-control-drawer, #save-map-button {
+  --suite-font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --suite-bg: #0e161c; --suite-surface: #19262f; --suite-text: #eef5f7;
+  --suite-muted: #a1b1ba; --suite-line: #344a53; --suite-accent: #71d9d5;
+  --suite-radius: 12px;
+  --suite-glow: rgba(48,200,184,.12);
+  --suite-instrument-bg: #07131b;
+  --suite-live: #65dec1; --suite-warn: #ffc483; --suite-danger: #ff9d9d;
+  --suite-gps-blue: #82c7ff; --suite-gps-follow: #ffc483;
+  color-scheme: dark;
+}
+.gps-suite-dialog {
+
+  font-family: var(--suite-font);
+  background: var(--suite-bg); color: var(--suite-text);
+  border: 1px solid var(--suite-line); border-radius: 17px;
+  box-shadow: 0 24px 65px rgba(0,0,0,.45);
+}
+@media (prefers-color-scheme: light) {
+  .gps-suite-dialog, .gps-status-panel, .map-control-drawer, #save-map-button {
+    --suite-bg: #f5f8f8; --suite-surface: #e9f0f2; --suite-text: #172832;
+    --suite-muted: #536b75; --suite-line: #c7d6da; --suite-accent: #126b77;
+    --suite-glow: rgba(12,147,150,.12);
+    --suite-instrument-bg: #edf4f3;
+    --suite-live: #126b57; --suite-warn: #8c4c08; --suite-danger: #a52b36;
+    --suite-gps-blue: #2074b6; --suite-gps-follow: #96510d;
+    color-scheme: light;
+  }
+}
+.compact-info-popup.suite-ui .info-title {
+  color: var(--suite-text); font: 700 23px/1.15 var(--suite-font); letter-spacing: -.025em;
+}
+.compact-info-popup.suite-ui .swal2-html-container,
+.compact-info-popup.suite-ui .track-saved-manager { color: var(--suite-text); font: 400 15px/1.5 var(--suite-font); }
+.compact-info-popup.suite-ui .compact-info-header,
+.compact-info-popup.suite-ui .swal2-footer,
+.compact-info-popup.suite-ui small { color: var(--suite-muted); font: 400 12px/1.4 var(--suite-font); }
+.compact-info-popup.suite-ui a { color: var(--suite-accent); }
+.compact-info-popup.suite-ui .swal2-close { color: var(--suite-muted); min-width:44px; min-height:44px; }
+.compact-info-popup.suite-ui .info-section {
+  background: var(--suite-surface); border: 1px solid var(--suite-line);
+  border-radius: var(--suite-radius); margin: 6px 0;
+}
+.compact-info-popup.suite-ui .info-section > summary {
+  color: var(--suite-text); font: 650 15px/22px var(--suite-font);
+  padding: 11px 12px; min-height:44px;
+}
+.compact-info-popup.suite-ui .info-section > summary::marker { color:var(--suite-accent); }
+.compact-info-popup.suite-ui .info-section[open] > summary { border-bottom-color:var(--suite-line); }
+.compact-info-popup.suite-ui .info-section-body { padding: 10px; }
+.compact-info-popup.suite-ui .track-saved-manager { gap: 8px; }
+.compact-info-popup.suite-ui .info-setting-row { gap:8px; margin-bottom:8px; }
+.compact-info-popup.suite-ui .compact-info-form label:not(.gpx-picker-button) {
+  color:var(--suite-text); font:600 14px/1.35 var(--suite-font);
+}
+.compact-info-popup.suite-ui .compact-info-form select,
+.compact-info-popup.suite-ui .compact-info-form button,
+.compact-info-popup.suite-ui .gpx-picker-button,
+.compact-info-popup.suite-ui .swal2-actions button {
+  box-sizing:border-box; min-height:44px; border:1px solid var(--suite-line);
+  border-radius:9px; background:var(--suite-bg); color:var(--suite-text);
+  font:650 14px/1.35 var(--suite-font); padding:9px 13px;
+}
+.compact-info-popup.suite-ui .compact-info-form select { font-weight:600; font-size:16px; }
+.compact-info-popup.suite-ui .compact-info-form button,
+.compact-info-popup.suite-ui .gpx-picker-button,
+.compact-info-popup.suite-ui .swal2-actions button {
+  appearance:none; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,.14);
+  transition:border-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.compact-info-popup.suite-ui .library-heading {
+  border-top:1px solid var(--suite-line); padding-top:12px; margin-top:4px;
+  color:var(--suite-accent)!important; font-weight:700!important;
+}
+.compact-info-popup.suite-ui .compact-info-form button:disabled,
+.compact-info-popup.suite-ui .compact-info-form select:disabled,
+.compact-info-popup.suite-ui .gpx-picker-button:has(input:disabled) { opacity:.58; cursor:default; }
+.compact-info-popup.suite-ui button:not(:disabled):hover,
+.compact-info-popup.suite-ui .gpx-picker-button:not(:has(input:disabled)):hover {
+  color:var(--suite-accent); border-color:var(--suite-accent);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--suite-accent) 22%,transparent);
+}
+.compact-info-popup.suite-ui button:focus-visible,
+.compact-info-popup.suite-ui select:focus-visible,
+.compact-info-popup.suite-ui summary:focus-visible,
+.compact-info-popup.suite-ui .gpx-picker-button:focus-within {
+  outline:2px solid var(--suite-accent); outline-offset:2px;
+}
+.compact-info-popup.suite-ui .gpx-import-result,
+.compact-info-popup.suite-ui #map-library-status { color:var(--suite-muted); font:400 13px/1.4 var(--suite-font); overflow-wrap:anywhere; }
+.compact-info-popup.suite-ui input[type=checkbox],
+.compact-info-popup.suite-ui progress { accent-color:var(--suite-accent); }
+.compact-info-popup.suite-ui progress { width:100%; }
+.compact-info-popup.suite-ui [hidden] { display:none!important; }
+@media (prefers-reduced-motion:reduce) {
+  .compact-info-popup.suite-ui button,.compact-info-popup.suite-ui .gpx-picker-button { transition:none; }
+}
+
+/* Shared dialog chrome, including confirmation, input, waypoint and toast. */
+.gps-suite-dialog .swal2-title { color:var(--suite-text); font:700 23px/1.2 var(--suite-font); letter-spacing:-.025em; }
+.gps-suite-dialog .swal2-html-container { color:var(--suite-text); font:400 15px/1.5 var(--suite-font); }
+.gps-suite-dialog .swal2-footer { color:var(--suite-muted); border-color:var(--suite-line); font:400 12px/1.4 var(--suite-font); }
+.gps-suite-dialog a { color:var(--suite-accent); }
+.gps-suite-dialog .swal2-close { color:var(--suite-muted); min-width:44px; min-height:44px; }
+.gps-suite-dialog .swal2-close:hover { color:var(--suite-accent); }
+.gps-suite-dialog .swal2-actions { gap:8px; flex-wrap:wrap; }
+.gps-suite-dialog .gps-dialog-button,
+.gps-suite-dialog .waypoint-editor button {
+  appearance:none; box-sizing:border-box; min-height:44px; padding:9px 13px;
+  border:1px solid var(--suite-line); border-radius:9px;
+  background:var(--suite-surface); color:var(--suite-text);
+  font:650 14px/1.35 var(--suite-font); cursor:pointer;
+  transition:border-color .15s ease,color .15s ease,box-shadow .15s ease;
+}
+.gps-suite-dialog .gps-dialog-danger { color:var(--suite-danger); border-color:var(--suite-danger); }
+.gps-suite-dialog { --suite-danger:#ff9d9d; }
+@media(prefers-color-scheme:light){.gps-suite-dialog{--suite-danger:#a52b36;}}
+.gps-suite-dialog .gps-dialog-button:not(:disabled):hover,
+.gps-suite-dialog .waypoint-editor button:not(:disabled):hover {
+  color:var(--suite-accent);border-color:var(--suite-accent);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--suite-accent) 22%,transparent);
+}
+.gps-suite-dialog .gps-dialog-danger:not(:disabled):hover {
+  color:var(--suite-danger);border-color:var(--suite-danger);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--suite-danger) 25%,transparent);
+}
+.gps-suite-dialog .gps-dialog-button:disabled { opacity:.58;cursor:default; }
+.gps-suite-dialog .gps-dialog-button:focus-visible,
+.gps-suite-dialog .swal2-close:focus-visible,
+.gps-suite-dialog .waypoint-editor :focus-visible,
+.gps-suite-dialog .swal2-input:focus-visible {
+  outline:2px solid var(--suite-accent);outline-offset:2px;
+}
+.gps-suite-dialog .swal2-input,
+.gps-suite-dialog .swal2-textarea,
+.gps-suite-dialog .waypoint-editor input,
+.gps-suite-dialog .waypoint-editor select,
+.gps-suite-dialog .waypoint-editor textarea {
+  box-sizing:border-box;min-height:44px;border:1px solid var(--suite-line);
+  border-radius:9px;background:var(--suite-bg);color:var(--suite-text);
+  font:400 16px/1.35 var(--suite-font);padding:9px 12px;
+}
+.gps-suite-dialog .waypoint-editor textarea {min-height:88px;}
+.gps-suite-dialog .swal2-input-label,.gps-suite-dialog .waypoint-editor label {color:var(--suite-text);font:600 14px/1.35 var(--suite-font);}
+.gps-suite-dialog .swal2-validation-message {background:var(--suite-surface);color:var(--suite-danger);font:400 14px/1.4 var(--suite-font);}
+.gps-suite-dialog.swal2-toast .swal2-title,.gps-suite-dialog.swal2-toast .swal2-html-container {font:600 14px/1.4 var(--suite-font)!important;}
+.gps-suite-dialog .swal2-timer-progress-bar {background:var(--suite-accent);}
+.compact-info-popup.suite-ui .swal2-actions .gps-dialog-button {color:var(--suite-text);border-color:var(--suite-line);}
+.compact-info-popup.suite-ui .swal2-actions .gps-dialog-button:not(:disabled):hover {color:var(--suite-accent);border-color:var(--suite-accent);}
+@media(prefers-reduced-motion:reduce){.gps-suite-dialog .gps-dialog-button{transition:none;}}
+
+/* Homepage's two soft teal glows, adapted to compact chrome using static
+   radial gradients. No extra DOM, animation, network request or chart overlay. */
+.gps-suite-dialog,
+.gps-status-panel,
+.map-control-panel {
+  background:
+    radial-gradient(ellipse at 100% 0%, var(--suite-glow) 0%, transparent 65%),
+    radial-gradient(ellipse at 0% 100%, var(--suite-glow) 0%, transparent 62%),
+    var(--suite-instrument-bg);
+}
+/* Compact navigation instrument: existing units, compass and real scale
+   preserved. Do not enlarge the map obstruction on narrow iPhone screens. */
+.gps-status-panel {
+  color:var(--suite-text); font:400 12px/1.45 var(--suite-font);
+  padding:8px 11px; border:1px solid var(--suite-line); border-radius:var(--suite-radius);
+  box-shadow:0 3px 14px rgba(0,0,0,.32);
+  font-variant-numeric:tabular-nums;
+}
+.gps-panel-top {align-items:center;gap:3px 12px;}
+.gps-panel-status {
+  display:inline-flex;align-items:center;gap:6px;
+  color:var(--suite-muted);font:600 11px/1.35 var(--suite-font);
+}
+.gps-panel-status::before {
+  content:"";width:7px;height:7px;flex:none;border-radius:50%;background:currentColor;
+}
+.gps-status-panel.gps-live .gps-panel-status {color:var(--suite-live);}
+.gps-status-panel.gps-acquiring .gps-panel-status {color:var(--suite-warn);}
+.gps-status-panel.gps-stale .gps-panel-status {color:var(--suite-danger);font-weight:700;}
+.gps-panel-reading {color:var(--suite-muted);font-size:11px;font-weight:600;}
+.gps-panel-speed {color:var(--suite-text);font-size:23px;font-weight:700;letter-spacing:-.03em;}
+.gps-panel-position {color:var(--suite-muted);font-size:11px;margin-top:3px;}
+.gps-panel-track-summary {
+  color:var(--suite-text);font-size:13px;font-weight:650;margin-top:6px;
+  border-top:1px solid var(--suite-line);padding-top:5px;
+}
+.gps-panel-rec {color:var(--suite-danger);}
+.gps-panel-body {gap:9px;}
+.gps-scale-slot {margin-top:6px;}
+.gps-scale-slot .leaflet-control-scale-line {
+  color:var(--suite-text);border-color:var(--suite-accent);background:transparent;
+  font:600 10px/1.2 var(--suite-font);text-shadow:none;
+}
+.gps-status-panel .map-north-indicator {border-color:var(--suite-line);background:var(--suite-surface);}
+.gps-status-panel .map-north-needle {color:var(--suite-accent);font:700 13px/1 var(--suite-font);}
+@media(max-width:430px){
+  .gps-status-panel{padding:6px 8px;max-width:72vw;min-width:0;}
+  .gps-panel-speed{font-size:20px;}
+  .gps-panel-position{font-size:10px;}
+  .gps-panel-track-summary{font-size:12px;}
+  .gps-panel-top{gap:3px 8px;}
+  .gps-panel-body{gap:6px;}
+}
+@media(max-height:350px){
+  .gps-status-panel{padding:5px 8px;}
+  .gps-panel-speed{font-size:19px;}
+  .gps-panel-track-summary{margin-top:3px;padding-top:3px;}
+}
+/* Map drawer: existing 56px controls and thin retractable tab retained. */
+.map-control-panel {border:1px solid var(--suite-line);box-shadow:0 3px 14px rgba(0,0,0,.28);}
+.map-control-drawer .map-control-tab,
+.map-control-drawer .chart-zoom-btn,
+.map-control-drawer .leaflet-bar a {
+  color:var(--suite-text);background:var(--suite-surface);
+  border:1px solid var(--suite-line);box-sizing:border-box;
+}
+.map-control-drawer .leaflet-bar,
+.map-control-drawer .chart-zoom-btn {box-shadow:0 2px 6px rgba(0,0,0,.28);}
+.map-control-drawer .file-control-btn {color:var(--suite-text);}
+.map-control-drawer .map-control-tab:hover,
+.map-control-drawer .chart-zoom-btn:not(:disabled):hover,
+.map-control-drawer .leaflet-bar a:hover {
+  color:var(--suite-accent);border-color:var(--suite-accent);
+  background:var(--suite-surface);
+}
+.map-control-drawer .map-control-tab:focus-visible,
+.map-control-drawer .chart-zoom-btn:focus-visible,
+.map-control-drawer .leaflet-bar a:focus-visible {
+  outline:2px solid var(--suite-accent);outline-offset:2px;
+}
+.map-control-drawer .chart-zoom-btn:disabled {
+  color:var(--suite-muted);background:var(--suite-surface);opacity:.45;
+}
+.map-control-drawer .leaflet-control-locate.active a {color:var(--suite-gps-blue);}
+.map-control-drawer .leaflet-control-locate.active.following a {color:var(--suite-gps-follow);}
+.map-control-drawer .leaflet-control-locate.gps-follow-suspended.active a,
+.map-control-drawer .leaflet-control-locate.gps-follow-suspended.active.following a {color:var(--suite-danger);}
+.map-control-drawer .leaflet-control-locate.gps-follow-suspended.active a::after {
+  background:var(--suite-danger);color:var(--suite-instrument-bg);
+}
+#save-map-button {
+  background:var(--suite-surface);color:var(--suite-text);
+  border:1px solid var(--suite-line);border-radius:9px;min-height:44px;
+  font:650 14px/1.35 var(--suite-font);
+}
+#save-map-button:hover {color:var(--suite-accent);border-color:var(--suite-accent);}
+#save-map-button:focus-visible {outline:2px solid var(--suite-accent);outline-offset:2px;}
+
+/* LocateControl styles its nested icon independently of the anchor. Set the
+   plugin's own variables so all glyphs remain legible in both themes. */
+.map-control-drawer .leaflet-control-locate {
+  --locate-control-icon-color:var(--suite-text);
+  --locate-control-active-color:var(--suite-gps-blue);
+  --locate-control-following-color:var(--suite-gps-follow);
+}
+.map-control-drawer .leaflet-control-locate:not(.active) a:hover .leaflet-locate-icon {color:var(--suite-accent);}
+.map-control-drawer .leaflet-control-locate.gps-follow-suspended.active {
+  --locate-control-active-color:var(--suite-danger);
+  --locate-control-following-color:var(--suite-danger);
+}
+
+/* Instrument visibility is independent of GPS activation. Preserve the
+   existing drawer and scale node rather than removing any Leaflet control. */
+.gps-status-panel[hidden] { display: none !important; }
+.map-control-drawer .gps-instrument-toggle {
+  appearance:none;box-sizing:border-box;flex:0 0 56px;width:56px;height:56px;
+  padding:0;display:grid;place-items:center;border-radius:50%;
+  background:var(--suite-surface);color:var(--suite-text);
+  border:1px solid var(--suite-line);box-shadow:0 2px 6px rgba(0,0,0,.28);
+  cursor:pointer;touch-action:manipulation;
+}
+.map-control-drawer .gps-instrument-toggle[aria-pressed="true"] {
+  color:var(--suite-accent);border-color:var(--suite-accent);
+}
+@media(hover:hover){
+  .map-control-drawer .gps-instrument-toggle:hover {
+    color:var(--suite-accent);border-color:var(--suite-accent);
+    box-shadow:0 0 0 2px color-mix(in srgb,var(--suite-accent) 22%,transparent);
+  }
+}
+.map-control-drawer .gps-instrument-toggle:focus-visible {
+  outline:2px solid var(--suite-accent);outline-offset:2px;
+}
+/* Allow all five controls to be reached by scrolling on short screens. */
+.map-control-panel { box-sizing:border-box; max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.map-control-panel > * { flex-shrink:0; }
+
+/* More visible suite illumination on small surfaces, with translucent
+   section panels over the opaque dialog (never over the chart itself). */
+.gps-suite-dialog,.gps-status-panel,.map-control-drawer {
+  --suite-glow:rgba(48,200,184,.28);
+  --suite-glow-secondary:rgba(48,200,184,.22);
+  --suite-section-surface:rgba(25,38,47,.55);
+}
+@media(prefers-color-scheme:light){
+  .gps-suite-dialog,.gps-status-panel,.map-control-drawer {
+    --suite-glow:rgba(12,147,150,.22);
+    --suite-glow-secondary:rgba(12,147,150,.16);
+    --suite-section-surface:rgba(233,240,242,.64);
+  }
+}
+.gps-suite-dialog,.gps-status-panel,.map-control-panel {
+  background:
+    radial-gradient(ellipse at 100% 0%,var(--suite-glow) 0%,transparent 95%),
+    radial-gradient(ellipse at 0% 100%,var(--suite-glow-secondary) 0%,transparent 90%),
+    var(--suite-instrument-bg);
+}
+.compact-info-popup.suite-ui .info-section {background:var(--suite-section-surface);}
+/* A dedicated drag grip avoids treating ordinary chart gestures as moves. */
+.gps-status-panel {
+  --instrument-safe-left:env(safe-area-inset-left,0px);
+  --instrument-safe-right:env(safe-area-inset-right,0px);
+  --instrument-safe-top:env(safe-area-inset-top,0px);
+  --instrument-safe-bottom:env(safe-area-inset-bottom,0px);
+}
+.gps-panel-drag-handle {
+  appearance:none;display:grid;place-items:center;width:100%;height:20px;
+  margin:-3px 0 2px;padding:0;background:transparent;border:0;
+  cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+}
+.gps-panel-drag-handle span {
+  width:30px;height:4px;border-radius:4px;background:var(--suite-muted);
+}
+.gps-panel-drag-handle:hover span {background:var(--suite-accent);}
+.gps-panel-drag-handle:focus-visible {outline:2px solid var(--suite-accent);outline-offset:1px;}
+.gps-instrument-dragging .gps-panel-drag-handle {cursor:grabbing;}

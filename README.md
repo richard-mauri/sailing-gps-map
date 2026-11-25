@@ -75,10 +75,23 @@ For GPX import, use the separate **Import track GPX** or **Import waypoint GPX**
 
 The Info saved-track distance and duration appear directly beneath the selected track. GPX import buttons report the import result beneath the corresponding control.
 
-Info starts with six collapsed sections: Maps, GPS & Orientation, Track Recording, Saved Tracks, Waypoints and Settings. Open any combination of sections; collapsing a section does not stop GPS or track recording. Import Map is in Maps.
+Info starts with seven collapsed sections: Maps, GPS & Orientation, Track Recording, Saved Tracks, Waypoints, Saved Views and Settings. Open any combination of sections; collapsing a section does not stop GPS or track recording. Import Map is in Maps.
 
 Info also includes Saved Views for Go, Save current, Replace, Rename, Delete and JSON transfer. Saved Views is available exclusively in Info. Export Views JSON saves a portable backup; Import Views JSON merges into the existing eight slots, skipping duplicate names (case-insensitive) or identical viewports and rejecting excess/invalid entries.
 
-The right-edge tab reveals Info, GPS and zoom controls. Hover with a mouse or tap on a touchscreen; tap the chart or wait five seconds when not interacting to retract. The bottom-left instrument panel includes the true-north indicator and active REC badge.
+The right-edge tab reveals Info, GPS, instrument visibility and zoom controls. Hover with a mouse or tap on a touchscreen; tap the chart or wait five seconds when not interacting to retract. The bottom-left instrument panel includes the true-north indicator and active REC badge.
 
 Settings → Automatically show new waypoint types defaults on. Successfully adding a waypoint switches the visibility selector to its category, including when Show all was selected. Disable this preference for manual visibility only. Editing, cancelling and GPX importing do not change visibility.
+
+### Online Map Library (v1.6.0)
+In Info → Maps, select Load online maps, choose a verified NOAA or USGS archive, then Download & Install. Sizes appear in the selector. Internet is needed only during catalog retrieval and download; cancel before installation to leave existing maps unchanged. The app checks the downloaded byte count and SHA-256 before using the normal local PMTiles import. Use normal Safari; browser storage limits apply. Downloaded maps remain local to this browser origin. Local Import Map continues to work offline.
+
+The online library checks existing stored map contents, including local imports, and marks identical archives Installed. Download is disabled for an exact match; existing duplicates are never removed automatically. Info follows the system light/dark appearance using locally bundled Homepage-inspired styling.
+
+After an online installation the Maps dialog stays open, marks the archive Installed and selects the next available map. All application-owned SweetAlert dialogs use the same offline Homepage-derived appearance; ordinary buttons have neutral resting states and teal hover/focus, destructive actions remain red.
+
+The navigation instrument, compass, scale, retractable map controls and dialogs share the locally bundled Homepage palette and subtle ambient teal illumination, following the system appearance. GPS status, recording, speed/distance units and map data remain unchanged.
+
+The circular gauge button in the right-edge map controls shows or hides the entire navigation instrument, including compass and scale. The visibility preference defaults to shown and is remembered per browser. GPS tracking and recording continue normally when hidden.
+
+Drag the small grip at the top of the navigation instrument to reposition it. The position is remembered locally, and Settings → Reset Instrument Position restores the original lower-left location. The focused grip also accepts arrow keys.

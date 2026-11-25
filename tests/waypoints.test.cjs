@@ -220,7 +220,9 @@ test("new waypoint editor reveals category only after successful create, not can
   const actualW={...W,create(fields,key,created){return W.create(fields,key||"id"+(++id),created||time);}};
   const context={W:actualW,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){context.state=W.read(s);},
     Swal:{getPopup(){return {querySelector:k=>inputs[k]};},showValidationMessage(){},async fire(opts){return {isConfirmed:!cancel && opts.preConfirm()===true};}}};
-  vm.runInNewContext(ui.slice(start,end)+";globalThis.editWaypoint=edit;",context);
+  const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+  const dialogSource=app.slice(app.indexOf("function gpsDialog("),app.indexOf("const app ="));
+  vm.runInNewContext(dialogSource+"\n"+ui.slice(start,end)+";globalThis.editWaypoint=edit;",context);
   await context.editWaypoint({lat:38,lon:-121});
   assert.equal(W.readFilter(s),"none");assert.equal(W.read(s).records.length,0);
   cancel=false;s.fail=true;
@@ -249,4 +251,37 @@ test("visibility selector has only the original fixed choices", () => {
   assert.equal(Object.keys(W.categories).length,5);
   assert.equal((ui.match(/visibility\.add\(/g)||[]).length,1);
   assert.doesNotMatch(ui,/visibleCategories/);
+});
+
+test("waypoint Save is disabled for blank or whitespace-only names, including edits",async()=>{
+  const vm=require("node:vm");
+  const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+  const start=ui.indexOf("  async function edit("),end=ui.indexOf("  async function inspect(",start);
+  const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+  const dialogSource=app.slice(app.indexOf("function gpsDialog("),app.indexOf("const app ="));
+  const s=storage(); const button={disabled:false}; let listener;
+  const name={value:"",addEventListener(event,fn){assert.equal(event,"input");listener=fn;}};
+  const inputs={"#wp-name":name,"#wp-coordinates":{},"#wp-category":{add(){}},"#wp-notes":{}};
+  let editing=false;
+  const ctx={W,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){ctx.state=W.read(s);},Option:function(){},
+    Swal:{getPopup(){return {querySelector:k=>inputs[k]};},getConfirmButton(){return button;},async fire(opts){
+      opts.didOpen();assert.equal(button.disabled,!editing);
+      for(const [value,disabled] of [["  ",true],["Anchor",false],["",true],["Renamed",false]]){
+        name.value=value;listener();assert.equal(button.disabled,disabled);
+      }
+      return {isConfirmed:false};
+    }}};
+  vm.runInNewContext(dialogSource+"\n"+ui.slice(start,end)+";globalThis.editWaypoint=edit;",ctx);
+  await ctx.editWaypoint({lat:38,lon:-121});
+  assert.equal(W.read(s).records.length,0);
+  W.save(s,W.read(s),record("a"));editing=true;
+  await ctx.editWaypoint(null,"a");assert.equal(W.read(s).records[0].name,"Anchor");
+});
+test("compass and LocateControl glyphs use suite contrast tokens",()=>{
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\.gps-status-panel \.map-north-needle \{color:var\(--suite-accent\)/);
+  assert.match(css,/--locate-control-icon-color:var\(--suite-text\)/);
+  assert.match(css,/--locate-control-active-color:var\(--suite-gps-blue\)/);
+  assert.match(css,/--locate-control-following-color:var\(--suite-gps-follow\)/);
+  assert.match(css,/\.map-control-drawer \.leaflet-control-locate\.gps-follow-suspended\.active \{\s*--locate-control-active-color:var\(--suite-danger\)/);
 });

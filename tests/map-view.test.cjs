@@ -689,7 +689,7 @@ test('Info sample wording and zero-fix Discard visibility reflect the idle state
 });
 
 test('Info displays a semantic version rather than an upstream calendar build', () => {
-  assert.match(appSource, /version: "1\.5\.0"/);
+  assert.match(appSource, /version: "1\.6\.0"/);
   assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
   assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
 });
@@ -999,7 +999,8 @@ function mapImportHarness(failStage, errorName = "QuotaExceededError") {
     hideLoader() {calls.push("hide");},
     formatSize: bytes => bytes + " bytes"
   };
-  vm.runInNewContext(source + "\n;globalThis.importMap = saveMap;", context);
+  const dialogSource = appSource.slice(appSource.indexOf("function gpsDialog("), appSource.indexOf("const app ="));
+  vm.runInNewContext(dialogSource + "\n" + source + "\n;globalThis.importMap = saveMap;", context);
   return {run: () => context.importMap({size:186100000},"Sample"),calls,saved};
 }
 test("PMTiles import hides loader on metadata, header, vector and storage failures", async () => {
@@ -1214,4 +1215,83 @@ test("drawer hover, touch, timeout, chart interaction and keyboard preserve the 
   events.keydown({key:"Escape",preventDefault(){},stopPropagation(){}});
   assert.equal(panel.hidden,true);assert.equal(document.activeElement,tab);
   assert.equal(attrs["aria-expanded"],"false");
+});
+
+test("suite navigation chrome preserves live data, status semantics and offline rendering",()=>{
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\.gps-suite-dialog,\s*\.gps-status-panel,\s*\.map-control-panel\s*\{\s*background:\s*radial-gradient/);
+  assert.match(css,/--suite-glow: rgba\(48,200,184,\.12\)/);
+  assert.match(css,/--suite-glow: rgba\(12,147,150,\.12\)/);
+  assert.match(css,/\.gps-status-panel\.gps-live \.gps-panel-status/);
+  assert.match(css,/\.gps-status-panel\.gps-stale \.gps-panel-status/);
+  assert.match(css,/\.map-control-drawer \.leaflet-control-locate\.gps-follow-suspended\.active a/);
+  assert.match(css,/\.gps-scale-slot \.leaflet-control-scale-line/);
+  assert.doesNotMatch(css,/@import\s+url/);
+  const begin=appSource.indexOf("function updateGpsPanel()"),end=appSource.indexOf("function receiveGpsFix(",begin);
+  const elements=new Map(),classes=new Map();
+  const panel={querySelector(k){if(!elements.has(k))elements.set(k,{});return elements.get(k);},classList:{toggle(k,v){classes.set(k,v);}}};
+  let info={status:"GPS live",speed:"4.5",position:"38 N"};
+  const ctx={document:{querySelector:()=>panel},gpsPanelData:()=>info,displayedTrackSummary:()=>"12.53 mi · 35m 08s",trackState:"idle"};
+  vm.runInNewContext(appSource.slice(begin,end)+";globalThis.render=updateGpsPanel;",ctx);
+  ctx.render();assert.equal(classes.get("gps-live"),true);assert.equal(classes.get("gps-stale"),false);
+  assert.equal(elements.get(".gps-panel-speed").textContent,"4.5");
+  assert.equal(elements.get(".gps-panel-track-summary").textContent,"12.53 mi · 35m 08s");
+  info={status:"GPS stale · 1m old",speed:"—",position:"38 N"};
+  ctx.render();assert.equal(classes.get("gps-stale"),true);assert.equal(classes.get("gps-live"),false);
+  assert.equal(elements.get(".gps-panel-speed").textContent,"—");
+  info={status:"Acquiring GPS",speed:"—",position:"—"};ctx.render();assert.equal(classes.get("gps-acquiring"),true);
+  info={status:"GPS off",speed:"—",position:"—"};ctx.render();assert.equal(classes.get("gps-acquiring"),false);
+});
+
+test("instrument visibility defaults on, persists, and never removes navigation controls",()=>{
+  const start=appSource.indexOf("function bindGpsPanelVisibility("),end=appSource.indexOf("function installMapControlDrawer()",start);
+  const ctx={};vm.runInNewContext(appSource.slice(start,end),ctx);
+  const values=new Map([["gpsSavedTracks","unchanged"]]);
+  const storage=()=>({getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)});
+  const make=()=>{const attrs={},events={},button={setAttribute(k,v){attrs[k]=v;},addEventListener(k,f){events[k]=f;}},instrument={id:"gps-navigation-instrument"};return {attrs,events,button,instrument};};
+  const first=make();ctx.bindGpsPanelVisibility(first.button,first.instrument,storage);
+  assert.equal(first.instrument.hidden,false);assert.equal(first.attrs["aria-pressed"],"true");
+  assert.equal(first.attrs["aria-controls"],"gps-navigation-instrument");
+  first.events.click();assert.equal(first.instrument.hidden,true);assert.equal(first.attrs["aria-pressed"],"false");
+  assert.equal(values.get("gpsInstrumentVisible"),"false");assert.equal(values.get("gpsSavedTracks"),"unchanged");
+  const second=make();ctx.bindGpsPanelVisibility(second.button,second.instrument,storage);
+  assert.equal(second.instrument.hidden,true);second.events.click();assert.equal(second.instrument.hidden,false);
+  assert.equal(values.get("gpsInstrumentVisible"),"true");
+  const blocked=make();ctx.bindGpsPanelVisibility(blocked.button,blocked.instrument,()=>{throw Error("blocked");});
+  assert.equal(blocked.instrument.hidden,false);blocked.events.click();assert.equal(blocked.instrument.hidden,true);
+  assert.match(appSource,/bindGpsPanelVisibility\(toggle, controls\.gpsPanelCtrl\.getContainer\(\), \(\) => localStorage, \(\) => gpsInstrumentPosition\?\.reflow\(\)\)/);
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\.gps-status-panel\[hidden\]\s*\{\s*display: none !important/);
+  assert.match(css,/\.gps-instrument-toggle\[aria-pressed="true"\]/);
+});
+
+test("instrument drag clamps, persists, restores on resize/show, and resets without changing chart",()=>{
+  const start=appSource.indexOf("function bindGpsInstrumentPosition("),end=appSource.indexOf("let gpsInstrumentPosition;",start);
+  const ctx={};vm.runInNewContext(appSource.slice(start,end),ctx);
+  const values=new Map([["gpsSavedTracks","unchanged"]]), events={},listeners={},classes=new Set();
+  const storage=()=>({getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)});
+  let width=800,height=500,baseX=10,baseY=400;
+  const chart={getBoundingClientRect:()=>({left:0,top:0,right:width,bottom:height})};
+  const handle={addEventListener(k,f){events[k]=f;},setPointerCapture(){}};
+  const instrument={hidden:false,style:{transform:""},querySelector:()=>handle,classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)},
+    getBoundingClientRect(){const m=this.style.transform.match(/translate\(([-.\d]+)px,([-.\d]+)px\)/);return {left:baseX+Number(m?.[1]||0),top:baseY+Number(m?.[2]||0),width:200,height:80};}};
+  const viewport={getComputedStyle:()=>({getPropertyValue:()=>"0px"}),addEventListener(k,f){listeners[k]=f;}};
+  const api=ctx.bindGpsInstrumentPosition(instrument,chart,storage,viewport);
+  const evt=(x,y,extra={})=>({clientX:x,clientY:y,button:0,isPrimary:true,pointerId:1,preventDefault(){},stopPropagation(){},...extra});
+  events.pointerdown(evt(20,410));events.pointermove(evt(1000,-100));events.pointerup(evt(1000,-100));
+  assert.equal(instrument.getBoundingClientRect().left,592);assert.equal(instrument.getBoundingClientRect().top,8);
+  assert.deepEqual(JSON.parse(values.get("gpsInstrumentPosition")),{x:1,y:0});
+  assert.equal(values.get("gpsSavedTracks"),"unchanged");
+  width=400;height=300;baseY=200;listeners.resize();
+  assert.equal(instrument.getBoundingClientRect().left,192);assert.equal(instrument.getBoundingClientRect().top,8);
+  instrument.hidden=true;width=350;listeners.resize();assert.equal(instrument.getBoundingClientRect().left,192);
+  instrument.hidden=false;api.reflow();assert.equal(instrument.getBoundingClientRect().left,142);
+  events.keydown(evt(0,0,{key:"ArrowLeft"}));assert.equal(instrument.getBoundingClientRect().left,134);
+  api.reset();assert.equal(instrument.style.transform,"");assert.equal(values.has("gpsInstrumentPosition"),false);
+  assert.equal(values.get("gpsSavedTracks"),"unchanged");
+  assert.match(appSource,/id="reset-instrument-position"/);
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/--suite-glow:rgba\(48,200,184,\.28\)/);
+  assert.match(css,/--suite-section-surface:rgba\(25,38,47,\.55\)/);
+  assert.match(css,/\.gps-panel-drag-handle\s*\{[^}]*touch-action:none/);
 });
