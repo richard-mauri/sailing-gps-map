@@ -1,3 +1,16 @@
+// One local dialog entry point for every application-owned SweetAlert.
+function gpsDialog(options) {
+  const custom=options.customClass || {};
+  const destructive=/^(Delete|Discard|Replace)$/i.test(options.confirmButtonText || "");
+  const denyDestructive=/^(Delete|Discard)$/i.test(options.denyButtonText || "");
+  const classes=(...values)=>values.filter(Boolean).join(" ");
+  return Swal.fire({...options,buttonsStyling:false,customClass:{
+    ...custom,popup:classes("gps-suite-dialog",custom.popup),
+    confirmButton:classes("gps-dialog-button",destructive?"gps-dialog-danger":"",custom.confirmButton),
+    cancelButton:classes("gps-dialog-button",custom.cancelButton),
+    denyButton:classes("gps-dialog-button",denyDestructive?"gps-dialog-danger":"",custom.denyButton)
+  }});
+}
 const app = {
   version: "1.5.0"
 }
@@ -1103,7 +1116,7 @@ const controls = {
     },
     onLocationOutsideMapBounds(control) {
       control.stop();
-      Swal.fire({
+      gpsDialog({
         icon: "warning",
         text: control.options.strings.outsideMapBoundsMsg,
         toast: true,
@@ -1116,7 +1129,7 @@ const controls = {
     onLocationError: (e) => {
       hideLoader();
       document.querySelector(".leaflet-control-locate").getElementsByTagName("span")[0].className = "icon-gps_off";
-      Swal.fire({
+      gpsDialog({
         icon: "warning",
         text: e.message,
         toast: true,
@@ -1292,12 +1305,11 @@ function handleURLparams(keys) {
         p.getMetadata().then(metadata => {
           if (layer.options.version !== metadata.version) {
             p.getHeader().then(header => {
-              Swal.fire({
+              gpsDialog({
                 icon: "question",
                 text: "There is a new version of this map. Would you like to download the update?",
                 confirmButtonText: "Update",
-                confirmButtonColor: "#3085d6",
-                showCancelButton: true,
+                            showCancelButton: true,
                 showCloseButton: true,
                 reverseButtons: true
               }).then((result) => {
@@ -1317,7 +1329,7 @@ function handleURLparams(keys) {
         let p = new pmtiles.PMTiles(key);
         p.getMetadata().then(metadata => {
           if (metadata.format == "pbf" || metadata.vector_layers) {
-            Swal.fire({
+            gpsDialog({
               icon: "error",
               text: "Only raster tilesets are supported!",
               showCloseButton: true,
@@ -1340,7 +1352,7 @@ function handleURLparams(keys) {
             });
           }
         }).catch((err) => {
-          Swal.fire({
+          gpsDialog({
             icon: "error",
             text: "There was an error loading the map referenced in the URL. Please check that it is a valid file.",
             showCloseButton: true,
@@ -1348,7 +1360,7 @@ function handleURLparams(keys) {
           });
         });
       } else {
-        Swal.fire({
+        gpsDialog({
           icon: "error",
           text: "Cannot load new maps when offline!",
           showCloseButton: true,
@@ -1370,13 +1382,12 @@ function handleURLparams(keys) {
 
 // function fetchFile(url, metadata, header) {
 //   if (navigator.onLine) {
-//     Swal.fire({
+//     gpsDialog({
 //       icon: "question",
 //       html: `Download the <strong>${metadata.name} (${formatSize(header.tileDataLength)})</strong> map and save to your device for offline use?`,
 //       showConfirmButton: true,
 //       confirmButtonText: "Save",
-//       confirmButtonColor: "#3085d6",
-//       showCancelButton: true,
+//   //       showCancelButton: true,
 //       showCloseButton: true,
 //       reverseButtons: true,
 //       showLoaderOnConfirm: true,
@@ -1402,7 +1413,7 @@ function handleURLparams(keys) {
 //       }
 //     });
 //   } else {
-//     Swal.fire({
+//     gpsDialog({
 //       icon: "warning",
 //       text: "Must be online to download maps!",
 //       toast: true,
@@ -1419,7 +1430,7 @@ function handleURLparams(keys) {
 // ==============================================
 async function fetchFileChunked(url, metadata, header) {
   if (!navigator.onLine) {
-    Swal.fire({
+    gpsDialog({
       icon: "warning",
       text: "Must be online to download maps!",
       toast: true,
@@ -1432,12 +1443,11 @@ async function fetchFileChunked(url, metadata, header) {
   }
 
   // Confirm download
-  const confirmed = await Swal.fire({
+  const confirmed = await gpsDialog({
     icon: "question",
     html: `Download the <strong>${metadata.name} (${formatSize(header.tileDataLength)})</strong> map and save to your device for offline use?`,
     showConfirmButton: true,
     confirmButtonText: "Save",
-    confirmButtonColor: "#3085d6",
     showCancelButton: true,
     showCloseButton: true,
     reverseButtons: true,
@@ -1505,13 +1515,14 @@ function mapImportError(stage, error, file) {
     showCloseButton: true, showConfirmButton: true, confirmButtonText: "OK"};
 }
 
-async function saveMap(file, name, url) {
+async function saveMap(file, name, url, inlineResult) {
   let stage = "metadata";
   try {
     const p = new pmtiles.PMTiles(new pmtiles.FileSource(file));
     const metadata = await p.getMetadata();
     if (metadata.format == "pbf" || metadata.vector_layers) {
-      Swal.fire({icon: "error", text: "Only raster tilesets are supported!",
+      if (inlineResult) inlineResult({ok:false,text:"Only raster tilesets are supported!"});
+      else gpsDialog({icon: "error", text: "Only raster tilesets are supported!",
         showCloseButton: true, showConfirmButton: true});
       return false;
     }
@@ -1539,7 +1550,8 @@ async function saveMap(file, name, url) {
       map.removeControl(controls.savemapCtrl);
       if (layers.tempLayer) map.removeLayer(layers.tempLayer);
     }
-    Swal.fire({
+    if (inlineResult) inlineResult({ok:true,text:"Map installed and ready for offline use."});
+    else gpsDialog({
       icon: "success",
       text: "The map has been successfully saved to your device and can now be used offline!",
       toast: true, timer: 3000, position: "center",
@@ -1547,7 +1559,8 @@ async function saveMap(file, name, url) {
     });
     return true;
   } catch (error) {
-    Swal.fire(mapImportError(stage, error, file));
+    if (inlineResult) inlineResult({ok:false,saved:stage==="display",text:mapImportError(stage,error,file).text});
+    else gpsDialog(mapImportError(stage, error, file));
     return false;
   } finally {
     hideLoader();
@@ -1585,7 +1598,7 @@ function handleFile(file) {
   } else if (file.name.includes(".geojson")) {
     addVectorLayer(file, name);
   } else {
-    Swal.fire({
+    gpsDialog({
       icon: "warning",
       html: "Only <i>.pmtiles</i> and <i>.geojson</i> files are currently supported!",
       toast: true,
@@ -1603,13 +1616,12 @@ function addRasterLayer(layer, value) {
 }
 
 function removeLayer(key, name, size) {
-  Swal.fire({
+  gpsDialog({
     icon: "question",
     title: "Delete map?",
     text: `Permanently delete "${name}" from this device? This will free up ${formatSize(size)} of storage.`,
     showConfirmButton: true,
     confirmButtonText: "Delete",
-    confirmButtonColor: "#d33",
     showCancelButton: true,
     showCloseButton: true,
     reverseButtons: true
@@ -1620,7 +1632,7 @@ function removeLayer(key, name, size) {
     try {
       await mapStore.removeItem(key);
     } catch (error) {
-      await Swal.fire({icon: "error", text: "Map deletion failed; saved maps unchanged."});
+      await gpsDialog({icon: "error", text: "Map deletion failed; saved maps unchanged."});
       return;
     }
     savedMapDetails.delete(key);
@@ -1752,12 +1764,12 @@ function bindInfoSavedViews() {
     if (value!=="save" && !selected) return;
     let response;
     if (value==="save" || value==="rename") {
-      response=await Swal.fire({title:value==="save"?"Save current map view":"Rename saved view",input:"text",
+      response=await gpsDialog({title:value==="save"?"Save current map view":"Rename saved view",input:"text",
         inputValue:value==="save"?"View "+(snapshot.views.length+1):selected.name,
         inputAttributes:{maxlength:"40"},showCancelButton:true,
         inputValidator:v=>!v.trim()?"Enter a view name":undefined});
     } else if (value==="replace" || value==="delete") {
-      response=await Swal.fire({title:value==="replace"?"Replace saved view?":"Delete saved view?",
+      response=await gpsDialog({title:value==="replace"?"Replace saved view?":"Delete saved view?",
         text:value==="replace"?"Overwrite "+selected.name+" with the current map center and zoom?":"Delete "+selected.name+"? The map is unchanged.",
         showCancelButton:true,confirmButtonText:value==="replace"?"Replace":"Delete"});
     } else return;
@@ -1782,11 +1794,12 @@ function bindInfoSavedViews() {
 }
 
 let mapLibraryOperation=null;
+let mapLibraryInstalling=false;
 function cancelMapLibrary() {
   mapLibraryOperation?.abort();
   mapLibraryOperation=null;
 }
-function bindInfoMapLibrary() {
+function bindInfoMapLibrary(refreshMaps=()=>{}) {
   const library=globalThis.GpsMapLibrary;
   const el=id=>document.getElementById(id);
   const load=el("map-library-load"), select=el("map-library-select"), download=el("map-library-download");
@@ -1856,9 +1869,26 @@ function bindInfoMapLibrary() {
       if(!active(controller)) return;
       if(after.has(entry.id)){installed.add(entry.id);redraw();progress.hidden=true;status.textContent="Already installed on this device.";return;}
       // Installation is a separate non-cancellable local storage operation.
-      mapLibraryOperation=null;
-      Swal.close();showLoader();
-      await saveMap(file,entry.name);
+      cancel.hidden=true;
+      mapLibraryInstalling=true;
+      const form=el("map-library-load").closest("form");
+      if(form) form.inert=true;
+      const close=Swal.getCloseButton?.();
+      if(close) close.disabled=true;
+      status.textContent="Installing "+entry.name+"…";
+      let result;
+      try { await saveMap(file,entry.name,undefined,value=>{result=value;}); }
+      finally { mapLibraryInstalling=false;if(form) form.inert=false;if(close) close.disabled=false; }
+      if(!active(controller)) return;
+      progress.hidden=true;
+      if(result?.ok || result?.saved){
+        installed.add(entry.id);redraw();refreshMaps();
+        if(result.ok){
+          const next=entries.find(item=>!installed.has(item.id));
+          if(next) select.value=next.id;
+          status.textContent=entry.name+" installed. "+(next?"Select Download & Install for the next map.":"All library maps installed.");
+        }else status.textContent=result.text;
+      }else status.textContent=result?.text || "Installation failed. Existing maps unchanged.";
     }catch(error){
       if(active(controller)){
         progress.hidden=true;
@@ -1869,7 +1899,7 @@ function bindInfoMapLibrary() {
   ready();
 }
 function showInfo() {
-  Swal.fire({
+  gpsDialog({
     customClass: {
       popup: "compact-info-popup suite-ui",
       title: "info-title"
@@ -1972,9 +2002,10 @@ function showInfo() {
           </div></details>
         </form>
     `,
+    allowOutsideClick:()=>!mapLibraryInstalling,
+    allowEscapeKey:()=>!mapLibraryInstalling,
     willClose: cancelMapLibrary,
     didOpen: () => {
-      bindInfoMapLibrary();
       const mapImport = document.getElementById("info-map-import-file");
       mapImport.addEventListener("change", () => {
         const file = mapImport.files?.[0];
@@ -1985,6 +2016,8 @@ function showInfo() {
       });
       const mapSelect = document.getElementById("info-map-select");
       const mapAction = document.getElementById("info-map-action");
+      const refreshMaps=()=>{
+      mapSelect.replaceChildren();
       const placeholder = document.createElement("option");
       placeholder.value = ""; placeholder.textContent = savedMapDetails.size ? "Choose map" : "No imported maps";
       mapSelect.appendChild(placeholder);
@@ -1997,6 +2030,9 @@ function showInfo() {
       placeholder.disabled = true;
       mapSelect.disabled = !savedMapDetails.size;
       mapAction.disabled = !savedMapDetails.has(mapSelect.value);
+      };
+      refreshMaps();
+      bindInfoMapLibrary(refreshMaps);
       mapSelect.addEventListener("change", () => {
         switchBaseLayer(mapSelect.value);
         mapAction.disabled = !savedMapDetails.has(mapSelect.value);
@@ -2099,7 +2135,7 @@ function showInfo() {
       bindAction(start, () => { startGpsTrack(); redrawTrack(); });
       bindAction(stop, () => { stopGpsTrack(); redrawTrack(); });
       bindAction(discard, async () => {
-        const result = await Swal.fire({
+        const result = await gpsDialog({
           icon: "warning", title: "Discard unsaved track?",
           text: "This removes only the unsaved recording. Saved tracks are retained.",
           showCancelButton: true, confirmButtonText: "Discard"
@@ -2112,18 +2148,18 @@ function showInfo() {
       bindAction(deleteSaved, async () => {
         const name = savedSelect.value;
         if (!name || !readSavedTracks().some(t => t.name === name)) return;
-        const result = await Swal.fire({
+        const result = await gpsDialog({
           icon: "warning", title: "Delete saved track?",
           text: `Delete "${name}" permanently from this browser?`,
           showCancelButton: true, confirmButtonText: "Delete"
         });
         if (result.isConfirmed && !deleteSavedGpsTrack(name)) {
-          await Swal.fire({icon: "warning", text: trackStatusText()});
+          await gpsDialog({icon: "warning", text: trackStatusText()});
         }
       });
       bindAction(save, async () => {
         const suggested = `Track ${new Date().toLocaleString()}`;
-        const result = await Swal.fire({
+        const result = await gpsDialog({
           title: "Save Track",
           input: "text",
           inputLabel: "Track name",
@@ -2134,7 +2170,7 @@ function showInfo() {
           inputValidator: value => !value || !value.trim() ? "Enter a track name" : undefined
         });
         if (result.isConfirmed && !saveGpsTrack(result.value)) {
-          await Swal.fire({icon: "warning", text: trackStatusText()});
+          await gpsDialog({icon: "warning", text: trackStatusText()});
         }
       });
       redrawTrack();
@@ -2171,7 +2207,7 @@ function showInfo() {
 }
 
 function showCredits() {
-  Swal.fire({
+  gpsDialog({
     showCloseButton: true,
     showConfirmButton: false,
     title: "Open Source Credits",
