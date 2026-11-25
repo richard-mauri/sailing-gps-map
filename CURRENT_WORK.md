@@ -8,3 +8,5 @@
 **Next scope:** implement waypoint and saved-track GPX adapters and analogous browser controls together, preserving local formats and data; validate exact-head CI before combined acceptance. One separately owner-authorized Worker deployment after both types are ready. No production promotion, version change, merge, closure, deletion or release authorized.
 
 **GPX backend candidate:** bounded native GPX parser, type-specific comparison and shared authenticated CRUD enabled for both types; browser transport supports GPX. Browser controls pending. No Worker deployment.
+
+Initial GPX transport CI 45689139977 / 45689151170 failed on obsolete unsupported-track assertion; corrected fixture retains concurrency and unsupported-type guards. Browser UI remains pending.

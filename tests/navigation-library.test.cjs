@@ -24,12 +24,13 @@ test('invalid credentials clear session; network error does not retry',async()=>
   assert.equal(calls,1);assert.equal(api.isPending(),false);
   api.signOut();
 });
-test('concurrent writes and credential changes prevented; only views enabled',async()=>{
+test('concurrent writes across types and credential changes prevented',async()=>{
   api.setToken(token);let release;
   const first=api.exportRecord('views',payload,()=>new Promise(r=>{release=r;}));
   assert.equal(api.isPending(),true);assert.equal(api.signOut(),false);assert.equal(api.setToken('b'.repeat(64)),false);
   await assert.rejects(api.exportRecord('views',payload),/already/);
-  await assert.rejects(api.exportRecord('tracks',payload),/Unsupported/);
+  await assert.rejects(api.exportRecord('tracks',payload),/already/);
+  await assert.rejects(api.exportRecord('unknown',payload),/Unsupported/);
   release(new Response(JSON.stringify(record),{status:201}));await first;api.signOut();
 });
 test('new script is loaded before app and cached; controls present',()=>{
@@ -67,4 +68,12 @@ test('save current view offers opt-in online save and live list discloses propag
  assert.match(app,/savedLocally && status.action==="export" \? \{isConfirmed:true\}/);
  assert.match(app,/Loading online views…",\(\)=>online.listRecords\("views"\)/);
  assert.match(app,/footer:"Recent additions or deletions may take a minute or longer to appear."/);
+});
+
+test('GPX transport uses the correct media type and scoped route',async()=>{
+ api.setToken(token);
+ try {for(const type of ['waypoints','tracks']){
+  const m={...record,type};const body='<gpx/>';
+  await api.exportRecord(type,body,async(url,o)=>{assert.equal(url,api.ORIGIN+'/navigation/v1/'+type);assert.equal(o.headers['Content-Type'],'application/gpx+xml');assert.equal(o.body,body);return new Response(JSON.stringify(m),{status:201});});
+ }} finally {api.signOut();}
 });
