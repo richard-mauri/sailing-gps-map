@@ -119,9 +119,7 @@
     });
     if (result.isConfirmed) return edit(null, id);
     if (result.isDenied) {
-      const confirm = await gpsDialog({title: "Delete waypoint?", text: w.name,
-        icon: "warning", showCancelButton: true, confirmButtonText: "Delete"});
-      if (confirm.isConfirmed) apply(W.remove(localStorage, before, id));
+      await deleteLocalWithOnline(onlineAdapter(),w,before,{title:"Delete waypoint?",text:w.name});
     }
   }
   function download(records, name) {

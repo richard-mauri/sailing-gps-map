@@ -103,3 +103,23 @@ test('retrieval and export share per-type byte limits and verify checksum',async
   await assert.rejects(api.getRecord('tracks',m,async()=>new Response(body)),/changed/);
  }finally{api.signOut();}
 });
+
+test('local deletion checks unique verified online match and preserves local data on failure',async()=>{
+ const vm=require('node:vm');
+ const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
+ const source=app.slice(app.indexOf('async function findOnlineDeletionMatch('),app.indexOf('function viewDeletionAdapter('));
+ const local={name:'Test',value:1},remote={id:'id',name:'Test',checksum:'hash'};
+ let calls=[],records=[local],list=[remote],payload=local,choice=1,fail=false,token=true,dialog;
+ const adapter={type:'tracks',label:'Saved Track',read:()=>({ok:true,records:[...records]}),parse:x=>x,equal:(a,b)=>a.name===b.name&&a.value===b.value,remove(){calls.push('local');records=[];return true;}};
+ const online={hasToken:()=>token,isPending:()=>false,listRecords:async()=>list,getRecord:async()=>payload,deleteRecord:async()=>{calls.push('online');if(fail)throw Error('network');}};
+ const context={NavigationLibrary:online,gpxNameKey:s=>s.toLowerCase(),onlineProgress:async(t,op)=>op(),onlineNotice:async()=>{},gpsDialog:async o=>{dialog=o;return {isConfirmed:choice!==-1,value:choice};}};
+ vm.runInNewContext(source+';globalThis.run=deleteLocalWithOnline;',context);
+ const run=()=>context.run(adapter,local,adapter.read());
+ await run();assert.equal(dialog.inputPlaceholder,'Also delete online');assert.equal(dialog.inputValue,0);assert.deepEqual(calls,['online','local']);
+ records=[local];calls=[];fail=true;await run();assert.deepEqual(calls,['online']);assert.equal(records.length,1);
+ fail=false;calls=[];choice=0;await run();assert.deepEqual(calls,['local']);
+ records=[local];calls=[];choice=1;list=[remote,{...remote,id:'other'}];await run();assert.equal(dialog.inputPlaceholder,undefined);assert.deepEqual(calls,['local']);
+ records=[local];calls=[];list=[remote];payload={...local,value:2};await run();assert.equal(dialog.inputPlaceholder,undefined);assert.deepEqual(calls,['local']);
+ records=[local];calls=[];payload=local;token=false;await run();assert.equal(dialog.inputPlaceholder,undefined);assert.deepEqual(calls,['local']);
+ records=[local];calls=[];token=true;choice=-1;await run();assert.deepEqual(calls,[]);assert.equal(records.length,1);
+});

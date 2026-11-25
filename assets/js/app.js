@@ -1954,6 +1954,50 @@ function trackOnlineAdapter(){
       return !!match&&deleteSavedGpsTrack(match.name);
     }};
 }
+
+// Local deletion is independent; offer remote deletion only for a verified unique match.
+async function findOnlineDeletionMatch(online,adapter,record){
+  if(!online?.hasToken()||online.isPending())return null;
+  const candidates=(await online.listRecords(adapter.type)).filter(r=>gpxNameKey(r.name)===gpxNameKey(record.name));
+  if(candidates.length!==1)return null;
+  const remote=adapter.parse(await online.getRecord(adapter.type,candidates[0]));
+  return adapter.equal(record,remote)?candidates[0]:null;
+}
+async function deleteLocalWithOnline(adapter,record,before,options={}){
+  const online=globalThis.NavigationLibrary;
+  let match=null,unavailable=false;
+  if(online?.hasToken()&&!online.isPending()){
+    try{match=await onlineProgress("Checking online copy…",()=>findOnlineDeletionMatch(online,adapter,record));}
+    catch(_){unavailable=true;}
+  }
+  const confirm=await gpsDialog({title:options.title||"Delete "+adapter.label.toLowerCase()+"?",text:options.text||record.name,
+    icon:"warning",showCancelButton:true,confirmButtonText:"Delete",focusCancel:true,
+    ...(match?{input:"checkbox",inputValue:0,inputPlaceholder:"Also delete online"}:{}),
+    ...(unavailable?{footer:"Online copy could not be verified. Only the local copy can be deleted."}:{})});
+  if(!confirm.isConfirmed)return false;
+  const unchanged=()=>{const latest=adapter.read();return !!latest?.ok&&!!before?.ok&&JSON.stringify(latest.records)===JSON.stringify(before.records)&&(before.raw===undefined||latest.raw===before.raw);};
+  if(!unchanged()){await onlineNotice("Deletion not completed","Local collection changed. Select the record again.","warning");return false;}
+  const both=!!match&&confirm.value===1;
+  if(both){
+    try{
+      // Recheck the unique match and its checksum after explicit confirmation.
+      const current=await onlineProgress("Verifying online copy…",()=>findOnlineDeletionMatch(online,adapter,record));
+      if(!current||current.id!==match.id||current.checksum!==match.checksum||!unchanged())throw Error("The local or online copy changed. Select the record again.");
+      await onlineProgress("Deleting online copy…",()=>online.deleteRecord(adapter.type,match.id));
+    }catch(error){await onlineNotice("Deletion not completed",error.message+" Local copy retained.","warning");return false;}
+  }
+  const removed=unchanged()&&adapter.remove(record,before);
+  if(both)await onlineNotice(removed?"Both copies deleted":"Online deletion acknowledged",removed?"Local copy removed. Online listings may take time to update.":"Online deletion succeeded, but the local copy could not safely be deleted.",""+(removed?"success":"warning"));
+  else if(!removed)await onlineNotice("Deletion not completed","Local copy could not safely be deleted.","warning");
+  return removed;
+}
+function viewDeletionAdapter(index){
+  return {type:"views",label:"Saved View",read:()=>{const s=readNamedViewsForTransfer();return s?{ok:true,raw:s.raw,records:s.views}:{ok:false,records:[]};},
+    parse:parseOnlineSavedView,
+    equal:(a,b)=>gpxNameKey(a.name)===gpxNameKey(b.name)&&a.lat===b.lat&&a.lng===b.lng&&a.zoom===b.zoom,
+    remove(record,before){const latest=readNamedViewsForTransfer();return !!latest&&latest.raw===before.raw&&JSON.stringify(latest.views[index])===JSON.stringify(record)&&deleteNamedView(index);}};
+}
+
 function reopenGpxInfo(adapter){
   showInfo();const section=document.getElementById("info-section-"+adapter.section);if(section)section.open=true;
 }
@@ -2155,10 +2199,11 @@ function bindInfoSavedViews() {
         inputValue:value==="save"?"View "+(snapshot.views.length+1):selected.name,
         inputAttributes:{maxlength:"40"},showCancelButton:true,
         inputValidator:v=>!v.trim()?"Enter a view name":duplicateViewName(snapshot.views,v,value==="rename"?index:null)?"A saved view with this name already exists. Choose another name or use Replace.":undefined});
-    } else if (value==="replace" || value==="delete") {
-      response=await gpsDialog({title:value==="replace"?"Replace saved view?":"Delete saved view?",
-        text:value==="replace"?"Overwrite "+selected.name+" with the current map center and zoom?":"Delete "+selected.name+"? The map is unchanged.",
-        showCancelButton:true,confirmButtonText:value==="replace"?"Replace":"Delete"});
+    } else if(value==="delete") {
+      await deleteLocalWithOnline(viewDeletionAdapter(index),selected,{ok:true,raw:snapshot.raw,records:snapshot.views},{title:"Delete saved view?",text:"Delete "+selected.name+"? The map is unchanged."});
+      showInfo();const section=document.getElementById("info-section-views");if(section)section.open=true;return;
+    } else if (value==="replace") {
+      response=await gpsDialog({title:"Replace saved view?",text:"Overwrite "+selected.name+" with the current map center and zoom?",showCancelButton:true,confirmButtonText:"Replace"});
     } else return;
     let ok=true;
     if (response.isConfirmed) {
@@ -2549,16 +2594,10 @@ function showInfo() {
         }
       });
       bindAction(deleteSaved, async () => {
-        const name = savedSelect.value;
-        if (!name || !readSavedTracks().some(t => t.name === name)) return;
-        const result = await gpsDialog({
-          icon: "warning", title: "Delete saved track?",
-          text: `Delete "${name}" permanently from this browser?`,
-          showCancelButton: true, confirmButtonText: "Delete"
-        });
-        if (result.isConfirmed && !deleteSavedGpsTrack(name)) {
-          await gpsDialog({icon: "warning", text: trackStatusText()});
-        }
+        const name=savedSelect.value,adapter=trackOnlineAdapter(),before=adapter.read();
+        const record=before.records.find(t=>t.name===name);if(!record)return;
+        await deleteLocalWithOnline(adapter,record,before,{title:"Delete saved track?",text:`Delete "${name}" permanently from this browser?`});
+        reopenGpxInfo(adapter);
       });
       bindAction(save, async () => {
         const suggested = `Track ${new Date().toLocaleString()}`;
