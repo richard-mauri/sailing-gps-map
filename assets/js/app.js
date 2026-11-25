@@ -1058,6 +1058,7 @@ L.control.savemap = (opts) => {
 L.Control.GpsPanel = L.Control.extend({
   onAdd: () => {
     const panel = L.DomUtil.create("section", "gps-status-panel leaflet-control");
+    panel.id = "gps-navigation-instrument";
     panel.setAttribute("aria-label", "GPS navigation data");
     panel.innerHTML = `<div class="gps-panel-top">
       <span class="gps-panel-status">GPS off</span>
@@ -1225,6 +1226,27 @@ function bindMapControlDrawer(container, tab, panel, map) {
   close();
 }
 
+// Visibility is presentation-only: keep the GPS watch, instrument DOM,
+ // compass, scale and recording state alive even when the strip is hidden.
+function bindGpsPanelVisibility(button, instrument, storage) {
+  const key = "gpsInstrumentVisible";
+  let visible = true;
+  try { visible = storage().getItem(key) !== "false"; } catch (_) {}
+  const render = () => {
+    instrument.hidden = !visible;
+    button.setAttribute("aria-pressed", String(visible));
+    button.title = visible ? "Hide navigation instrument" : "Show navigation instrument";
+  };
+  button.setAttribute("aria-label", "Navigation instrument visibility");
+  button.setAttribute("aria-controls", instrument.id);
+  button.addEventListener("click", () => {
+    visible = !visible;
+    render();
+    try { storage().setItem(key, String(visible)); } catch (_) {}
+  });
+  render();
+}
+
 function installMapControlDrawer() {
   const container = L.DomUtil.create("div", "map-control-drawer", map.getContainer());
   const tab = L.DomUtil.create("button", "map-control-tab", container);
@@ -1235,6 +1257,12 @@ function installMapControlDrawer() {
   panel.setAttribute("role", "group");
   panel.setAttribute("aria-label", "Map controls");
   for (const control of [controls.fileCtrl, controls.locateCtrl, controls.chartZoomCtrl]) {
+    if (control === controls.chartZoomCtrl) {
+      const toggle = L.DomUtil.create("button", "gps-instrument-toggle", panel);
+      toggle.type = "button";
+      toggle.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18a9 9 0 1 1 16 0H4Z"/><path d="m12 13 4-5"/><circle cx="12" cy="13" r="1"/><path d="M6 12h1m5-6v1m5 5h1"/></svg>';
+      bindGpsPanelVisibility(toggle, controls.gpsPanelCtrl.getContainer(), () => localStorage);
+    }
     panel.appendChild(control.getContainer());
   }
   L.DomEvent.disableClickPropagation(container);
