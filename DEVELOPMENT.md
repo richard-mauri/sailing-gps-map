@@ -209,7 +209,9 @@ Verify stronger teal glow and translucent sections in light/dark Safari, drag th
 ### v1.6.0 FINISH — Issue #34 / PR #35
 Owner FINISH authorizes MINOR 1.5.0 → 1.6.0 for online map library, duplicate prevention, suite chrome, and movable/hideable instrument. Synchronize version assertion and app.js cache revision 11.24.26.23. Pre-version CI #513 passed at 970bc8e. Final exact-head CI #523 passed at 318e5622a637bb3af43e02e7a9811750f24951e5; PR #35 merged at 1fe72791c217c75deb20e5dfd2d72aa0f3b0d58b, Issue #34 closed and feature branch deleted. Full USGS download, final drag/touch, offline and iPhone acceptance not separately reported; owner authorized FINISH. No tag/release or separate deployment operation.
 
-### Online Navigation Library export proof of concept (Issue #38, documentation only)
+### Historical Online Navigation Library export proof of concept (Issue #38, documentation only)
+
+Historical instructions only; do not deploy the obsolete route or secret. Follow the current Worker update procedure below.
 
 Owner dashboard configuration and verification on 2026-11-25: existing sailing-map-library Worker version 2889d7e2 active, production KV binding NAVIGATION_DATA to sailing-navigation-data, encrypted NAVIGATION_EXPORT_TOKEN. Dashboard code editor reported zero diagnostics after specifying TextDecoder ignoreBOM: false. GET /catalog.json 200, POST /navigation/views without token 401, authorized synthetic JSON POST 201, and exact JSON verified via Workers KV → KV Pairs → inspect entry → Cancel. No separate save needed after successful POST. See [Worker source reconstruction and test procedure](WORKER_EXPORT_POC.md).
 
@@ -219,11 +221,11 @@ Before further testing rotate the partially exposed test token; never include it
 
 See [NAVIGATION_API_DESIGN.md](NAVIGATION_API_DESIGN.md) for generic type-parameterized routes, owner/type-derived keys, shared metadata/checksum, JSON and GPX adapters, authentication/CORS, deletion semantics and phased synthetic acceptance (views first; waypoint and track adapters later). No Worker or browser code change in this documentation PR; actual deployment and per-user testing remain separately authorized.
 
-### Worker export candidate (Issue #42)
+### Historical Worker export candidate (Issue #42)
 
 Run `node --check worker/sailing-map-library.mjs` and `node --test tests/navigation-worker.test.mjs` (Node 22). CI includes both. Source is an ES module for the existing dashboard Worker; no automatic deployment. Before separately authorized preview testing, isolate KV, rotate old test credential and provision encrypted NAVIGATION_USERS (JSON array of objects with userId and sha256 fields, never commit real values). Generate individual 32-byte tokens as lowercase hex; hash the literal 64-character token without a newline. Optional NAVIGATION_ALLOWED_ORIGINS is a JSON array of exact HTTPS origins. Production origin gps.themauris.org is fixed. Test with synthetic data and two users, verify existing catalog and both full map downloads; live acceptance remains pending. Do not copy credentials into public files. Legacy test route is disabled in candidate only. No browser UI or read/delete yet.
 
-### Browser export acceptance (PR #43)
+### Historical browser export acceptance (PR #43)
 Run `node --check assets/js/navigation-library.js` and `node --test tests/navigation-library.test.cjs` plus existing checks. Use a Cloudflare HTTPS branch preview and explicitly allow its exact origin in NAVIGATION_ALLOWED_ORIGINS before live export. Use the owner-confirmed stable branch alias `https://feature-issue-42-navigation.sailing-gps-map.pages.dev` for both Mac and iPhone. Set production Worker NAVIGATION_ALLOWED_ORIGINS to `["https://feature-issue-42-navigation.sailing-gps-map.pages.dev"]`, retaining any other approved HTTPS entries if present. No Worker source deployment was required for the historical export-only browser change; subsequent Worker changes require the explicit deployment procedure below. The HTTP loopback exception was reverted before deployment. Localhost remains UI-only. Preview browser storage is separate from production and localhost. Set token in Info Settings, verify reload clears it, select a disposable saved view, cancel export then confirm once; inspect KV record and original local view. Test invalid token, network failure and local JSON export; never retry uncertain writes blindly. Owner elected shared namespace for single-user synthetic testing; do not delete existing records. Worker production checks reported catalog/NOAA HEAD/USGS HEAD 200 and unauthenticated POST 401. Owner subsequently confirmed both full map downloads and selected-view export. Rotate partially exposed test token before ongoing use.
 
 ### Cloudflare Worker update for feature-branch acceptance
@@ -306,3 +308,6 @@ Verify Save current map view has an unchecked Save online also option, local-onl
 
 ### Saved Views capacity and Learn More acceptance
 Local Saved Views capacity is 100, with the same storage schema and no eviction. Normal Info view shows no capacity wording; only full capacity or unreadable storage produces a status. Regression tests verify 100 saves/imports and rejection of overflow. Learn More shares the standard dialog button surface, retains its fork link, and must be checked visually in both Safari appearance modes. No Worker changes.
+
+### Combined GPX development checkpoint
+The annotated tag v1.7.0-views-complete identifies the CI-verified Saved Views baseline 74d08cf (not a release). Continue on feature/issue-42-navigation-worker in PR #43. Do not redeploy the Worker between waypoint and track implementation. Use the current Worker update procedure once both adapters and browser controls pass exact-head CI. Retain existing NAVIGATION_DATA, NAVIGATION_USERS and preview origin configuration; owner-approved shared namespace remains in use. No automatic deployment.

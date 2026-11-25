@@ -126,7 +126,9 @@ The drawer adds a native 56px circular gauge button before the existing chart zo
 ### Movable instrument and stronger ambient styling
 The native Leaflet instrument remains attached; a pointer-captured drag grip translates only its DOM surface, stops compatibility mouse/touch propagation and supports keyboard arrows. gpsInstrumentPosition stores normalized bounded coordinates, reflows on viewport/instrument resize and show, and resets to native bottom-left by clearing only its own preference. Storage failures retain session behavior. The stronger dual radial gradients (dark .28/.22, light .22/.16) and translucent Info sections retain an opaque dialog base, not chart transparency. No chart/navigation calculations, GPS watches, maps or tracks changed.
 
-## Online Navigation Library — verified export proof of concept (Issue #38)
+## Online Navigation Library — historical export proof of concept (Issue #38)
+
+Historical record only; superseded by the authenticated API below. Do not deploy this proof of concept.
 
 On 2026-11-25 the owner configured the existing public sailing-map-library Worker with a Workers KV namespace named sailing-navigation-data, binding NAVIGATION_DATA, and encrypted production secret NAVIGATION_EXPORT_TOKEN. No R2, private GitHub data repository or additional Worker was required. The map catalog and PMTiles endpoints still use the existing GitHub maps-001 assets. The owner deployed Worker version 2889d7e2 via the dashboard; the app remains v1.6.0.
 
@@ -138,16 +140,16 @@ Next authorized runtime phase should address browser-specific CORS and per-user 
 
 ### Proposed authenticated navigation API (Issue #40)
 
-The [unified navigation API design](NAVIGATION_API_DESIGN.md) specifies shared export, list, retrieval and online deletion under /navigation/v1/{type} using the same Worker and KV. Owner/type/UUID key prefixes and bounded shared metadata distinguish views, waypoints and tracks; values retain their native JSON or GPX transfer documents. One logical object per record, type-specific adapters, views enabled first. Local and online records are independent; online deletion is confirmed and owner-scoped. This is a proposal, not a deployed API. GPX adapters remain follow-up scope.
+The [unified navigation API design](NAVIGATION_API_DESIGN.md) specifies shared export, list, retrieval and online deletion under /navigation/v1/{type} using the same Worker and KV. Owner/type/UUID key prefixes and bounded shared metadata distinguish views, waypoints and tracks; values retain their native JSON or GPX transfer documents. One logical object per record, type-specific adapters, views enabled first. Local and online records are independent; online deletion is confirmed and owner-scoped. The views portion is implemented and owner-deployed; GPX adapters remain follow-up scope.
 
 ### Unified Worker candidate (Issue #42)
 
-Source in [worker/sailing-map-library.mjs](worker/sailing-map-library.mjs); existing Worker extension, not a new service. POST views only; private routes fail closed, legacy test route disabled, list/get/delete and GPX adapters deferred. Individual 64 lowercase hex tokens mapped by SHA-256 digest in encrypted NAVIGATION_USERS JSON registry; optional NAVIGATION_ALLOWED_ORIGINS JSON array of exact HTTPS origins. Native payload bytes and metadata stored under owner/type/UUID. Public map code preserved. Candidate not deployed. See DEVELOPMENT.md for checks.
+Source in [worker/sailing-map-library.mjs](worker/sailing-map-library.mjs); existing Worker extension, not a new service. POST views only; private routes fail closed, legacy test route disabled, list/get/delete and GPX adapters deferred. Individual 64 lowercase hex tokens mapped by SHA-256 digest in encrypted NAVIGATION_USERS JSON registry; optional NAVIGATION_ALLOWED_ORIGINS JSON array of exact HTTPS origins. Native payload bytes and metadata stored under owner/type/UUID. Public map code preserved. Historical export-only candidate; superseded by management deployment 15ff0630. See DEVELOPMENT.md for current checks.
 
 ### Browser export candidate (PR #43)
 The shared `assets/js/navigation-library.js` module keeps credentials in page memory, sends explicit POST only to the fixed Worker origin, and never retries uncertain writes. Settings token entry/sign-out and selected Saved View export use existing Info dialogs and strict local transfer snapshots. No browser storage changes or automatic sync. Worker version 87cfdeaf was promoted by owner; catalog and both HEAD routes returned 200 and unauthenticated POST returned 401. Preview writes verified four owner records; authenticated production browser export remains pending. Owner explicitly chose shared KV for single-user testing. GPX and online read/delete remain subsequent phases in same PR.
 
-Owner selected the stable HTTPS Pages branch alias `https://feature-issue-42-navigation.sailing-gps-map.pages.dev` for Mac/iPhone acceptance; HTTP loopback exception reverted before Worker deployment. Existing Worker source is unchanged from version 87cfdeaf candidate. Exact preview origin must be explicitly configured; configuration not yet independently verified.
+Owner selected the stable HTTPS Pages branch alias `https://feature-issue-42-navigation.sailing-gps-map.pages.dev` for Mac/iPhone acceptance; HTTP loopback exception reverted before Worker deployment. Existing Worker source is unchanged from version 87cfdeaf candidate. Exact preview origin must be explicitly configured; configuration subsequently verified by public GET preflight 204 and Mac Safari list.
 
 ### Saved Views management candidate (PR #43)
 Authenticated collection GET and item GET/PUT/DELETE complement POST. PUT retains the UUID and requires the previous checksum; name collisions are rejected, identical coordinates/zoom and normalized names are rejected, and existing ambiguous duplicates require manual cleanup. KV eventual consistency prevents atomic uniqueness or compare-and-swap guarantees. List checks all pages up to 2,000 records and fails closed beyond that. Browser verifies retrieved bytes against listed checksum, imports using existing local merge rules, and confirms online deletion separately. Local save/rename reject new duplicate names. Owner deployed the management candidate after confirming the previous active version rejected GET preflight. Public OPTIONS 204 and Mac Safari list of ten records verified. See DEVELOPMENT.md for the repeatable deployment procedure; other management operations remain in acceptance.
@@ -163,3 +165,6 @@ Selected-view online export is a Saved view actions option using the existing el
 
 ### Optional online save and KV propagation
 Save current map view defaults to local only; an unchecked Save online also option explicitly authorizes a subsequent online save after successful local persistence. Existing online eligibility, replacement confirmation and snapshot guards remain in force; failure preserves the local copy. The online list queries the Worker each time and displays a propagation disclaimer. No client-side reconciliation, additional cache, database or Worker changes.
+
+### Tagged Saved Views baseline
+The owner-created annotated v1.7.0-views-complete tag identifies 74d08cf; both exact-head CI runs passed. Local capacity is 100, with normal capacity wording hidden. Learn More uses the shared dialog button class. The current Worker supports views only; GPX types are the next integrated phase. The owner chose direct fresh lists with a propagation disclaimer, without session reconciliation.
