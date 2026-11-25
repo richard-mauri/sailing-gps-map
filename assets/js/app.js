@@ -85,6 +85,8 @@ function updateGpsPanel() {
     summary.textContent = displayed ? displayed : "";
   }
   panel.classList.toggle("gps-stale", info.status.startsWith("GPS stale"));
+  panel.classList.toggle("gps-live", info.status === "GPS live");
+  panel.classList.toggle("gps-acquiring", info.status === "Acquiring GPS");
   const rec = panel.querySelector(".gps-panel-rec");
   if (rec) { rec.hidden = trackState !== "recording"; rec.textContent = trackState === "recording" ? "● REC" : ""; }
 }
