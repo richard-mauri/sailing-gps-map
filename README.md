@@ -79,11 +79,11 @@ Info starts with seven collapsed sections: Maps, GPS & Orientation, Track Record
 
 Info also includes Saved Views for Go, Save current, Replace, Rename, Delete and JSON transfer. Saved Views is available exclusively in Info. Export Views JSON saves a portable backup; Import Views JSON merges into the existing eight slots, skipping duplicate names (case-insensitive) or identical viewports and rejecting excess/invalid entries.
 
-The right-edge tab reveals Info, GPS and zoom controls. Hover with a mouse or tap on a touchscreen; tap the chart or wait five seconds when not interacting to retract. The bottom-left instrument panel includes the true-north indicator and active REC badge.
+The right-edge tab reveals Info, GPS, instrument visibility and zoom controls. Hover with a mouse or tap on a touchscreen; tap the chart or wait five seconds when not interacting to retract. The bottom-left instrument panel includes the true-north indicator and active REC badge.
 
 Settings → Automatically show new waypoint types defaults on. Successfully adding a waypoint switches the visibility selector to its category, including when Show all was selected. Disable this preference for manual visibility only. Editing, cancelling and GPX importing do not change visibility.
 
-### Online Map Library
+### Online Map Library (v1.6.0)
 In Info → Maps, select Load online maps, choose a verified NOAA or USGS archive, then Download & Install. Sizes appear in the selector. Internet is needed only during catalog retrieval and download; cancel before installation to leave existing maps unchanged. The app checks the downloaded byte count and SHA-256 before using the normal local PMTiles import. Use normal Safari; browser storage limits apply. Downloaded maps remain local to this browser origin. Local Import Map continues to work offline.
 
 The online library checks existing stored map contents, including local imports, and marks identical archives Installed. Download is disabled for an exact match; existing duplicates are never removed automatically. Info follows the system light/dark appearance using locally bundled Homepage-inspired styling.
