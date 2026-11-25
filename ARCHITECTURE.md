@@ -122,3 +122,6 @@ Local CSS tokens shared by gps-suite-dialog, gps-status-panel, map-control-drawe
 
 ### Navigation instrument visibility
 The drawer adds a native 56px circular gauge button before the existing chart zoom controls. bindGpsPanelVisibility controls the existing instrument element through hidden and aria-pressed; the localStorage key gpsInstrumentVisible defaults to true, with session-only behavior when storage is unavailable. No Leaflet control, listener, compass or scale node is removed, and GPS/track updates continue independently. The drawer remains scrollable on short screens. No new dependency or network request.
+
+### Movable instrument and stronger ambient styling
+The native Leaflet instrument remains attached; a pointer-captured drag grip translates only its DOM surface, stops compatibility mouse/touch propagation and supports keyboard arrows. gpsInstrumentPosition stores normalized bounded coordinates, reflows on viewport/instrument resize and show, and resets to native bottom-left by clearing only its own preference. Storage failures retain session behavior. The stronger dual radial gradients (dark .28/.22, light .22/.16) and translucent Info sections retain an opaque dialog base, not chart transparency. No chart/navigation calculations, GPS watches, maps or tracks changed.
