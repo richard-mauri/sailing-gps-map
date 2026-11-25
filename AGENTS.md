@@ -25,4 +25,4 @@ The Homepage policy supplies the authoritative definitions of **`BEGIN <project>
 - Never treat GitHub Actions success as proof of owner iPhone Safari, offline, GPS, or deployed-site acceptance.
 - Do not merge, deploy, change publishing configuration, close incomplete Issues, or delete branches outside the policy's explicit approval procedure.
 
-This is a **consumer adoption by reference**. Homepage policy v1.1.0 currently names five suite apps and does not yet list Sailing GPS Map; changing Homepage's scope is separate, owner-approved work. The owner-directed local adoption is tracked in [Issue #3](https://github.com/richard-mauri/sailing-gps-map/issues/3).
+This is a **consumer adoption by reference**. Homepage policy currently names five suite apps and does not yet list Sailing GPS Map; changing Homepage's scope is separate, owner-approved work. The owner-directed local adoption is tracked in [Issue #3](https://github.com/richard-mauri/sailing-gps-map/issues/3).
