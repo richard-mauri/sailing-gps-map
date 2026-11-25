@@ -2,7 +2,7 @@
 
 **Repository:** https://github.com/richard-mauri/sailing-gps-map  
 **Upstream:** https://github.com/bmcbride/gps-map  
-**Status:** v1.6.0 FINISH candidate (PR #35). Static browser mapping app on `gh-pages` with GPS follow, Saved Views, recorded tracks, GPX export/import, saved-track distance/duration, and mph SOG merged through PRs #11, #16, #18 and #21. The owner reports Cloudflare Pages at `gps.themauris.org`; do not infer live deployment status solely from merged Git commits.
+**Status:** v1.6.0 merged (PR #35). Static browser mapping app on `gh-pages` with GPS follow, Saved Views, recorded tracks, GPX export/import, saved-track distance/duration, and mph SOG merged through PRs #11, #16, #18 and #21. The owner reports Cloudflare Pages at `gps.themauris.org`; do not infer live deployment status solely from merged Git commits.
 
 ## Components and data flow
 
@@ -27,7 +27,7 @@ Raster **PMTiles** are loaded from selected local files or URLs. The PMTiles lib
 
 ## Chart zoom limits and semantic application version (Issue #15 merged)
 
-The Info popup reads `app.version` from `assets/js/app.js`. The previous merged application version was **1.2.0**; the Issue #22 / PR #23 viewport correction targets **1.2.1** (SemVer MAJOR.MINOR.PATCH); the inherited calendar-format string was replaced in PR #16. Apply the appropriate semantic increment at FINISH for runtime changes under the shared policy; documentation-only PRs do not increment the app version. Version updates are part of the scoped PR/FINISH, **not** an automatic GitHub post-merge write, CI side effect, or unapproved deployment; the browser reports the value in the shipped JavaScript.
+The Info popup reads `app.version` from `assets/js/app.js`. The current merged runtime baseline is **1.6.0**; the historical Issue #22 / PR #23 viewport correction targeted **1.2.1** (SemVer MAJOR.MINOR.PATCH); the inherited calendar-format string was replaced in PR #16. Apply the appropriate semantic increment at FINISH for runtime changes under the shared policy; documentation-only PRs do not increment the app version. Version updates are part of the scoped PR/FINISH, **not** an automatic GitHub post-merge write, CI side effect, or unapproved deployment; the browser reports the value in the shipped JavaScript.
 
 For a loaded raster chart, the maximum allowable Leaflet zoom is derived from Web Mercator ground resolution at the *current map center latitude*: `metersPerPixel = 40075016.68557849 × cos(|latitude|) / (256 × 2^zoom)`. It is capped so **300 feet (91.44 m) fit within the existing 100-pixel Leaflet imperial distance-scale width**, with the maximum rounded down to an integer zoom for consistent +/− behavior and desktop zoom snapping. The map's actual `setMaxZoom` is changed when raster layers are added/removed or when pan/zoom changes latitude, enforcing the same ceiling for zoom buttons, wheel/pinch and programmatic zoom; with no raster chart, the original global ceiling of z22 applies. The minimum is the active archive's native `chartMinZoom` (NOAA z14), so the minus button is disabled rather than silently ignored at its floor. The plus button is disabled at the computed ceiling. Both are native disabled buttons with `aria-disabled`, visible disabled styling, and updates after map events.
 
@@ -125,3 +125,18 @@ The drawer adds a native 56px circular gauge button before the existing chart zo
 
 ### Movable instrument and stronger ambient styling
 The native Leaflet instrument remains attached; a pointer-captured drag grip translates only its DOM surface, stops compatibility mouse/touch propagation and supports keyboard arrows. gpsInstrumentPosition stores normalized bounded coordinates, reflows on viewport/instrument resize and show, and resets to native bottom-left by clearing only its own preference. Storage failures retain session behavior. The stronger dual radial gradients (dark .28/.22, light .22/.16) and translucent Info sections retain an opaque dialog base, not chart transparency. No chart/navigation calculations, GPS watches, maps or tracks changed.
+
+## Proposed Online Navigation Library — exploration only (Issue #36)
+
+This is a future design, not an implemented contract. The existing public map catalog and Worker remain read-only and independent. Evaluate a separate private navigation-data repository, accessed through an authenticated server-side read/write gateway (a separate Cloudflare Worker is a candidate, subject to shared development policy and owner approval). Do not publish personal locations or routes as public map release assets.
+
+- Saved Views: online import/export of the existing versioned JSON format; consider selected views and explicit full-collection exports.
+- Saved Tracks: selective GPX 1.1 transfer of saved records, not an active or stopped unsaved recording draft.
+- Waypoints: single/all GPX export and selective import with existing identity, category and metadata semantics.
+- Preserve local file transfer, per-origin browser storage and offline navigation. Online actions are explicit; no startup upload, automatic sync, background telemetry or remote deletion by default.
+- Reuse existing validation, limits (eight saved views, twelve tracks/5000 points each, 500 waypoints), and duplicate rules. Review content hashes for byte-identical exports, stable record identifiers where appropriate, conflict handling, and explicit confirmation before replacement. No automatic overwrite or eviction.
+- Require authenticated reads and writes, per-user isolation, server-side least-privilege repository credentials, revocation and clear access-denied handling. Never embed GitHub tokens in public JavaScript or expose them in URLs/logs. Validate authorization server-side for every record operation; CORS is not authentication.
+- Evaluate a GitHub App or fine-grained repository credential, user identity options, server/gateway implementation within the shared policy, API rate limits, concurrent writes, retention/version recovery and privacy of Git history. A private repository is a candidate, not an approved or provisioned resource. No actual user GPS data or credentials in public Issues or test fixtures.
+- A later authorized design phase should settle repository ownership, authentication, data partitioning, catalog/file layout, explicit export semantics, and tests using synthetic records before runtime implementation or infrastructure changes.
+
+Tentative runtime target v1.7.0 (MINOR); this documentation-only phase retains v1.6.0.
