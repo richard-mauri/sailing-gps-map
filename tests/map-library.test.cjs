@@ -57,14 +57,16 @@ test("library UI only installs after verified download; cancellation and failure
   const source=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   const start=source.indexOf("let mapLibraryOperation=null;"),end=source.indexOf("function showInfo()",start);
   const elements={};
-  const element=id=>elements[id]??=( {value:"noaa",replaceChildren(){},add(){}} );
+  const element=id=>elements[id]??=( {value:"noaa",replaceChildren(){},add(){},closest(){return null;}} );
   let saved=0,mode="success",resolve,downloadStarted,matched=false;
   const context={AbortController,mapStore:{},document:{getElementById:element},Option:function(){},formatSize:String,Swal:{close(){}},showLoader(){},
-    saveMap:async(file,name,url)=>{assert.equal(url,undefined);saved++;},
+    saveMap:async(file,name,url,report)=>{assert.equal(url,undefined);saved++;report({ok:true,text:"Installed"});},
     GpsMapLibrary:{findInstalled:async()=>new Set(matched?["noaa"]:[]),loadCatalog:async()=>[entry("noaa")],download:async()=>{if(mode==="error")throw Error("network");if(mode==="pending")return new Promise(r=>{resolve=r;downloadStarted();});return {name:"map.pmtiles"};}}};
   vm.runInNewContext(source.slice(start,end)+";bindInfoMapLibrary();",context);
   await element("map-library-load").onclick();
   await element("map-library-download").onclick();assert.equal(saved,1);
+  assert.equal(element("map-library-download").disabled,true);
+  await element("map-library-load").onclick();
   mode="error";await element("map-library-download").onclick();assert.equal(saved,1);
   mode="pending";
   const started=new Promise(r=>{downloadStarted=r;});
@@ -75,7 +77,7 @@ test("library UI only installs after verified download; cancellation and failure
   matched=true;await element("map-library-load").onclick();assert.equal(element("map-library-download").disabled,true);
   await element("map-library-download").onclick();assert.equal(saved,1);
   assert.match(source,/willClose: cancelMapLibrary/);
-  assert.match(source,/await saveMap\(file,entry.name\)/);
+  assert.match(source,/await saveMap\(file,entry.name,undefined,/);
   const html=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");
   assert.ok(html.indexOf("assets/js/map-library.js")<html.indexOf("assets/js/app.js"));
 });
@@ -103,4 +105,25 @@ test("Info style is scoped, locally available and preserves native activation",(
   assert.match(css,/\.compact-info-popup\.suite-ui \.compact-info-form button/);
   assert.match(css,/\.gpx-picker input\[type="file"\].*opacity: 0/);
   assert.doesNotMatch(css,/@import\s+url/);
+});
+
+test("all owned dialogs share canonical wrapper and destructive action styling",()=>{
+  const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+  const wp=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+  const start=app.indexOf("function gpsDialog("),end=app.indexOf("const app =");
+  let options;
+  const ctx={Swal:{fire:value=>{options=value;return value;}}};
+  vm.runInNewContext(app.slice(start,end),ctx);
+  ctx.gpsDialog({confirmButtonText:"Delete",denyButtonText:"Delete",customClass:{popup:"compact-info-popup suite-ui"},preConfirm:()=>true});
+  assert.match(options.customClass.popup,/gps-suite-dialog compact-info-popup suite-ui/);
+  assert.match(options.customClass.confirmButton,/gps-dialog-danger/);
+  assert.match(options.customClass.denyButton,/gps-dialog-danger/);
+  assert.doesNotMatch(options.customClass.cancelButton,/danger/);
+  assert.equal(options.buttonsStyling,false);
+  assert.equal(options.preConfirm(),true);
+  assert.equal((app.match(/Swal\.fire\(/g)||[]).length,1);
+  assert.doesNotMatch(wp,/Swal\.fire\(/);
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.doesNotMatch(css,/#map-library-load,\s*[^{}]*#map-library-download\s*\{/);
+  assert.match(css,/\.gps-suite-dialog \.gps-dialog-button:not\(:disabled\):hover/);
 });
