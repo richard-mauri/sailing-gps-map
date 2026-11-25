@@ -536,7 +536,7 @@ th, td {
 /* Info-only adaptation of Homepage shared/ui/design.css and buttons.css,
    merged Homepage main 96c77cfeb6e1089c9dea966147ab844af42c5b68.
    Local tokens keep the dialog offline; map/chart/instrument colors unchanged. */
-.compact-info-popup.suite-ui {
+.gps-suite-dialog {
   --suite-font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --suite-bg: #0e161c; --suite-surface: #19262f; --suite-text: #eef5f7;
   --suite-muted: #a1b1ba; --suite-line: #344a53; --suite-accent: #71d9d5;
@@ -548,7 +548,7 @@ th, td {
   box-shadow: 0 24px 65px rgba(0,0,0,.45);
 }
 @media (prefers-color-scheme: light) {
-  .compact-info-popup.suite-ui {
+  .gps-suite-dialog {
     --suite-bg: #f5f8f8; --suite-surface: #e9f0f2; --suite-text: #172832;
     --suite-muted: #536b75; --suite-line: #c7d6da; --suite-accent: #126b77;
     color-scheme: light;
@@ -595,8 +595,6 @@ th, td {
   appearance:none; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,.14);
   transition:border-color .15s ease, color .15s ease, box-shadow .15s ease;
 }
-.compact-info-popup.suite-ui #map-library-load,
-.compact-info-popup.suite-ui #map-library-download { border-color:var(--suite-accent); color:var(--suite-accent); }
 .compact-info-popup.suite-ui .library-heading {
   border-top:1px solid var(--suite-line); padding-top:12px; margin-top:4px;
   color:var(--suite-accent)!important; font-weight:700!important;
@@ -624,3 +622,56 @@ th, td {
 @media (prefers-reduced-motion:reduce) {
   .compact-info-popup.suite-ui button,.compact-info-popup.suite-ui .gpx-picker-button { transition:none; }
 }
+
+/* Shared dialog chrome, including confirmation, input, waypoint and toast. */
+.gps-suite-dialog .swal2-title { color:var(--suite-text); font:700 23px/1.2 var(--suite-font); letter-spacing:-.025em; }
+.gps-suite-dialog .swal2-html-container { color:var(--suite-text); font:400 15px/1.5 var(--suite-font); }
+.gps-suite-dialog .swal2-footer { color:var(--suite-muted); border-color:var(--suite-line); font:400 12px/1.4 var(--suite-font); }
+.gps-suite-dialog a { color:var(--suite-accent); }
+.gps-suite-dialog .swal2-close { color:var(--suite-muted); min-width:44px; min-height:44px; }
+.gps-suite-dialog .swal2-close:hover { color:var(--suite-accent); }
+.gps-suite-dialog .swal2-actions { gap:8px; flex-wrap:wrap; }
+.gps-suite-dialog .gps-dialog-button,
+.gps-suite-dialog .waypoint-editor button {
+  appearance:none; box-sizing:border-box; min-height:44px; padding:9px 13px;
+  border:1px solid var(--suite-line); border-radius:9px;
+  background:var(--suite-surface); color:var(--suite-text);
+  font:650 14px/1.35 var(--suite-font); cursor:pointer;
+  transition:border-color .15s ease,color .15s ease,box-shadow .15s ease;
+}
+.gps-suite-dialog .gps-dialog-danger { color:var(--suite-danger); border-color:var(--suite-danger); }
+.gps-suite-dialog { --suite-danger:#ff9d9d; }
+@media(prefers-color-scheme:light){.gps-suite-dialog{--suite-danger:#a52b36;}}
+.gps-suite-dialog .gps-dialog-button:not(:disabled):hover,
+.gps-suite-dialog .waypoint-editor button:not(:disabled):hover {
+  color:var(--suite-accent);border-color:var(--suite-accent);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--suite-accent) 22%,transparent);
+}
+.gps-suite-dialog .gps-dialog-danger:not(:disabled):hover {
+  color:var(--suite-danger);border-color:var(--suite-danger);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--suite-danger) 25%,transparent);
+}
+.gps-suite-dialog .gps-dialog-button:disabled { opacity:.58;cursor:default; }
+.gps-suite-dialog .gps-dialog-button:focus-visible,
+.gps-suite-dialog .swal2-close:focus-visible,
+.gps-suite-dialog .waypoint-editor :focus-visible,
+.gps-suite-dialog .swal2-input:focus-visible {
+  outline:2px solid var(--suite-accent);outline-offset:2px;
+}
+.gps-suite-dialog .swal2-input,
+.gps-suite-dialog .swal2-textarea,
+.gps-suite-dialog .waypoint-editor input,
+.gps-suite-dialog .waypoint-editor select,
+.gps-suite-dialog .waypoint-editor textarea {
+  box-sizing:border-box;min-height:44px;border:1px solid var(--suite-line);
+  border-radius:9px;background:var(--suite-bg);color:var(--suite-text);
+  font:400 16px/1.35 var(--suite-font);padding:9px 12px;
+}
+.gps-suite-dialog .waypoint-editor textarea {min-height:88px;}
+.gps-suite-dialog .swal2-input-label,.gps-suite-dialog .waypoint-editor label {color:var(--suite-text);font:600 14px/1.35 var(--suite-font);}
+.gps-suite-dialog .swal2-validation-message {background:var(--suite-surface);color:var(--suite-danger);font:400 14px/1.4 var(--suite-font);}
+.gps-suite-dialog.swal2-toast .swal2-title,.gps-suite-dialog.swal2-toast .swal2-html-container {font:600 14px/1.4 var(--suite-font)!important;}
+.gps-suite-dialog .swal2-timer-progress-bar {background:var(--suite-accent);}
+.compact-info-popup.suite-ui .swal2-actions .gps-dialog-button {color:var(--suite-text);border-color:var(--suite-line);}
+.compact-info-popup.suite-ui .swal2-actions .gps-dialog-button:not(:disabled):hover {color:var(--suite-accent);border-color:var(--suite-accent);}
+@media(prefers-reduced-motion:reduce){.gps-suite-dialog .gps-dialog-button{transition:none;}}
