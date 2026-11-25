@@ -51,7 +51,11 @@
       didOpen: () => {
         const popup = Swal.getPopup();
         popup.querySelector("#wp-coordinates").textContent = lat.toFixed(6) + ", " + lon.toFixed(6);
-        popup.querySelector("#wp-name").value = existing?.name || "";
+        const nameInput = popup.querySelector("#wp-name");
+        nameInput.value = existing?.name || "";
+        const syncSave = () => { Swal.getConfirmButton().disabled = !nameInput.value.trim(); };
+        nameInput.addEventListener("input", syncSave);
+        syncSave();
         popup.querySelector("#wp-notes").value = existing?.notes || "";
         const select = popup.querySelector("#wp-category");
         for (const [key, cat] of Object.entries(W.categories)) select.add(new Option(cat.label, key));
