@@ -284,18 +284,19 @@ test('misleading geographic-bound midpoint overview button is absent', () => {
     'native-zoom bounded chart initialization remains');
 });
 
-test('eight named map views capture exact center and zoom without overwriting existing views', () => {
+test('100 named map views capture exact center and zoom without overwriting existing views', () => {
   const {api, map, items} = harness();
-  for (let i = 1; i <= 8; i++) {
+  for (let i = 1; i <= 100; i++) {
     map.center = {lat: 37 + i / 100, lng: -121 - i / 100};
-    map.zoom = 14 + i / 10;
+    map.zoom = 14 + i / 100;
     assert.equal(api.saveNamedView('Location ' + i), true);
   }
-  assert.equal(api.readNamedViews().length, 8);
-  assert.equal(api.saveNamedView('Ninth'), false);
+  assert.equal(api.readNamedViews().length, 100);
+  assert.equal(api.saveNamedView('101st'), false);
   assert.equal(api.readNamedViews()[0].name, 'Location 1');
-  assert.equal(api.readNamedViews()[7].name, 'Location 8');
-  assert.equal(api.readNamedViews()[7].zoom, 14.8);
+  assert.equal(api.readNamedViews()[99].name, 'Location 100');
+  assert.equal(api.readNamedViews()[99].zoom, 15);
+  assert.equal(JSON.parse(api.savedViewsJson()).views.length,100);
   assert.equal(items.has('namedMapViews'), true);
   assert.equal(items.has('savedMapView'), false, 'automatic last view remains independent');
 });
@@ -1160,7 +1161,7 @@ test("Saved Views JSON round trips and merges without changing map or other stor
 });
 test("Saved Views transfer rejects invalid files, capacity overflow and unreadable storage safely", () => {
   const {api,items,localStorage}=harness();
-  const views=Array.from({length:8},(_,i)=>({name:"View "+i,lat:i,lng:0,zoom:4}));
+  const views=Array.from({length:100},(_,i)=>({name:"View "+i,lat:i/10,lng:0,zoom:4}));
   const payload=JSON.stringify({format:"sailing-gps-map-saved-views",version:1,views:[{name:"New",lat:20,lng:0,zoom:4}]});
   api.writeNamedViews(views);
   const before=items.get("namedMapViews");
@@ -1310,7 +1311,7 @@ test('online view eligibility distinguishes exact copies, conflicts, capacity an
  assert.equal(api.onlineViewLocalStatus({...v,name:'Different'}).canImport,false);
  api.writeNamedViews([v,v]);
  assert.equal(api.onlineViewLocalStatus(v).deleteIndex,null);
- api.writeNamedViews(Array.from({length:8},(_,i)=>({...v,name:'View '+i,zoom:i})));
+ api.writeNamedViews(Array.from({length:100},(_,i)=>({...v,name:'View '+i,lat:30+i/100})));
  assert.equal(api.onlineViewLocalStatus(v).label,'Local storage full');
 });
 test('optional local deletion preserves changed snapshots and unrelated copies',()=>{
@@ -1348,4 +1349,13 @@ test('export eligibility reads online records before any write',async()=>{
  assert.match(appSource,/options.inputValue=0; options.inputPlaceholder="Also delete locally"/);
  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
  assert.match(css,/\.gps-suite-dialog \.swal2-checkbox \{\s*background: transparent/);
+});
+
+test('Saved Views accepts imports beyond eight and enforces 100 without eviction',()=>{
+ const {api}=harness();
+ const entries=Array.from({length:101},(_,i)=>({name:'Place '+i,lat:30+i/100,lng:-122,zoom:15}));
+ const result=api.importNamedViewsJson(JSON.stringify({format:'sailing-gps-map-saved-views',version:1,views:entries}));
+ assert.equal(result.imported,100);assert.equal(result.rejected,1);
+ assert.equal(api.readNamedViews()[99].name,'Place 99');
+ assert.match(appSource,/capacity.hidden=!!snapshot && entries.length<SAVED_VIEWS_LIMIT/);
 });

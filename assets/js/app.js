@@ -705,9 +705,9 @@ map.on("moveend", () => {
 });
 
 // Named map views are stored separately from imported charts, GPS preferences,
-// and the automatic last-view location. The eight slots form a circular list.
+// and the automatic last-view location. The saved views form a circular list.
 const SAVED_VIEWS_KEY = "namedMapViews";
-const SAVED_VIEWS_LIMIT = 8;
+const SAVED_VIEWS_LIMIT = 100;
 let savedViewsCursor = 0;
 
 function validSavedView(view) {
@@ -1942,8 +1942,9 @@ function bindInfoSavedViews() {
         option.value!=="" && (!entries.length || (option.value==="export-online" && online.isPending())));
     }
     fileInput.disabled=!snapshot; exportButton.disabled=!snapshot || !entries.length;
-    el("info-views-capacity").textContent=snapshot ? entries.length+" of "+SAVED_VIEWS_LIMIT+" saved views" :
-      "Saved Views storage unreadable";
+    const capacity=el("info-views-capacity");
+    capacity.hidden=!!snapshot && entries.length<SAVED_VIEWS_LIMIT;
+    capacity.textContent=!snapshot ? "Saved Views storage unreadable" : entries.length>=SAVED_VIEWS_LIMIT ? "Saved Views limit reached" : "";
   };
   select.addEventListener("change",()=>{savedViewsCursor=Number(select.value);});
   exportButton.addEventListener("click",()=>{result.textContent=exportNamedViews() ? "Saved Views export prepared" : "Could not export Saved Views";});
@@ -2500,7 +2501,7 @@ function showInfo() {
     showCloseButton: true,
     showConfirmButton: false,
     showCancelButton: false,
-    footer: `<div class="info-learn-footer"><a class="info-learn-more" href="https://github.com/richard-mauri/sailing-gps-map" target="_blank" rel="noopener noreferrer">Learn More</a><span style='font-size:smaller;'><i>Maps made available through this app are provided for informational and planning purposes only. Not responsible for the misuse or misrepresentation of any maps or this app.</i></span></div>`
+    footer: `<div class="info-learn-footer"><a class="gps-dialog-button info-learn-more" href="https://github.com/richard-mauri/sailing-gps-map" target="_blank" rel="noopener noreferrer">Learn More</a><span style='font-size:smaller;'><i>Maps made available through this app are provided for informational and planning purposes only. Not responsible for the misuse or misrepresentation of any maps or this app.</i></span></div>`
   });
 }
 

@@ -56,7 +56,7 @@ test('selected export is an action and Learn More links to the fork',()=>{
  assert.match(app,/<option value="export-online">Export Online<\/option>/);
  assert.doesNotMatch(app,/id="info-views-online-export"/);
  assert.match(app,/if \(value==="export-online"\) \{if\(selected\)await exportSelectedOnline\(\);return;\}/);
- assert.match(app,/class="info-learn-more" href="https:\/\/github.com\/richard-mauri\/sailing-gps-map" target="_blank" rel="noopener noreferrer"/);
+ assert.match(app,/class="gps-dialog-button info-learn-more" href="https:\/\/github.com\/richard-mauri\/sailing-gps-map" target="_blank" rel="noopener noreferrer"/);
  assert.match(app,/https:\/\/github.com\/bmcbride\/gps-map/);
 });
 

@@ -303,3 +303,6 @@ Verify Export Online appears only in Saved view actions, is disabled without a s
 
 ### Optional online save acceptance
 Verify Save current map view has an unchecked Save online also option, local-only save works offline, checked save persists locally before online operations, new online names export without redundant confirmation, changed online names require Replace confirmation, and token/network failure retains the local copy with clear feedback. Verify Export Online label and the muted propagation note in populated and empty Online Saved Views dialogs. Reopen management to issue a new Worker list query; KV eventual consistency remains expected. No Worker redeployment.
+
+### Saved Views capacity and Learn More acceptance
+Local Saved Views capacity is 100, with the same storage schema and no eviction. Normal Info view shows no capacity wording; only full capacity or unreadable storage produces a status. Regression tests verify 100 saves/imports and rejection of overflow. Learn More shares the standard dialog button surface, retains its fork link, and must be checked visually in both Safari appearance modes. No Worker changes.

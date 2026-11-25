@@ -77,7 +77,7 @@ The Info saved-track distance and duration appear directly beneath the selected 
 
 Info starts with seven collapsed sections: Maps, GPS & Orientation, Track Recording, Saved Tracks, Waypoints, Saved Views and Settings. Open any combination of sections; collapsing a section does not stop GPS or track recording. Import Map is in Maps.
 
-Info also includes Saved Views for Go, Save current, Replace, Rename, Delete and JSON transfer. Saved Views is available exclusively in Info. Export Views JSON saves a portable backup; Import Views JSON merges into the existing eight slots, skipping duplicate names (case-insensitive) or identical viewports and rejecting excess/invalid entries.
+Info also includes Saved Views for Go, Save current, Replace, Rename, Delete and JSON transfer. Saved Views is available exclusively in Info. Export Views JSON saves a portable backup; Import Views JSON merges into the local collection of up to 100 views, skipping duplicate names (case-insensitive) or identical viewports and rejecting excess/invalid entries.
 
 The right-edge tab reveals Info, GPS, instrument visibility and zoom controls. Hover with a mouse or tap on a touchscreen; tap the chart or wait five seconds when not interacting to retract. The navigation instrument defaults to the lower-left and includes the true-north indicator and active REC badge.
 
