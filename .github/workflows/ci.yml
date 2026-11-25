@@ -50,6 +50,8 @@ jobs:
           set -eu
           for file in \
             index.html \
+            guide.html \
+            ADMIN_GUIDE.md \
             manifest.json \
             service-worker.js \
             assets/js/navigation-library.js \
