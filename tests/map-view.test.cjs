@@ -1259,8 +1259,39 @@ test("instrument visibility defaults on, persists, and never removes navigation 
   assert.equal(values.get("gpsInstrumentVisible"),"true");
   const blocked=make();ctx.bindGpsPanelVisibility(blocked.button,blocked.instrument,()=>{throw Error("blocked");});
   assert.equal(blocked.instrument.hidden,false);blocked.events.click();assert.equal(blocked.instrument.hidden,true);
-  assert.match(appSource,/bindGpsPanelVisibility\(toggle, controls\.gpsPanelCtrl\.getContainer\(\), \(\) => localStorage\)/);
+  assert.match(appSource,/bindGpsPanelVisibility\(toggle, controls\.gpsPanelCtrl\.getContainer\(\), \(\) => localStorage, \(\) => gpsInstrumentPosition\?\.reflow\(\)\)/);
   const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
   assert.match(css,/\.gps-status-panel\[hidden\]\s*\{\s*display: none !important/);
   assert.match(css,/\.gps-instrument-toggle\[aria-pressed="true"\]/);
+});
+
+test("instrument drag clamps, persists, restores on resize/show, and resets without changing chart",()=>{
+  const start=appSource.indexOf("function bindGpsInstrumentPosition("),end=appSource.indexOf("let gpsInstrumentPosition;",start);
+  const ctx={};vm.runInNewContext(appSource.slice(start,end),ctx);
+  const values=new Map([["gpsSavedTracks","unchanged"]]), events={},listeners={},classes=new Set();
+  const storage=()=>({getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)});
+  let width=800,height=500,baseX=10,baseY=400;
+  const chart={getBoundingClientRect:()=>({left:0,top:0,right:width,bottom:height})};
+  const handle={addEventListener(k,f){events[k]=f;},setPointerCapture(){}};
+  const instrument={hidden:false,style:{transform:""},querySelector:()=>handle,classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)},
+    getBoundingClientRect(){const m=this.style.transform.match(/translate\(([-.\d]+)px,([-.\d]+)px\)/);return {left:baseX+Number(m?.[1]||0),top:baseY+Number(m?.[2]||0),width:200,height:80};}};
+  const viewport={getComputedStyle:()=>({getPropertyValue:()=>"0px"}),addEventListener(k,f){listeners[k]=f;}};
+  const api=ctx.bindGpsInstrumentPosition(instrument,chart,storage,viewport);
+  const evt=(x,y,extra={})=>({clientX:x,clientY:y,button:0,isPrimary:true,pointerId:1,preventDefault(){},stopPropagation(){},...extra});
+  events.pointerdown(evt(20,410));events.pointermove(evt(1000,-100));events.pointerup(evt(1000,-100));
+  assert.equal(instrument.getBoundingClientRect().left,592);assert.equal(instrument.getBoundingClientRect().top,8);
+  assert.deepEqual(JSON.parse(values.get("gpsInstrumentPosition")),{x:1,y:0});
+  assert.equal(values.get("gpsSavedTracks"),"unchanged");
+  width=400;height=300;baseY=200;listeners.resize();
+  assert.equal(instrument.getBoundingClientRect().left,192);assert.equal(instrument.getBoundingClientRect().top,8);
+  instrument.hidden=true;width=350;listeners.resize();assert.equal(instrument.getBoundingClientRect().left,192);
+  instrument.hidden=false;api.reflow();assert.equal(instrument.getBoundingClientRect().left,142);
+  events.keydown(evt(0,0,{key:"ArrowLeft"}));assert.equal(instrument.getBoundingClientRect().left,134);
+  api.reset();assert.equal(instrument.style.transform,"");assert.equal(values.has("gpsInstrumentPosition"),false);
+  assert.equal(values.get("gpsSavedTracks"),"unchanged");
+  assert.match(appSource,/id="reset-instrument-position"/);
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/--suite-glow:rgba\(48,200,184,\.28\)/);
+  assert.match(css,/--suite-section-surface:rgba\(25,38,47,\.55\)/);
+  assert.match(css,/\.gps-panel-drag-handle\s*\{[^}]*touch-action:none/);
 });
