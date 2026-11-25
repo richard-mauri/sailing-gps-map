@@ -1791,8 +1791,24 @@ function bindInfoMapLibrary() {
   const el=id=>document.getElementById(id);
   const load=el("map-library-load"), select=el("map-library-select"), download=el("map-library-download");
   const cancel=el("map-library-cancel"), status=el("map-library-status"), progress=el("map-library-progress");
-  let entries=[];
-  const ready=()=>{load.disabled=false;select.disabled=!entries.length;download.disabled=!entries.length;cancel.hidden=true;};
+  let entries=[], installed=new Set(), checked=false;
+  const selected=()=>entries.find(item=>item.id===select.value);
+  const ready=()=>{
+    load.disabled=false;select.disabled=!entries.length;
+    download.disabled=!checked || !selected() || installed.has(select.value);
+    cancel.hidden=true;
+  };
+  const redraw=()=>{
+    const previous=select.value;
+    select.replaceChildren();
+    for(const entry of entries) select.add(new Option(entry.name+" · "+formatSize(entry.size)+(installed.has(entry.id)?" — Installed":""),entry.id));
+    if(entries.some(item=>item.id===previous)) select.value=previous;
+  };
+  const selectionStatus=()=>{
+    status.textContent=installed.has(select.value)?"Already installed on this device.":"Select a map to download for offline use.";
+    ready();
+  };
+  select.onchange=selectionStatus;
   const start=()=>{
     cancelMapLibrary();
     const controller=new AbortController();
@@ -1804,30 +1820,41 @@ function bindInfoMapLibrary() {
   const finish=controller=>{if(mapLibraryOperation===controller){mapLibraryOperation=null;ready();}};
   cancel.onclick=()=>{cancelMapLibrary();progress.hidden=true;status.textContent="Cancelled — no map installed";ready();};
   load.onclick=async()=>{
-    const controller=start();entries=[];select.replaceChildren();progress.hidden=true;
+    const controller=start();entries=[];installed=new Set();checked=false;select.replaceChildren();progress.hidden=true;
     status.textContent="Loading online maps…";
     try{
       const loaded=await library.loadCatalog(controller.signal);
       if(!active(controller)) return;
-      entries=loaded;
-      for(const entry of entries) select.add(new Option(entry.name+" · "+formatSize(entry.size),entry.id));
-      status.textContent="Select a map to download for offline use.";
-    }catch(error){if(active(controller))status.textContent="Map library unavailable. Check connection and retry.";}
+      status.textContent="Checking existing maps…";
+      const matches=await library.findInstalled(loaded,mapStore,controller.signal);
+      if(!active(controller)) return;
+      entries=loaded;installed=matches;checked=true;redraw();
+      status.textContent=installed.has(select.value)?"Already installed on this device.":"Select a map to download for offline use.";
+    }catch(error){if(active(controller))status.textContent="Could not load library or check saved maps. Retry; existing maps unchanged.";}
     finally{finish(controller);}
   };
   download.onclick=async()=>{
     const entry=entries.find(item=>item.id===select.value);
-    if(!entry || mapLibraryOperation) return;
+    if(!entry || mapLibraryOperation || !checked || installed.has(entry.id)) return;
     const controller=start();
     progress.max=entry.size;progress.value=0;progress.hidden=false;
     status.textContent="Downloading "+entry.name+"…";
     try{
+      status.textContent="Checking existing maps…";
+      const before=await library.findInstalled([entry],mapStore,controller.signal);
+      if(!active(controller)) return;
+      if(before.has(entry.id)){installed.add(entry.id);redraw();progress.hidden=true;status.textContent="Already installed on this device.";return;}
+      status.textContent="Downloading "+entry.name+"…";
       const file=await library.download(entry,{
         signal:controller.signal,
         onProgress:bytes=>{if(active(controller)){progress.value=bytes;status.textContent="Downloading "+Math.floor(bytes/entry.size*100)+"% ("+formatSize(bytes)+" of "+formatSize(entry.size)+")";}},
         onVerify:()=>{if(active(controller))status.textContent="Verifying SHA-256 checksum…";}
       });
       if(!active(controller)) return;
+      status.textContent="Checking for duplicate installation…";
+      const after=await library.findInstalled([entry],mapStore,controller.signal);
+      if(!active(controller)) return;
+      if(after.has(entry.id)){installed.add(entry.id);redraw();progress.hidden=true;status.textContent="Already installed on this device.";return;}
       // Installation is a separate non-cancellable local storage operation.
       mapLibraryOperation=null;
       Swal.close();showLoader();
@@ -1844,7 +1871,7 @@ function bindInfoMapLibrary() {
 function showInfo() {
   Swal.fire({
     customClass: {
-      popup: "compact-info-popup",
+      popup: "compact-info-popup suite-ui",
       title: "info-title"
     },
     title: "Sailing GPS Map",
@@ -1857,10 +1884,10 @@ function showInfo() {
           <div id="info-overlays" hidden></div>
           <div class="gpx-picker"><label class="gpx-picker-button" for="info-map-import-file"><span>Import Map</span><input type="file" id="info-map-import-file" aria-label="Import Map"></label></div>
           <div class="track-saved-manager">
-            <label for="map-library-select">Online Map Library</label>
-            <button type="button" id="map-library-load">Load online maps</button>
+            <label class="library-heading" for="map-library-select">Online Map Library</label>
+            <button type="button" id="map-library-load">↓ Load Online Maps</button>
             <select id="map-library-select" disabled aria-label="Select online map"></select>
-            <button type="button" id="map-library-download" disabled>Download &amp; Install</button>
+            <button type="button" id="map-library-download" disabled>↓ Download &amp; Install</button>
             <progress id="map-library-progress" hidden aria-label="Map download progress"></progress>
             <button type="button" id="map-library-cancel" hidden>Cancel download</button>
             <div id="map-library-status" role="status" aria-live="polite">Internet required for download only.</div>
