@@ -92,11 +92,10 @@ async function navigation(request, env, url) {
   const origin = request.headers.get('Origin');
   let origins;
   try {
-    // Exact configured HTTPS previews or the owner's local Mac test origin.
+    // Explicitly configured preview origins; production origin always allowed.
     const extra = JSON.parse(env.NAVIGATION_ALLOWED_ORIGINS || '[]');
     if (!Array.isArray(extra) || extra.length > 10 || extra.some(x =>
-      typeof x !== 'string' || (x !== 'http://127.0.0.1:8000' &&
-      (new URL(x).protocol !== 'https:' || new URL(x).origin !== x)))) throw new Error('Configuration');
+      typeof x !== 'string' || new URL(x).protocol !== 'https:' || new URL(x).origin !== x)) throw new Error('Configuration');
     origins = ['https://gps.themauris.org', ...extra];
   } catch { return reply({error:'Export unavailable'},503); }
   if (origin !== null) {
