@@ -536,7 +536,7 @@ th, td {
 /* Local adaptation of Homepage shared/ui/design.css and buttons.css,
    merged Homepage main 96c77cfeb6e1089c9dea966147ab844af42c5b68.
    Local tokens keep all application chrome offline; chart pixels unchanged. */
-.gps-suite-dialog, .gps-status-panel, .map-control-drawer, #save-map-button {
+.gps-suite-dialog, .gps-status-panel, .map-control-drawer, #save-map-button, .waypoint-move-panel {
   --suite-font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --suite-bg: #0e161c; --suite-surface: #19262f; --suite-text: #eef5f7;
   --suite-muted: #a1b1ba; --suite-line: #344a53; --suite-accent: #71d9d5;
@@ -547,15 +547,14 @@ th, td {
   --suite-gps-blue: #82c7ff; --suite-gps-follow: #ffc483;
   color-scheme: dark;
 }
-.gps-suite-dialog {
-
+.gps-suite-dialog, .waypoint-move-panel {
   font-family: var(--suite-font);
   background: var(--suite-bg); color: var(--suite-text);
   border: 1px solid var(--suite-line); border-radius: 17px;
   box-shadow: 0 24px 65px rgba(0,0,0,.45);
 }
 @media (prefers-color-scheme: light) {
-  .gps-suite-dialog, .gps-status-panel, .map-control-drawer, #save-map-button {
+  .gps-suite-dialog, .gps-status-panel, .map-control-drawer, #save-map-button, .waypoint-move-panel {
     --suite-bg: #f5f8f8; --suite-surface: #e9f0f2; --suite-text: #172832;
     --suite-muted: #536b75; --suite-line: #c7d6da; --suite-accent: #126b77;
     --suite-glow: rgba(12,147,150,.12);
@@ -826,19 +825,19 @@ th, td {
 
 /* More visible suite illumination on small surfaces, with translucent
    section panels over the opaque dialog (never over the chart itself). */
-.gps-suite-dialog,.gps-status-panel,.map-control-drawer {
+.gps-suite-dialog,.gps-status-panel,.map-control-drawer,.waypoint-move-panel {
   --suite-glow:rgba(48,200,184,.28);
   --suite-glow-secondary:rgba(48,200,184,.22);
   --suite-section-surface:rgba(25,38,47,.55);
 }
 @media(prefers-color-scheme:light){
-  .gps-suite-dialog,.gps-status-panel,.map-control-drawer {
+  .gps-suite-dialog,.gps-status-panel,.map-control-drawer,.waypoint-move-panel {
     --suite-glow:rgba(12,147,150,.22);
     --suite-glow-secondary:rgba(12,147,150,.16);
     --suite-section-surface:rgba(233,240,242,.64);
   }
 }
-.gps-suite-dialog,.gps-status-panel,.map-control-panel {
+.gps-suite-dialog,.gps-status-panel,.map-control-panel,.waypoint-move-panel {
   background:
     radial-gradient(ellipse at 100% 0%,var(--suite-glow) 0%,transparent 95%),
     radial-gradient(ellipse at 0% 100%,var(--suite-glow-secondary) 0%,transparent 90%),
@@ -863,3 +862,55 @@ th, td {
 .gps-panel-drag-handle:hover span {background:var(--suite-accent);}
 .gps-panel-drag-handle:focus-visible {outline:2px solid var(--suite-accent);outline-offset:1px;}
 .gps-instrument-dragging .gps-panel-drag-handle {cursor:grabbing;}
+
+/* Native SweetAlert checkbox: match the dialog in both appearance modes. */
+.gps-suite-dialog .swal2-checkbox {
+  background: transparent;
+  color: var(--suite-text);
+  gap: 10px;
+  min-height: 44px;
+  margin: 12px 24px 0;
+  align-items: center;
+  justify-content: center;
+  font: 500 15px/1.4 var(--suite-font);
+  cursor: pointer;
+}
+.gps-suite-dialog .swal2-checkbox input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  margin: 0;
+  accent-color: var(--suite-accent);
+  cursor: pointer;
+}
+.gps-suite-dialog .swal2-checkbox .swal2-label { color: var(--suite-text); margin: 0; }
+.gps-suite-dialog .swal2-checkbox input:focus-visible { outline: 2px solid var(--suite-accent); outline-offset: 3px; }
+
+/* Footer link shares the standard dialog button surface and interaction. */
+.compact-info-popup.suite-ui .info-learn-footer { display:flex; flex-direction:column; align-items:center; gap:10px; }
+.compact-info-popup.suite-ui a.gps-dialog-button.info-learn-more {
+  display:inline-flex; align-items:center; justify-content:center;
+  color:var(--suite-text); text-decoration:none;
+}
+.compact-info-popup.suite-ui a.gps-dialog-button.info-learn-more:hover { color:var(--suite-accent); }
+
+/* Optional online save uses the existing dialog palette and accessible controls. */
+.gps-suite-dialog .save-view-name-label { display:block; text-align:left; font:600 14px/1.4 var(--suite-font); }
+.gps-suite-dialog .save-view-name { display:block; width:100%; margin:8px 0 12px; }
+.gps-suite-dialog .save-view-online { display:flex; align-items:center; justify-content:center; gap:10px; min-height:44px; color:var(--suite-text); font:500 15px/1.4 var(--suite-font); cursor:pointer; }
+.gps-suite-dialog .save-view-online input { width:20px; height:20px; accent-color:var(--suite-accent); cursor:pointer; }
+.gps-suite-dialog .save-view-online input:focus-visible { outline:2px solid var(--suite-accent); outline-offset:3px; }
+
+/* Single non-modal relocation panel, with its own suite tokens in both themes. */
+.waypoint-move-panel {position:absolute;z-index:1100;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:12px 16px;font:500 14px/1.4 var(--suite-font);text-align:center;overflow-wrap:anywhere;}
+.waypoint-move-panel strong {font-size:16px;font-weight:700;}
+.waypoint-move-coordinates {color:var(--suite-muted);font-variant-numeric:tabular-nums;}
+.waypoint-move-online {display:flex;align-items:center;justify-content:center;gap:10px;min-height:36px;cursor:pointer;}
+.waypoint-move-online input {width:20px;height:20px;accent-color:var(--suite-accent);cursor:pointer;}
+.waypoint-move-panel div {display:flex;gap:8px;justify-content:center;}
+.waypoint-move-panel button {min-height:44px;padding:9px 13px;border:1px solid var(--suite-line);border-radius:9px;background:var(--suite-surface);color:var(--suite-text);font:650 14px/1.35 var(--suite-font);cursor:pointer;}
+.waypoint-move-panel button:not(:disabled):hover {color:var(--suite-accent);border-color:var(--suite-accent);}
+.waypoint-move-panel button:disabled {opacity:.58;cursor:default;}
+.waypoint-move-panel :focus-visible {outline:2px solid var(--suite-accent);outline-offset:2px;}
+.gps-waypoint-moving span {outline:3px dashed var(--suite-accent);cursor:grab;}
+.gps-suite-dialog .waypoint-editor .save-view-online input {width:20px;height:20px;min-height:20px;padding:0;}

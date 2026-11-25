@@ -77,8 +77,9 @@
   }
   function save(storage, before, record, editing = false) {
     if (!valid(record)) return {ok: false, error: "Invalid waypoint"};
-    const exists = before.records.some(w => w.id === record.id);
-    if (exists !== editing) return {ok: false, error: "Waypoint identity conflict; nothing changed"};
+    const existing = before.records.find(w => w.id === record.id);
+    if (!!existing !== editing) return {ok: false, error: "Waypoint identity conflict; nothing changed"};
+    if (existing && existing.name !== record.name) return {ok:false,error:"Waypoint names cannot be changed"};
     return write(storage, before, editing ? before.records.map(w => w.id === record.id ? record : w) :
       [...before.records, record]);
   }
@@ -90,7 +91,7 @@
     return JSON.stringify([w.name.trim().normalize("NFC").toLowerCase(), w.lat.toFixed(6), w.lon.toFixed(6)]);
   }
   function merge(storage, before, incoming, rejected = 0) {
-    if (!before.ok || !Array.isArray(incoming) || incoming.length > LIMIT) return {ok: false, error: "Invalid import or unavailable storage", imported: 0, skipped: 0, rejected};
+    if (!before.ok || !Array.isArray(incoming) || incoming.length > LIMIT) return {ok: false, error: "Invalid record or unavailable storage", imported: 0, skipped: 0, rejected};
     const records = [...before.records], ids = new Set(records.map(w => w.id)), keys = new Set(records.map(duplicateKey));
     let skipped = 0, imported = 0;
     for (const w of incoming) {

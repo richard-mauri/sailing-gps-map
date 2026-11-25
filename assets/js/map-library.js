@@ -71,7 +71,7 @@
     let storage;
     try{storage=await estimate();}catch(_){return;}
     if(Number.isFinite(storage?.quota) && Number.isFinite(storage?.usage) && storage.quota-storage.usage<size)
-      throw Error("Insufficient estimated browser storage; existing maps unchanged");
+      throw Error("Insufficient estimated device storage; existing maps unchanged");
   }
   async function sha256(blob,signal,subtle=globalThis.crypto?.subtle){
     checkAbort(signal);
@@ -95,7 +95,7 @@
       if(!value) continue;
       const blob=value.pmtiles;
       if(!blob || !Number.isSafeInteger(blob.size) || typeof blob.arrayBuffer!=="function")
-        throw Error("Saved map storage unreadable");
+        throw Error("Loaded map storage unreadable");
       const candidates=entries.filter(item=>item.size===blob.size && !installed.has(item.id));
       if(!candidates.length) continue;
       const hash=await sha256(blob,signal,subtle);

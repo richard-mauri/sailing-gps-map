@@ -174,7 +174,7 @@ On Mac and normal iPhone Safari, verify both compact GPX buttons open the native
 Open Info on Mac and iPhone Safari: all seven sections initially collapsed. Expand multiple sections independently, collapse/reopen and verify selections remain, keyboard activation/focus and scrolling with all sections expanded. Start recording with GPS active, collapse Track Recording, confirm REC remains and points continue; reopen to stop. Confirm Maps import opens native picker, cancellation leaves Info open, selected PMTiles/GeoJSON uses existing import path, and chart switching/overlay controls work. Verify saved track and waypoint import buttons and results, wake lock, orientation, credits and Learn More. No clearing site data.
 
 ### Saved Views Info and JSON transfer acceptance (PR #33)
-All seven sections initially collapsed. In Saved Views, create two views, Go, rename, cancel/confirm Replace and Delete on disposable views; verify the selected view is retained and no duplicate bookmark interface remains. Export JSON and import into a distinct preview origin; verify exact name/coordinates/zoom, duplicate counts, capacity and invalid-file rejection. Switch between chart/no chart and confirm previously stored higher zoom views remain listed; Go obeys existing chart limits. Cancel/reselect native JSON picker; check no map, track or waypoint changes. Actual Safari download and file handling require owner testing.
+All seven sections initially collapsed. In Saved Views, create two views, Go, cancel/confirm Replace and Delete on disposable views; verify the selected view is retained and no duplicate bookmark interface remains. Export JSON and import into a distinct preview origin; verify exact name/coordinates/zoom, duplicate counts, capacity and invalid-file rejection. Switch between chart/no chart and confirm previously stored higher zoom views remain listed; Go obeys existing chart limits. Cancel/reselect native JSON picker; check no map, track or waypoint changes. Actual Safari download and file handling require owner testing.
 
 ### Retractable controls and consolidated instruments (PR #33)
 Mac Safari: hover right-edge tab, move away, reveal by keyboard and dismiss with Escape. iPhone: tap tab, use GPS and +/−, verify controls stay available during interaction and retract after inactivity, chart tap or pan. Check portrait/landscape safe areas, pinch, no intercepted chart gestures outside the tab/panel, and normal GPS follow/suspension/zoom. Verify compass in instrument panel in both orientations using existing local diagnostic and real GPS, REC remains visible with drawer hidden, scale remains imperial and live. Saved Views now exclusively in Info; no bookmark button or duplicate popup. Preserve all views, maps and tracks.
@@ -192,7 +192,7 @@ Owner Mac Safari proved the Worker catalog HTTP 200 and NOAA fetch 58,594,534 by
 Owner Mac Safari verified online NOAA installation and observed duplicate names. Test catalog load with preexisting local NOAA/USGS files, exact Installed labels and disabled download, same-size different-content archive, deletion of one disposable duplicate, and catalog reload. Existing duplicates are retained. Test light/dark OS appearance, all seven Info sections, native file activation, select focus, disabled buttons, keyboard/touch and narrow Safari viewport; no changes to chart pixels; subsequent refinements style the instrument. Sequential whole-file hashing may take time and memory on iPhone; verify with both archives. Cancel/close during checking must not install a map.
 
 ### Dialog audit acceptance
-Owner confirmed checksum duplicate prevention on Mac and reported permanent teal button highlight, Info closure between installations and inconsistent Delete map modal. Verify neutral enabled button resting states, hover/focus teal, disabled state and red destructive actions. Install both archives sequentially without reopening Info, verify installed selector refresh and inline failure/success messages. Inspect map deletion (cancel without deleting), URL map download/update, GPS warnings, track save/delete/discard, saved view save/rename/replace/delete, waypoint add/edit/inspect/export/delete, credits, validation errors and toasts in both appearance modes. Native Safari pickers remain native. Confirm storage write cannot be cancelled mid-commit and existing data remains intact. No automatic deletion.
+Owner confirmed checksum duplicate prevention on Mac and reported permanent teal button highlight, Info closure between installations and inconsistent Delete map modal. Verify neutral enabled button resting states, hover/focus teal, disabled state and red destructive actions. Install both archives sequentially without reopening Info, verify installed selector refresh and inline failure/success messages. Inspect map deletion (cancel without deleting), URL map download/update, GPS warnings, track save/delete/discard, saved view save/replace/delete, waypoint add/edit/inspect/export/delete, credits, validation errors and toasts in both appearance modes. Native Safari pickers remain native. Confirm storage write cannot be cancelled mid-commit and existing data remains intact. No automatic deletion.
 
 ### Navigation chrome acceptance
 Owner Mac Safari confirmed restyled waypoint inspection; requested Homepage ambient glow and matching GPS instrument. Verify two subtle glows on dialogs, instrument and drawer, both system themes; check live/acquiring/stale/off status, recording indicator, unchanged speed/position/track metrics and native scale, compass rotation, zoom disabled states, GPS active/follow suspended colors, right-edge drawer hover/touch and narrow/landscape iPhone. Ensure charts and map interaction unchanged; offline reload retains styles. Compact instrument keeps distance and elapsed time in the existing combined summary to minimize obstruction.
@@ -209,7 +209,9 @@ Verify stronger teal glow and translucent sections in light/dark Safari, drag th
 ### v1.6.0 FINISH — Issue #34 / PR #35
 Owner FINISH authorizes MINOR 1.5.0 → 1.6.0 for online map library, duplicate prevention, suite chrome, and movable/hideable instrument. Synchronize version assertion and app.js cache revision 11.24.26.23. Pre-version CI #513 passed at 970bc8e. Final exact-head CI #523 passed at 318e5622a637bb3af43e02e7a9811750f24951e5; PR #35 merged at 1fe72791c217c75deb20e5dfd2d72aa0f3b0d58b, Issue #34 closed and feature branch deleted. Full USGS download, final drag/touch, offline and iPhone acceptance not separately reported; owner authorized FINISH. No tag/release or separate deployment operation.
 
-### Online Navigation Library export proof of concept (Issue #38, documentation only)
+### Historical Online Navigation Library export proof of concept (Issue #38, documentation only)
+
+Historical instructions only; do not deploy the obsolete route or secret. Follow the current Worker update procedure below.
 
 Owner dashboard configuration and verification on 2026-11-25: existing sailing-map-library Worker version 2889d7e2 active, production KV binding NAVIGATION_DATA to sailing-navigation-data, encrypted NAVIGATION_EXPORT_TOKEN. Dashboard code editor reported zero diagnostics after specifying TextDecoder ignoreBOM: false. GET /catalog.json 200, POST /navigation/views without token 401, authorized synthetic JSON POST 201, and exact JSON verified via Workers KV → KV Pairs → inspect entry → Cancel. No separate save needed after successful POST. See [Worker source reconstruction and test procedure](WORKER_EXPORT_POC.md).
 
@@ -218,3 +220,126 @@ Before further testing rotate the partially exposed test token; never include it
 ### Unified online navigation API design (Issue #40)
 
 See [NAVIGATION_API_DESIGN.md](NAVIGATION_API_DESIGN.md) for generic type-parameterized routes, owner/type-derived keys, shared metadata/checksum, JSON and GPX adapters, authentication/CORS, deletion semantics and phased synthetic acceptance (views first; waypoint and track adapters later). No Worker or browser code change in this documentation PR; actual deployment and per-user testing remain separately authorized.
+
+### Historical Worker export candidate (Issue #42)
+
+Run `node --check worker/sailing-map-library.mjs` and `node --test tests/navigation-worker.test.mjs` (Node 22). CI includes both. Source is an ES module for the existing dashboard Worker; no automatic deployment. Before separately authorized preview testing, isolate KV, rotate old test credential and provision encrypted NAVIGATION_USERS (JSON array of objects with userId and sha256 fields, never commit real values). Generate individual 32-byte tokens as lowercase hex; hash the literal 64-character token without a newline. Optional NAVIGATION_ALLOWED_ORIGINS is a JSON array of exact HTTPS origins. Production origin gps.themauris.org is fixed. Test with synthetic data and two users, verify existing catalog and both full map downloads; live acceptance remains pending. Do not copy credentials into public files. Legacy test route is disabled in candidate only. No browser UI or read/delete yet.
+
+### Historical browser export acceptance (PR #43)
+Run `node --check assets/js/navigation-library.js` and `node --test tests/navigation-library.test.cjs` plus existing checks. Use a Cloudflare HTTPS branch preview and explicitly allow its exact origin in NAVIGATION_ALLOWED_ORIGINS before live export. Use the owner-confirmed stable branch alias `https://feature-issue-42-navigation.sailing-gps-map.pages.dev` for both Mac and iPhone. Set production Worker NAVIGATION_ALLOWED_ORIGINS to `["https://feature-issue-42-navigation.sailing-gps-map.pages.dev"]`, retaining any other approved HTTPS entries if present. No Worker source deployment was required for the historical export-only browser change; subsequent Worker changes require the explicit deployment procedure below. The HTTP loopback exception was reverted before deployment. Localhost remains UI-only. Preview browser storage is separate from production and localhost. Set token in Info Settings, verify reload clears it, select a disposable saved view, cancel export then confirm once; inspect KV record and original local view. Test invalid token, network failure and local JSON export; never retry uncertain writes blindly. Owner elected shared namespace for single-user synthetic testing; do not delete existing records. Worker production checks reported catalog/NOAA HEAD/USGS HEAD 200 and unauthenticated POST 401. Owner subsequently confirmed both full map downloads and selected-view export. Rotate partially exposed test token before ongoing use.
+
+### Cloudflare Worker update for feature-branch acceptance
+
+**Pages and Workers are separate deployments.** Cloudflare Pages automatically builds the feature branch, but the existing `sailing-map-library` Worker does not automatically take its source from GitHub. Selecting a branch in Pages or saving a script in the Worker editor does not deploy that Worker version. Both production and feature preview currently call the same Worker endpoint and share the owner-approved KV namespace. Deploying candidate Worker code changes the public backend for both; obtain separate owner authorization before doing so. Do not change the Pages production branch, DNS, bindings, secrets or stored data.
+
+#### 1. Identify the exact candidate and preview origin
+
+Confirm the latest draft PR head has passing CI. In the GitHub repository, select the active feature branch (or exact verified commit) and open [`worker/sailing-map-library.mjs`](worker/sailing-map-library.mjs). Use the complete raw source, not a diff, rendered HTML, or a file from `gh-pages`. On subsequent changes check whether the Worker file actually changed; browser-only edits do not need a Worker update.
+
+In Cloudflare → Workers & Pages → `sailing-gps-map` (Pages project) → Deployments, find the successful preview deployment for the feature branch. Use the stable branch alias shown there, not a guessed branch hostname. For Issue #42 the verified alias is:
+
+```text
+https://feature-issue-42-navigation.sailing-gps-map.pages.dev
+```
+
+#### 2. Check the existing Worker configuration
+
+Open Cloudflare → Workers & Pages → `sailing-map-library` (Worker, not Pages) → Production → Settings. Retain `NAVIGATION_DATA` bound to `sailing-navigation-data`, the encrypted `NAVIGATION_USERS` registry, and all other existing settings. The Worker permits `https://gps.themauris.org` directly. If the preview origin is not already allowed, add its exact HTTPS origin to the plain-text `NAVIGATION_ALLOWED_ORIGINS` JSON array; preserve any other authorized entries. For this branch, the single-entry example is:
+
+```json
+["https://feature-issue-42-navigation.sailing-gps-map.pages.dev"]
+```
+
+No trailing slash, path, query string, wildcard or HTTP origin. Save/deploy an authorized configuration change as needed and verify its active version; do not recreate the token or KV namespace. If already configured, leave it alone.
+
+#### 3. Update and test the Worker script
+
+Open the Worker → Edit code. Replace the existing module contents with the complete verified `worker/sailing-map-library.mjs` source. Check editor diagnostics. Save the new version. In the editor HTTP panel, use GET `https://sailing-map-library.richard-ernest-mauri.workers.dev/catalog.json` and expect 200. For Saved Views management use GET `https://sailing-map-library.richard-ernest-mauri.workers.dev/navigation/v1/views`, with headers `Origin: https://feature-issue-42-navigation.sailing-gps-map.pages.dev` and `Authorization: Bearer YOUR_ACCESS_TOKEN` (substitute the real session token privately). Expect 200 and a JSON `records` array; without authorization expect 401. Do not expose the token in screenshots or logs. A successful editor HTTP test validates the candidate, not necessarily the publicly active deployment.
+
+#### 4. Deploy the saved version explicitly
+
+Return to the Worker's **Deployments** tab. Record the currently active version ID for rollback reference and identify the new `Updated Script` version. A green **Ready** status means the version exists; it does not mean it is serving traffic. With owner authorization, open the three-dot menu on the new version row, choose the deployment action and confirm 100% traffic to the new version. Refresh Deployments and verify **Active deployment** shows the new version ID and 100% traffic. Do not proceed on a different active ID. Retain the old version for separately authorized rollback if required.
+
+#### 5. Verify the public Worker from Mac Terminal
+
+Run the following non-mutating test (no token needed):
+
+```bash
+curl -i -X OPTIONS \
+  'https://sailing-map-library.richard-ernest-mauri.workers.dev/navigation/v1/views' \
+  -H 'Origin: https://feature-issue-42-navigation.sailing-gps-map.pages.dev' \
+  -H 'Access-Control-Request-Method: GET' \
+  -H 'Access-Control-Request-Headers: authorization'
+```
+
+Expected for the Saved Views management candidate: HTTP 204, `Access-Control-Allow-Origin` matching the preview origin, `Access-Control-Allow-Methods: GET, POST, OPTIONS`, and `Access-Control-Allow-Headers: Authorization, Content-Type`. Header case is immaterial. If 403 with `Origin denied`, check the exact origin/active allowlist; if 403 with `Preflight denied` and the correct allow-origin header, check the active script version first, then its method/header validation. If the editor GET succeeds but public OPTIONS fails, do not assume Safari or the token is at fault. In the export-only version GET was not an allowed preflight method.
+
+Regression checks:
+
+```bash
+curl -i 'https://sailing-map-library.richard-ernest-mauri.workers.dev/catalog.json'
+curl -I 'https://sailing-map-library.richard-ernest-mauri.workers.dev/maps/noaa'
+curl -I 'https://sailing-map-library.richard-ernest-mauri.workers.dev/maps/usgs'
+curl -i 'https://sailing-map-library.richard-ernest-mauri.workers.dev/navigation/v1/views'
+```
+
+Expect 200 for catalog and both map HEAD requests, and 401 for the unauthenticated navigation GET. For later API phases adapt the preflight method/path to the approved endpoint contract; item PUT/DELETE are distinct from collection GET/POST.
+
+#### 6. Test the feature preview in Safari
+
+Open the exact Pages preview alias, reload after its successful deployment, enter the token in Info → Settings, and select Saved Views → Manage Online Views. Confirm the expected list before exercising import/export/delete on disposable records. Never clear site data to resolve a deployment mismatch. Preserve local maps and views. Record the Git commit, active Worker version ID, public preflight result and browser acceptance in CURRENT_WORK.md / PR. No merge or FINISH is implied.
+
+**Verified troubleshooting example (2026-11-25, PR #43):** Worker version `1ade3acb` (allowlist configuration on the old script) was active at 100%; new script `15ff0630` was Ready but inactive. Editor authenticated GET returned ten records while public OPTIONS GET returned 403 `Preflight denied`. After the owner deployed the updated version, public OPTIONS returned 204 with GET allowed, and Mac Safari displayed all ten online views. No token, KV or browser-storage change was required.
+
+### Saved Views management acceptance
+After separately authorized Worker deployment, use the HTTPS feature preview. Verify duplicate local save (case and spaces), file transfer labels, export progress and acknowledgment, identical online export rejection, changed-view replacement/cancellation, online list and import, duplicate local import, online deletion confirmation and independent storage. Existing duplicate names remain visible with record identifiers. Check KV after propagation; no automatic deletion or retry. Run existing Node checks plus navigation tests. New Worker source deployment is required for these endpoints; do not change bindings or credentials.
+
+### Saved Views local eligibility and combined deletion acceptance
+With an exact local copy, select the online view and verify Import is disabled, status says Already saved locally and Delete remains available. Check name conflict, matching viewport under another name, full collection, and ambiguous duplicates. On disposable matched copies, cancel deletion, then delete online with the checkbox unchecked and verify local remains; separately opt in to Also delete locally and verify both copies removed after online acknowledgment. Test online failure and changed local snapshot preserve local data. No Worker redeployment required for this browser-only change.
+
+### Proactive export and deletion dialog acceptance
+On Mac and iPhone Safari, select an identical online view for export: checking indicator precedes the confirmation, Export is disabled and status says Already saved online. Verify new-name export, changed viewport Replace, ambiguous duplicates, and failed list/retrieval (no write). Verify Delete Online Saved View title, selected name, Delete and Cancel, one readable unchecked Also delete locally checkbox for eligible matches, no checkbox for online-only/conflicting records, and light/dark contrast. No Worker update required.
+
+### Info action consolidation acceptance
+Verify Export Online appears only in Saved view actions, is disabled without a selected record, and retains token, eligibility, cancellation and replacement behavior. Verify Learn More matches Info controls in both themes, opens the fork in a new tab without closing Info, and Open Source Credits includes upstream attribution. No Worker change.
+
+### Optional online save acceptance
+Verify Save current map view has an unchecked Save online also option, local-only save works offline, checked save persists locally before online operations, new online names export without redundant confirmation, changed online names require Replace confirmation, and token/network failure retains the local copy with clear feedback. Verify Export Online label and the muted propagation note in populated and empty Online Saved Views dialogs. Reopen management to issue a new Worker list query; KV eventual consistency remains expected. No Worker redeployment.
+
+### Saved Views capacity and Learn More acceptance
+Local Saved Views capacity is 100, with the same storage schema and no eviction. Normal Info view shows no capacity wording; only full capacity or unreadable storage produces a status. Regression tests verify 100 saves/imports and rejection of overflow. Learn More shares the standard dialog button surface, retains its fork link, and must be checked visually in both Safari appearance modes. No Worker changes.
+
+### Combined GPX development checkpoint
+The annotated tag v1.7.0-views-complete identifies the CI-verified Saved Views baseline 74d08cf (not a release). Continue on feature/issue-42-navigation-worker in PR #43. Do not redeploy the Worker between waypoint and track implementation. Use the current Worker update procedure once both adapters and browser controls pass exact-head CI. Retain existing NAVIGATION_DATA, NAVIGATION_USERS and preview origin configuration; owner-approved shared namespace remains in use. No automatic deployment.
+
+### Combined online GPX acceptance
+After exact-head CI passes, deploy the single verified Worker module using the current procedure, retaining existing bindings and token. Check public OPTIONS GET on /navigation/v1/waypoints and /navigation/v1/tracks (204), then unauthenticated GET (401). In the HTTPS preview use disposable saved tracks and waypoints: test selected export, optional online save with/without token, identical export disabled, changed same-name replacement/cancel, online list and import eligibility, independent deletion and opt-in matched local deletion, local capacity and offline preservation. Confirm no active/stopped unsaved track is uploaded or altered by online import. Retest Saved Views and public map catalog/downloads. No production promotion.
+
+Track retrieval regression: browser GET and POST share per-type byte limits (2,000,000 tracks; 65,536 views/waypoints). Retest an existing online track larger than 64 KiB, without deleting or re-exporting it. Worker 229812ba already supports this limit; no redeployment needed.
+
+Local deletion symmetry acceptance: test each type with a unique matching remote copy, same-name different content, ambiguous names, no token, network failure and cancellation. Unchecked deletes locally only; checked deletes online first, then local if unchanged. Failed remote deletion retains local. No Worker update.
+
+Name immutability acceptance: create a named waypoint; reopen Edit and verify Name is read-only, category/notes editable, and Save online also updates same-name online copy after replacement confirmation. Saved Views has no Rename action; Replace retains original name. Tracks continue without rename. Existing mismatched copies require explicit owner reconciliation; no automatic migration or Worker deployment.
+
+Waypoint relocation acceptance: on Mac and iPhone Safari, select Move waypoint from Info and inspection, drag temporary marker while panning/zooming, cancel and verify original position, repeat and confirm with unchecked or checked Save online also. Verify original name/ID/time/category/notes and visibility, offline persistence, stale snapshot rejection, invalid/empty coordinate rejection and decimal-degree edit. Check rotated chart, GPS following suspension, cancellation by Escape on Mac, native touch gestures, exports to local GPX/JSON and Create at current position with fresh/stale GPS. No Worker redeployment.
+
+Single-panel relocation refinement: verify matching suite appearance in light/dark Safari, live coordinates, unchecked optional online checkbox, direct Save (no second position confirmation), Cancel/Escape leaves original position, and online replacement confirmation still applies. Verify local waypoint count and all three Local selector labels with zero local records and existing online records.
+
+Relocation surface acceptance: compare the actual floating panel to existing suite dialogs in dark and light Safari. Both share the stronger dual-gradient declaration and theme-specific glow tokens, border, radius and shadow; panel layout and interactions unchanged. CSS cache revision 11.25.26.7. No Worker changes.
+
+Current navigation transfer acceptance supersedes historical manual GPX/JSON file-picker acceptance above: verify absence of local file import/export controls in Tracks, Waypoints, Views and waypoint inspection; verify online export/import, duplicate validation, offline local creation/edit/delete, and unchanged Maps native file import. Do not clear site data. No Worker changes.
+
+Verify Default to saving online off initially, enable and reload, confirm it persists but save boxes remain unchecked until token set. Test each creation/edit/move/update dialog, manual uncheck, signout/invalid token, blocked preference storage, offline local save and online replacement confirmation. All deletion checkboxes remain unchecked. Verify renamed menus and unchanged waypoint visibility filter behavior. No Worker deployment.
+
+Terminology acceptance: check Maps Search for saved maps/Import and Loaded status, no manual map picker, Tracks/Waypoints/Views loaded selectors and saved management, Save also and Save by default, loaded versus saved acknowledgments, explicit Remove versus Delete and optional combined removal. Existing maps and records remain intact. No Worker update.
+
+
+### Load/Save terminology (current candidate)
+
+Current UI vocabulary (supersedes earlier terminology): Load creates or updates a browser record; Save creates or updates a remote record; Show/Hide affect visibility only; Remove affects loaded records; Delete affects saved records. Loaded collections have Loaded … actions and Browse saved … opens the separate saved collection with Load and Delete. Save also and Save by default retain their existing semantics. Routine UI avoids online/browser/library and Import/Export. Replacement remains explicitly confirmed with Replace. Public saved maps offer Load, never Delete or Save. Internal identifiers, formats and storage keys are unchanged.
+
+Safari acceptance: inspect each loaded selector and action menu; Browse saved tracks/waypoints/views must work with an empty loaded collection. Verify saved-only entries can be loaded or deleted, loaded-only entries saved or removed, Show/Hide leaves both copies unchanged, explicit Replace confirmation and unchecked combined deletion. Verify Maps Load/Remove, Settings access token and Save by default, status/error wording and both appearance modes. No Worker deployment.
+
+### v1.7.0 FINISH — Issue #42 / PR #43
+
+Owner FINISH authorizes MINOR 1.6.0 → 1.7.0 for authenticated navigation storage and waypoint relocation. Pre-version exact head c26ce766895591ec41c012666079e32d701a6ece passed push CI 45714883787 and PR CI 45714894927. Synchronize app.version, version assertion and app.js cache revision 11.25.26.19. Final CI and merge evidence recorded in PR #43. Final Safari acceptance not separately reported; owner authorized FINISH. Existing Worker 229812ba and configuration unchanged. No tag, release or separate deployment authorized.

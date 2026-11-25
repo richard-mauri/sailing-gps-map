@@ -29,15 +29,17 @@ jobs:
 
       - name: Check application JavaScript syntax
         run: |
+          node --check assets/js/navigation-library.js
           node --check assets/js/app.js
           node --check assets/js/map-library.js
           node --check assets/js/waypoints.js
           node --check assets/js/waypoints-ui.js
+          node --check worker/sailing-map-library.mjs
           node --check service-worker.js
           node --check assets/vendor/leaflet-rotate-0.3.0/leaflet-rotate.umd.min.js
 
       - name: Test map view persistence and locate zoom behavior
-        run: node --test tests/map-view.test.cjs tests/waypoints.test.cjs tests/map-library.test.cjs
+        run: node --test tests/map-view.test.cjs tests/waypoints.test.cjs tests/map-library.test.cjs tests/navigation-worker.test.mjs tests/navigation-library.test.cjs
 
       - name: Validate web app manifest JSON
         run: |
@@ -50,6 +52,7 @@ jobs:
             index.html \
             manifest.json \
             service-worker.js \
+            assets/js/navigation-library.js \
             assets/js/app.js \
             assets/js/map-library.js \
             assets/js/waypoints.js \

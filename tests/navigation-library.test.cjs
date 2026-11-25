@@ -1,0 +1,149 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const api=require('../assets/js/navigation-library.js');
+const fs=require('node:fs'),path=require('node:path');
+const token='a'.repeat(64);
+const payload=JSON.stringify({format:'sailing-gps-map-saved-views',version:1,views:[{name:'Test',lat:0,lng:0,zoom:14}]});
+const record={id:'12345678-1234-4234-8234-123456789abc',type:'views',name:'Test',checksum:'a'.repeat(64)};
+test('session credential and exact trusted request; signout',async()=>{
+  api.signOut();assert.equal(api.hasToken(),false);
+  let calls=0;
+  const fetcher=async(url,opts)=>{calls++;assert.equal(url,api.ORIGIN+'/navigation/v1/views');assert.equal(opts.headers.Authorization,'Bearer '+token);assert.equal(opts.body,payload);assert.equal(opts.redirect,'error');assert.equal(opts.credentials,'omit');assert.equal(opts.cache,'no-store');return new Response(JSON.stringify(record),{status:201});};
+  await assert.rejects(api.exportRecord('views',payload,fetcher),/token/);
+  assert.equal(api.setToken('bad'),false);assert.equal(api.setToken(token),true);
+  assert.deepEqual(await api.exportRecord('views',payload,fetcher),record);
+  assert.equal(calls,1);assert.equal(api.signOut(),true);assert.equal(api.hasToken(),false);
+});
+test('invalid credentials clear session; network error does not retry',async()=>{
+  api.setToken(token);
+  await assert.rejects(api.exportRecord('views',payload,async()=>new Response('',{status:401})),/rejected/);
+  assert.equal(api.hasToken(),false);
+  api.setToken(token);let calls=0;
+  await assert.rejects(api.exportRecord('views',payload,async()=>{calls++;throw Error('private');}),/may have succeeded/);
+  assert.equal(calls,1);assert.equal(api.isPending(),false);
+  api.signOut();
+});
+test('concurrent writes across types and credential changes prevented',async()=>{
+  api.setToken(token);let release;
+  const first=api.exportRecord('views',payload,()=>new Promise(r=>{release=r;}));
+  assert.equal(api.isPending(),true);assert.equal(api.signOut(),false);assert.equal(api.setToken('b'.repeat(64)),false);
+  await assert.rejects(api.exportRecord('views',payload),/already/);
+  await assert.rejects(api.exportRecord('tracks',payload),/already/);
+  await assert.rejects(api.exportRecord('unknown',payload),/Unsupported/);
+  release(new Response(JSON.stringify(record),{status:201}));await first;api.signOut();
+});
+test('new script is loaded before app and cached; controls present',()=>{
+  const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+  const html=read('index.html');assert.ok(html.indexOf('navigation-library.js')<html.indexOf('assets/js/app.js'));
+  assert.match(read('service-worker.js'),/assets\/js\/navigation-library\.js/);
+  const app=read('assets/js/app.js');for(const id of ['online-token-set','online-token-clear','info-view-action'])assert.ok(app.includes('id="'+id+'"'));
+  assert.match(app,/views:\[selected\]/);
+});
+
+test('online list, replacement, conflict and delete use explicit scoped requests',async()=>{
+ api.setToken(token);
+ const m={...record,createdAt:'2026-11-25T00:00:00Z'};
+ const response=(data,status)=>new Response(JSON.stringify(data),{status});
+ assert.deepEqual(await api.listRecords('views',async(url,o)=>{assert.equal(o.method,'GET');return response({records:[m]},200);}),[m]);
+ await assert.rejects(api.exportRecord('views',payload,async()=>response({error:'name_conflict',records:[m]},409)),e=>e.code==='name_conflict'&&e.records[0].id===m.id);
+ assert.deepEqual(await api.replaceRecord('views',m,payload,async(url,o)=>{assert.equal(o.method,'PUT');assert.ok(url.endsWith(m.id+'?checksum='+m.checksum));return response(m,200);}),m);
+ assert.equal(await api.deleteRecord('views',m.id,async(url,o)=>{assert.equal(o.method,'DELETE');return new Response(null,{status:204});}),true);
+ api.signOut();
+});
+
+test('selected export is an action and Learn More links to the fork',()=>{
+ const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
+ assert.match(app,/<option value="export-online">Save<\/option>/);
+ assert.doesNotMatch(app,/id="info-views-online-export"/);
+ assert.match(app,/if \(value==="export-online"\) \{if\(selected\)await exportSelectedOnline\(\);return;\}/);
+ assert.match(app,/class="gps-dialog-button info-learn-more" href="https:\/\/github.com\/richard-mauri\/sailing-gps-map" target="_blank" rel="noopener noreferrer"/);
+ assert.match(app,/https:\/\/github.com\/bmcbride\/gps-map/);
+});
+
+test('save current view offers opt-in online save and live list discloses propagation',()=>{
+ const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
+ assert.match(app,/type="checkbox" id="save-view-online"> Save also/);
+ assert.match(app,/ok=saveNamedView\(response.value.name\);\s*if\(ok && response.value.online\)/);
+ assert.match(app,/savedLocally && status.action==="export" \? \{isConfirmed:true\}/);
+ assert.match(app,/Searching for saved views…",\(\)=>online.listRecords\("views"\)/);
+ assert.match(app,/footer:"Recent additions or deletions may take a minute or longer to appear."/);
+});
+
+test('GPX transport uses the correct media type and scoped route',async()=>{
+ api.setToken(token);
+ try {for(const type of ['waypoints','tracks']){
+  const m={...record,type};const body='<gpx/>';
+  await api.exportRecord(type,body,async(url,o)=>{assert.equal(url,api.ORIGIN+'/navigation/v1/'+type);assert.equal(o.headers['Content-Type'],'application/gpx+xml');assert.equal(o.body,body);return new Response(JSON.stringify(m),{status:201});});
+ }} finally {api.signOut();}
+});
+
+test('GPX UI uses explicit shared management and opt-in save for both types',()=>{
+ const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
+ const wp=fs.readFileSync(path.join(__dirname,'../assets/js/waypoints-ui.js'),'utf8');
+ for(const id of ['track-export-online','track-online-manage','waypoint-online-manage','save-track-online'])assert.ok(app.includes(id));
+ assert.match(wp,/wp-save-online/);assert.match(wp,/manageGpxOnline\(onlineAdapter\(\)\)/);
+ assert.match(app,/manageGpxOnline\(trackOnlineAdapter\(\)\)/);
+});
+
+test('retrieval and export share per-type byte limits and verify checksum',async()=>{
+ const {createHash}=require('node:crypto');
+ api.setToken(token);
+ try{
+  const cases=[['views',65536],['waypoints',65536],['tracks',2000000]];
+  for(const [type,max] of cases){
+   for(const size of [65536,max,max+1]){
+    const body='x'.repeat(size),m={...record,type,checksum:createHash('sha256').update(body).digest('hex')};
+    const fetcher=async(url,o)=>{assert.equal(o.method,'GET');return new Response(body,{status:200});};
+    if(size<=max)assert.equal((await api.getRecord(type,m,fetcher)).length,size);
+    else await assert.rejects(api.getRecord(type,m,fetcher),/too large/);
+   }
+  }
+  const body='x'.repeat(100000),m={...record,type:'tracks'};
+  await assert.rejects(api.getRecord('tracks',m,async()=>new Response(body)),/changed/);
+ }finally{api.signOut();}
+});
+
+test('local deletion checks unique verified online match and preserves local data on failure',async()=>{
+ const vm=require('node:vm');
+ const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
+ const source=app.slice(app.indexOf('async function findOnlineDeletionMatch('),app.indexOf('function viewDeletionAdapter('));
+ const local={name:'Test',value:1},remote={id:'id',name:'Test',checksum:'hash'};
+ let calls=[],records=[local],list=[remote],payload=local,choice=1,fail=false,token=true,dialog;
+ const adapter={type:'tracks',label:'Saved Track',read:()=>({ok:true,records:[...records]}),parse:x=>x,equal:(a,b)=>a.name===b.name&&a.value===b.value,remove(){calls.push('local');records=[];return true;}};
+ const online={hasToken:()=>token,isPending:()=>false,listRecords:async()=>list,getRecord:async()=>payload,deleteRecord:async()=>{calls.push('online');if(fail)throw Error('network');}};
+ const context={NavigationLibrary:online,gpxNameKey:s=>s.toLowerCase(),onlineProgress:async(t,op)=>op(),onlineNotice:async()=>{},gpsDialog:async o=>{dialog=o;return {isConfirmed:choice!==-1,value:choice};}};
+ vm.runInNewContext(source+';globalThis.run=deleteLocalWithOnline;',context);
+ const run=()=>context.run(adapter,local,adapter.read());
+ await run();assert.equal(dialog.inputPlaceholder,'Also delete saved copy');assert.equal(dialog.inputValue,0);assert.deepEqual(calls,['online','local']);
+ records=[local];calls=[];fail=true;await run();assert.deepEqual(calls,['online']);assert.equal(records.length,1);
+ fail=false;calls=[];choice=0;await run();assert.deepEqual(calls,['local']);
+ records=[local];calls=[];choice=1;list=[remote,{...remote,id:'other'}];await run();assert.equal(dialog.inputPlaceholder,undefined);assert.deepEqual(calls,['local']);
+ records=[local];calls=[];list=[remote];payload={...local,value:2};await run();assert.equal(dialog.inputPlaceholder,undefined);assert.deepEqual(calls,['local']);
+ records=[local];calls=[];payload=local;token=false;await run();assert.equal(dialog.inputPlaceholder,undefined);assert.deepEqual(calls,['local']);
+ records=[local];calls=[];token=true;choice=-1;await run();assert.deepEqual(calls,[]);assert.equal(records.length,1);
+});
+
+test("default online save persists only a boolean preference and requires a session token",()=>{
+ const vm=require("node:vm"),app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+ const values=new Map();let hasToken=false,blocked=false;
+ const ctx={NavigationLibrary:{hasToken:()=>hasToken},localStorage:{getItem(k){if(blocked)throw Error();return values.get(k);},setItem(k,v){if(blocked)throw Error();values.set(k,v);}}};
+ vm.runInNewContext(app.slice(app.indexOf("function readDefaultOnlineSave("),app.indexOf("// Library credentials are independent"))+";globalThis.pref={readDefaultOnlineSave,writeDefaultOnlineSave,defaultOnlineSave};",ctx);
+ const p=ctx.pref;assert.equal(p.defaultOnlineSave(),false);assert.equal(p.writeDefaultOnlineSave(true),true);assert.equal(p.defaultOnlineSave(),false);
+ hasToken=true;assert.equal(p.defaultOnlineSave(),true);hasToken=false;assert.equal(p.defaultOnlineSave(),false);assert.equal(p.readDefaultOnlineSave(),true);
+ hasToken=true;assert.equal(p.writeDefaultOnlineSave(false),true);assert.equal(p.defaultOnlineSave(),false);
+ assert.deepEqual([...values],[["gpsDefaultOnlineSave","false"]]);blocked=true;assert.equal(p.writeDefaultOnlineSave(true),false);assert.equal(p.defaultOnlineSave(),false);
+ assert.match(app,/save-view-online"\).checked=defaultOnlineSave\(\)/);assert.match(app,/save-track-online"\).checked=defaultOnlineSave\(\)/);
+ assert.match(app,/inputValue:defaultOnlineSave\(\)\?1:0,inputPlaceholder:"Save also"/);
+ assert.match(app,/else if\(value==="replace"\)\{ok=saveNamedView\(selected.name,index\);if\(ok && response.value===1\)/);
+ const wp=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+ assert.match(wp,/wp-save-online"\).checked=defaultOnlineSave\(\)/);assert.match(wp,/online.checked=defaultOnlineSave\(\)/);
+ assert.doesNotMatch(app,/inputValue:defaultOnlineSave\(\)[^;]{0,60}Also delete/);
+});
+
+test('loaded and saved collections use distinct actions',()=>{
+ const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../assets/js/app.js'),'utf8');
+ for(const label of ['Loaded track actions','Loaded waypoint actions','Loaded view actions','Browse saved tracks','Browse saved waypoints','Browse saved views']) assert.ok(app.includes(label),label);
+ assert.doesNotMatch(app, />(?:Import|Export|Saved track actions|Saved view actions)<\/option>/);
+ assert.match(app,/confirmButtonText:"Load",denyButtonText:"Delete"/);
+});

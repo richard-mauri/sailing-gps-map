@@ -34,7 +34,7 @@ The 'Add to Home Screen' banner is displayed in Chrome, which allows you to give
 Tapping on the app icon will launch the app in standalone mode, running in its own window, separate from the browser, and hiding standard browser UI elements like the URL bar, etc.
 
 ### Loading Custom Maps & Vector Files
-To load custom offline maps & vector files, reveal the right-edge map control drawer, tap **Info**, expand **Maps**, then use **Import Map** to use the browser's file picker to select a supported file type (.pmtiles or .geojson). PMTiles maps are saved to the device while GeoJSON overlays are loaded in memory.
+To load maps, open Info → Maps → Search for saved maps, select a map and choose Import. The manual file picker is no longer offered. Existing map formats and the underlying decoder remain supported.
 
 - [**PMTiles**](https://docs.protomaps.com/pmtiles/) - a modern single-file archive format for pyramids of tiled data. A pmtiles archive can be hosted on a storage platform like S3, and enables low-cost, zero-maintenance map applications. PMTiles readers use HTTP Range Requests to fetch only the relevant tile or metadata inside a PMTiles archive on-demand. When saved in browser IndexedDB the FileAPISource slice method is used to efficiently load only the relevant data needed without having to load the entire file into memory. The [PMTiles CLI](https://github.com/protomaps/go-pmtiles) can be used to convert [MBTiles](https://github.com/mapbox/mbtiles-spec) into PMTiles archives. There is plenty of open source tooling for generating raster MBTiles ([GDAL](https://gdal.org/drivers/raster/mbtiles.html), [QGIS](https://qgis.org/en/site/forusers/visualchangelog38/index.html#feature-generate-raster-xyz-tiles), [TileMill](https://tilemill-project.github.io/tilemill/)) plus an excellent standalone freemium tool - [MapTiler Desktop](https://www.maptiler.com/desktop/).
 
@@ -69,22 +69,22 @@ Building a functional and useful mapping application on modern web technology is
 Pre-rendered image tiles are still one of the absolute best mapping formats available. PMTiles package everything up in a nice portable format designed specifically for the web & browser.
 
 ### Offline waypoints
-Right-click the chart on Mac or hold it on iPhone to add a named pin. Info → Waypoints offers Mark current GPS position, visibility/category filters, inspection, editing, confirmed deletion and GPX import/export. Waypoints remain in the current browser origin independently of charts and recorded tracks. Export GPX to Files/Downloads for backup or transfer; no automatic synchronization.
+Right-click the chart on Mac or hold it on iPhone to add a named pin. Info → Waypoints offers Create at current position, visibility/category filters, inspection, editing, confirmed deletion and online transfer. Waypoints remain in the current browser origin independently of charts and recorded tracks. Use the Online Navigation Library for backup or transfer; no automatic synchronization.
 
-For GPX import, use the separate **Import track GPX** or **Import waypoint GPX** file control in Info. Choose a local `.gpx` file; the app validates it before importing.
+Manual navigation file import/export controls have been removed. Use Export and Manage saved tracks/waypoints/Views to transfer records. Map file imports remain available.
 
-The Info saved-track distance and duration appear directly beneath the selected track. GPX import buttons report the import result beneath the corresponding control.
+The Info saved-track distance and duration appear directly beneath the selected track.
 
-Info starts with seven collapsed sections: Maps, GPS & Orientation, Track Recording, Saved Tracks, Waypoints, Saved Views and Settings. Open any combination of sections; collapsing a section does not stop GPS or track recording. Import Map is in Maps.
+Info starts with seven collapsed sections: Maps, GPS & Orientation, Track Recording, Tracks, Waypoints, Views and Settings. Open any combination of sections; collapsing a section does not stop GPS or track recording.
 
-Info also includes Saved Views for Go, Save current, Replace, Rename, Delete and JSON transfer. Saved Views is available exclusively in Info. Export Views JSON saves a portable backup; Import Views JSON merges into the existing eight slots, skipping duplicate names (case-insensitive) or identical viewports and rejecting excess/invalid entries.
+Info → Views offers Show, Load current view, Load updated view, Save and Remove. Saved Views is available exclusively in Info. Online imports preserve the local limit of 100 views and reject duplicate names or identical viewports.
 
 The right-edge tab reveals Info, GPS, instrument visibility and zoom controls. Hover with a mouse or tap on a touchscreen; tap the chart or wait five seconds when not interacting to retract. The navigation instrument defaults to the lower-left and includes the true-north indicator and active REC badge.
 
-Settings → Automatically show new waypoint types defaults on. Successfully adding a waypoint switches the visibility selector to its category, including when Show all was selected. Disable this preference for manual visibility only. Editing, cancelling and GPX importing do not change visibility.
+Settings → Automatically show newly created waypoints defaults on. Successfully adding a waypoint switches the visibility selector to its category, including when Show all was selected. Disable this preference for manual visibility only. Editing, cancelling and GPX importing do not change visibility.
 
-### Online Map Library (v1.6.0)
-In Info → Maps, select Load online maps, choose a verified NOAA or USGS archive, then Download & Install. Sizes appear in the selector. Internet is needed only during catalog retrieval and download; cancel before installation to leave existing maps unchanged. The app checks the downloaded byte count and SHA-256 before using the normal local PMTiles import. Use normal Safari; browser storage limits apply. Downloaded maps remain local to this browser origin. Local Import Map continues to work offline.
+### Map Library (v1.6.0)
+In Info → Maps, select Search for saved maps, choose a verified NOAA or USGS archive, then Load. Sizes appear in the selector. Internet is needed only during catalog retrieval and download; cancel before installation to leave existing maps unchanged. The app checks the downloaded byte count and SHA-256 before using the normal local PMTiles import. Use normal Safari; browser storage limits apply. Downloaded maps remain local to this browser origin.
 
 The online library checks existing stored map contents, including local imports, and marks identical archives Installed. Download is disabled for an exact match; existing duplicates are never removed automatically. Info follows the system light/dark appearance using locally bundled Homepage-inspired styling.
 
@@ -95,3 +95,23 @@ The navigation instrument, compass, scale, retractable map controls and dialogs 
 The circular gauge button in the right-edge map controls shows or hides the entire navigation instrument, including compass and scale. The visibility preference defaults to shown and is remembered per browser. GPS tracking and recording continue normally when hidden.
 
 Drag the small grip at the top of the navigation instrument to reposition it. The position is remembered locally, and Settings → Reset Instrument Position restores the original lower-left location. The focused grip also accepts arrow keys.
+
+### Navigation storage (v1.7.0)
+In Info → Settings, set your individual access token. It remains in page memory only; reload or sign out clears it. Info → Views offers Manage saved views. Choose Export in Saved view actions, or check Save also when saving a new view. Local save completes first; online failure does not remove the local copy. Manage saved views queries the Worker each time; recent additions or deletions may take a minute or longer to appear. Select an online record to import or delete it. Local and online deletion are independent by default. Import is disabled when the selected online view cannot be added locally. When exactly one matching local copy exists, the online deletion confirmation offers an unchecked Also remove loaded copy option. Names are checked without case or surrounding spaces; online export eligibility is checked before confirmation; identical exports are disabled, changed views require explicit replacement. Existing duplicates are not automatically removed. No automatic sync or startup request. Saved Views development checkpoint: v1.7.0-views-complete (not a production release). Waypoint and saved-track online GPX support is included in the development candidate. Select Export or Manage Tracks/Waypoints, or opt into Save also when saving. Local data remains independent and no unsaved recording is uploaded. Combined Worker deployment and Safari acceptance are required.
+
+Local deletion offers an unchecked Also delete saved copy option only when a unique matching online record has been verified. If selected, online deletion is acknowledged before the local copy is removed; local-only deletion remains available offline.
+
+Names are fixed after creation for saved views, waypoints and tracks. Waypoint coordinates, category and notes remain editable; Save also retains the existing name and replacement confirmation. Previously created mismatched copies are not automatically renamed or removed.
+
+Use Move from Info or waypoint inspection to drag a temporary marker and use Load or Cancel in the single styled map panel, optionally checking Save also before Load. Cancel leaves the original record unchanged. Edit accepts decimal-degree latitude and longitude. Create at current position requires a current GPS fix and offers Save also.
+
+Loaded tracks, Loaded waypoints and Loaded views identify records in this browser; the waypoint count is explicitly local. Browse saved tracks, Browse saved waypoints and Browse saved views list the separate saved collection on demand.
+
+Settings → Save by default is off initially and persists per browser. With a session access token set, it preselects online saving for new tracks, new/edited/moved waypoints, and new/updated views. Each save can override the default. Without a token the options default unchecked; deletion checkboxes always default unchecked. No background synchronization; Worker authentication and replacement confirmation remain required. Show navigates to the view; Load updated view replaces its center/zoom under the same name, with Save also optional.
+
+Current UI vocabulary (supersedes earlier terminology): Load creates or updates a browser record; Save creates or updates a remote record; Show/Hide affect visibility only; Remove affects loaded records; Delete affects saved records. Loaded collections have Loaded … actions and Browse saved … opens the separate saved collection with Load and Delete. Save also and Save by default retain their existing semantics. Routine UI avoids online/browser/library and Import/Export. Replacement remains explicitly confirmed with Replace. Public saved maps offer Load, never Delete or Save. Internal identifiers, formats and storage keys are unchanged.
+
+
+### Load/Save terminology (current candidate)
+
+Current UI vocabulary (supersedes earlier terminology): Load creates or updates a browser record; Save creates or updates a remote record; Show/Hide affect visibility only; Remove affects loaded records; Delete affects saved records. Loaded collections have Loaded … actions and Browse saved … opens the separate saved collection with Load and Delete. Save also and Save by default retain their existing semantics. Routine UI avoids online/browser/library and Import/Export. Replacement remains explicitly confirmed with Replace. Public saved maps offer Load, never Delete or Save. Internal identifiers, formats and storage keys are unchanged.

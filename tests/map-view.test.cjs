@@ -50,7 +50,7 @@ function harness(raw) {
     localStorage
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
+    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -284,18 +284,19 @@ test('misleading geographic-bound midpoint overview button is absent', () => {
     'native-zoom bounded chart initialization remains');
 });
 
-test('eight named map views capture exact center and zoom without overwriting existing views', () => {
+test('100 named map views capture exact center and zoom without overwriting existing views', () => {
   const {api, map, items} = harness();
-  for (let i = 1; i <= 8; i++) {
+  for (let i = 1; i <= 100; i++) {
     map.center = {lat: 37 + i / 100, lng: -121 - i / 100};
-    map.zoom = 14 + i / 10;
+    map.zoom = 14 + i / 100;
     assert.equal(api.saveNamedView('Location ' + i), true);
   }
-  assert.equal(api.readNamedViews().length, 8);
-  assert.equal(api.saveNamedView('Ninth'), false);
+  assert.equal(api.readNamedViews().length, 100);
+  assert.equal(api.saveNamedView('101st'), false);
   assert.equal(api.readNamedViews()[0].name, 'Location 1');
-  assert.equal(api.readNamedViews()[7].name, 'Location 8');
-  assert.equal(api.readNamedViews()[7].zoom, 14.8);
+  assert.equal(api.readNamedViews()[99].name, 'Location 100');
+  assert.equal(api.readNamedViews()[99].zoom, 15);
+  assert.equal(JSON.parse(api.savedViewsJson()).views.length,100);
   assert.equal(items.has('namedMapViews'), true);
   assert.equal(items.has('savedMapView'), false, 'automatic last view remains independent');
 });
@@ -316,15 +317,15 @@ test('circular named-view cursor wraps and navigation restores selected map zoom
   assert.equal(api.goToNamedView(100), false);
 });
 
-test('saved views can be explicitly replaced, renamed and deleted', () => {
+test('saved views can be explicitly replaced and deleted without renaming', () => {
   const {api, map} = harness();
   assert.equal(api.saveNamedView('Old'), true);
+  assert.equal(api.saveNamedView(' old '), false);
   map.zoom = 19;
-  assert.equal(api.saveNamedView('New', 0), true);
+  assert.equal(api.saveNamedView('New', 0), false);
+  assert.equal(api.saveNamedView('Old', 0), true);
   assert.equal(api.readNamedViews()[0].zoom, 19);
-  assert.equal(api.renameNamedView(0, 'Renamed'), true);
-  assert.equal(api.readNamedViews()[0].name, 'Renamed');
-  assert.equal(api.renameNamedView(0, '   '), false);
+  assert.equal(api.readNamedViews()[0].name, 'Old');
   assert.equal(api.saveNamedView('Invalid', 3), false);
   assert.equal(api.deleteNamedView(0), true);
   assert.equal(api.readNamedViews().length, 0);
@@ -342,7 +343,7 @@ test('saved-view storage validation rejects malformed records and blocked writes
     {name: 'Bad zoom', lat: 38, lng: -122, zoom: 44}
   ]));
   assert.equal(api.readNamedViews().length, 1);
-  const tooMany = Array.from({length: 9}, (_, i) =>
+  const tooMany = Array.from({length: 101}, (_, i) =>
     ({name: 'x'+i, lat: 38, lng: -122, zoom: 15}));
   assert.equal(api.writeNamedViews(tooMany), false);
   localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
@@ -354,9 +355,10 @@ test('saved-view storage validation rejects malformed records and blocked writes
 test("Info is the sole Saved Views interface and retains all actions", () => {
   assert.doesNotMatch(appSource,/savedViewsCtrl|function showSavedViews\(|L\.Control\.SavedViews/);
   assert.match(appSource,/function bindInfoSavedViews\(/);
-  for (const action of ["go","save","replace","rename","delete"]) assert.ok(appSource.includes('value="'+action+'"'));
-  assert.match(appSource,/id="info-views-export"/);
-  assert.match(appSource,/id="info-views-import"/);
+  for (const action of ["go","save","replace","delete"]) assert.ok(appSource.includes('value="'+action+'"'));
+  assert.doesNotMatch(appSource,/value="rename"|function renameNamedView\(/);
+  assert.doesNotMatch(appSource,/id="info-views-export"/);
+  assert.doesNotMatch(appSource,/id="info-views-import"/);
   const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
   assert.doesNotMatch(css,/\.saved-views-toggle|\.saved-views-dialog/);
 });
@@ -648,7 +650,9 @@ test('Info deletion uses selected safe text and requires SweetAlert confirmation
   assert.match(appSource, /id="track-delete"/);
   assert.match(appSource, /option\.textContent = entry\.name/);
   assert.match(appSource, /if \(result\.isConfirmed\) \{\s*discardGpsTrack\(\)/);
-  assert.match(appSource, /result\.isConfirmed && !deleteSavedGpsTrack\(name\)/);
+  assert.match(appSource, /await deleteLocalWithOnline\(adapter,record,before,\{title:"Remove loaded track\?"/);
+  assert.match(appSource, /if\(!confirm.isConfirmed\)return false;/);
+  assert.match(appSource, /unchanged\(\)&&adapter.remove\(record,before\)/);
   const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
   assert.match(css, /\.track-saved-manager/);
 });
@@ -689,7 +693,7 @@ test('Info sample wording and zero-fix Discard visibility reflect the idle state
 });
 
 test('Info displays a semantic version rather than an upstream calendar build', () => {
-  assert.match(appSource, /version: "1\.6\.0"/);
+  assert.match(appSource, /version: "1\.7\.0"/);
   assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
   assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
 });
@@ -822,9 +826,9 @@ test('GPX download uses a Blob and does not change saved data', () => {
   assert.match(appSource, /URL\.createObjectURL\(file\)/);
   assert.match(appSource, /URL\.revokeObjectURL\(url\)/);
   assert.match(appSource, /id="track-show"/);
-  assert.match(appSource, /id="track-export"/);
+  assert.doesNotMatch(appSource, /id="track-export"/);
   assert.match(appSource, /showSaved\.disabled = !hasSaved \|\| trackState !== "idle"/);
-  assert.match(appSource, /exportSaved\.disabled = !hasSaved/);
+  assert.match(appSource, /document.getElementById\("track-export-online"\).disabled = !hasSaved/);
   assert.match(appSource, /isSavedTrackDisplayed\(savedSelect\.value\)/);
 });
 
@@ -897,11 +901,10 @@ test('import GPX parser rejects XML entities and checks original GPX track point
   assert.equal(env.importAPI.importGpxText(valid, 'different').ok, false);
 });
 
-test('GPX import UI and mph SOG are wired to the saved track interface', () => {
-  assert.match(appSource, /id="track-import"/);
-  assert.match(appSource, /id="track-import-file"/);
-  assert.match(appSource, /importFile\.addEventListener\("change"/);
-  assert.match(appSource, /file\.text\(\)/);
+test('online track import UI and mph SOG are wired to the saved track interface', () => {
+  assert.match(appSource, /id="track-online-manage"/);
+  assert.doesNotMatch(appSource, /id="track-import(?:-file)?"/);
+  assert.match(appSource, /manageGpxOnline\(trackOnlineAdapter\(\)\)/);
   assert.match(appSource, /SOG <strong class="gps-panel-speed">—<\/strong> mph/);
   assert.match(appSource, /const GPS_MPH_PER_MPS = 2\.2369362921;/);
 });
@@ -1033,7 +1036,7 @@ test("PMTiles display error after successful write does not misreport storage fa
   const {run,calls,saved}=mapImportHarness("display","TypeError");
   assert.equal(await run(),false);
   assert.equal(saved.size,2);
-  assert.match(calls.find(x=>x.icon==="error").text,/archive was saved/);
+  assert.match(calls.find(x=>x.icon==="error").text,/archive was loaded/);
   assert.equal(calls.at(-1),"hide");
 });
 test("successful PMTiles import retains existing map and hides loader", async () => {
@@ -1047,42 +1050,12 @@ test("successful PMTiles import retains existing map and hides loader", async ()
 });
 
 
-test("track GPX picker is a directly accessible native input, not a dropdown action", () => {
-  const input = appSource.match(/<input\b[^>]*id="track-import-file"[^>]*>/)?.[0];
-  assert.ok(input);
-  assert.match(input, /type="file"/);
-  assert.doesNotMatch(input, /\bhidden\b|display\s*:\s*none|\bdisabled\b/);
-  assert.match(appSource, /<label class="gpx-picker-button" id="track-import" for="track-import-file"><span>Import track GPX<\/span><input/);
-  assert.doesNotMatch(appSource, /importFile\.click\(|id="track-import" value="import"/);
-  const handler = appSource.slice(appSource.indexOf('importFile.addEventListener("change"'), appSource.indexOf('savedSelect.addEventListener("change"'));
-  assert.match(handler, /const file = importFile\.files\?\.\[0\]/);
-  assert.match(handler, /importFile\.value = ""/);
-  assert.match(handler, /if \(!file\) return/);
-  assert.match(handler, /importGpxText\(xml, fallback\)/);
-  // The actual handler is exercised for cancellation, a repeated selection,
-  // valid and rejected files, without any saved-track selection requirement.
-  const calls = [], listeners = {};
-  const importFile = {files: [], value: "", addEventListener(name, fn) {listeners[name] = fn;}};
-  const importResult = {textContent: ""}, savedSelect = {value:""};
-  const ctx = {importFile, importResult, savedSelect, importGpxText(xml,name) {calls.push([xml,name]); return {ok:true,name};}, redrawTrack() {calls.push("redraw");}};
-  vm.runInNewContext(handler, ctx);
-  return (async () => {
-    await listeners.change();
-    assert.equal(calls.length, 0);
-    const file = {name:"test.gpx",size:12,text:async()=>"<gpx/>"};
-    for(let i=0;i<2;i++) {
-      importFile.files=[file]; importFile.value="test.gpx";
-      await listeners.change();
-      assert.equal(importFile.value,"");
-    }
-    assert.deepEqual(calls,[["<gpx/>","test"],"redraw","redraw",["<gpx/>","test"],"redraw","redraw"]);
-    assert.equal(importResult.textContent,"Imported track: test");
-    assert.equal(savedSelect.value,"test");
-    importFile.files=[{name:"bad.txt",size:10,text:async()=>{throw Error("must not read");}}];
-    await listeners.change();
-    assert.match(importResult.textContent,/Choose a GPX file/);
-    assert.equal(calls.length,6);
-  })();
+test("track transfers are online-only and map native picker remains available", () => {
+  assert.doesNotMatch(appSource,/id="track-import(?:-file|-result)?"|id="track-export"|bindAction\(exportSaved/);
+  assert.match(appSource,/id="track-online-manage"/);
+  assert.match(appSource,/id="track-export-online"/);
+  assert.doesNotMatch(appSource,/<input\b[^>]*id="info-map-import-file"[^>]*>/);
+  assert.match(appSource,/parseImportedGpx\(xml\)/);
 });
 
 
@@ -1103,7 +1076,7 @@ test("Info selected-track summary is adjacent to selector and independent of dis
   assert.equal(ctx.selected("missing"),"");
   assert.match(appSource, /id="track-saved-select"[^>]*><\/select>\s*<div id="track-selected-summary"/);
   assert.match(appSource, /selectedSummary.textContent = selectedTrackSummary\(savedSelect.value\)/);
-  assert.match(appSource, /id="track-import-result" role="status" aria-live="polite"/);
+  assert.match(appSource, /id="track-online-manage"/);
 });
 
 
@@ -1111,7 +1084,7 @@ test("Info has seven independent initially collapsed sections with all original 
   const info=appSource.slice(appSource.indexOf("function showInfo()"),appSource.indexOf("function showCredits()"));
   const sections=[...info.matchAll(/<details class="info-section" id="info-section-([^"]+)"([^>]*)><summary>([^<]+)<\/summary>([\s\S]*?)<\/details>/g)];
   assert.deepEqual(sections.map(m=>m[1]),["maps","gps","recording","tracks","waypoints","views","settings"]);
-  const expected=[["info-map-select","info-map-action","info-overlays","info-map-import-file"],["gpsFollowMode","map-orientation"],["track-status","recording-action","track-start","track-stop","track-save","track-discard"],["track-saved-select","track-selected-summary","saved-track-action","track-import-file","track-import-result"],["waypoint-filter","waypoint-select","waypoint-action","waypoint-import-file","waypoint-import-result"],["info-view-select","info-view-action","info-views-export","info-views-import","info-views-result"],["wakelockCheckbox","waypoint-auto-show"]];
+  const expected=[["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],["gpsFollowMode","map-orientation"],["track-status","recording-action","track-start","track-stop","track-save","track-discard"],["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],["waypoint-filter","waypoint-select","waypoint-action","waypoint-online-manage"],["info-view-select","info-view-action","info-views-online-manage","info-views-result"],["wakelockCheckbox","waypoint-auto-show"]];
   for(let i=0;i<sections.length;i++){
     assert.equal(sections[i][2],"","native details has neither open nor mutually exclusive name attribute");
     for(const id of expected[i]) assert.ok(sections[i][4].includes('id="'+id+'"'),id);
@@ -1123,23 +1096,7 @@ test("Info has seven independent initially collapsed sections with all original 
   assert.match(info,/Open Source Credits/);
   assert.doesNotMatch(info,/addEventListener\("toggle"|ontoggle=/);
 });
-test("direct Maps picker cancel and retry preserves original import path", () => {
-  const start=appSource.indexOf('mapImport.addEventListener("change"');
-  const end=appSource.indexOf('const mapSelect =',start);
-  assert.ok(start>=0 && end>start);
-  const calls=[], handlers={}, mapImport={files:[],value:"",addEventListener(name,fn){handlers[name]=fn;}};
-  vm.runInNewContext(appSource.slice(start,end),{mapImport,Swal:{close(){calls.push("close");}},handleFile(file){calls.push(file);}});
-  handlers.change();
-  assert.deepEqual(calls,[]);
-  const file={name:"chart.pmtiles"};
-  mapImport.files=[file];mapImport.value=file.name;handlers.change();
-  assert.equal(mapImport.value,"");
-  assert.deepEqual(calls,["close",file]);
-  mapImport.files=[file];handlers.change();
-  assert.deepEqual(calls,["close",file,"close",file]);
-  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
-  assert.match(css,/\.info-section > summary \{[^}]*min-height: 44px/);
-});
+test("Maps library replaces the manual picker",()=>{assert.doesNotMatch(appSource,/id="info-map-import-file"|mapImport\.addEventListener/);assert.match(appSource,/id="map-library-load">Search for saved maps/);assert.match(appSource,/id="map-library-download" disabled>Load/);});
 
 test("Saved Views JSON round trips and merges without changing map or other storage", () => {
   const {api,items,map}=harness();
@@ -1159,7 +1116,7 @@ test("Saved Views JSON round trips and merges without changing map or other stor
 });
 test("Saved Views transfer rejects invalid files, capacity overflow and unreadable storage safely", () => {
   const {api,items,localStorage}=harness();
-  const views=Array.from({length:8},(_,i)=>({name:"View "+i,lat:i,lng:0,zoom:4}));
+  const views=Array.from({length:100},(_,i)=>({name:"View "+i,lat:i/10,lng:0,zoom:4}));
   const payload=JSON.stringify({format:"sailing-gps-map-saved-views",version:1,views:[{name:"New",lat:20,lng:0,zoom:4}]});
   api.writeNamedViews(views);
   const before=items.get("namedMapViews");
@@ -1294,4 +1251,70 @@ test("instrument drag clamps, persists, restores on resize/show, and resets with
   assert.match(css,/--suite-glow:rgba\(48,200,184,\.28\)/);
   assert.match(css,/--suite-section-surface:rgba\(25,38,47,\.55\)/);
   assert.match(css,/\.gps-panel-drag-handle\s*\{[^}]*touch-action:none/);
+});
+
+
+test('online view eligibility distinguishes exact copies, conflicts, capacity and ambiguous duplicates',()=>{
+ const {api}=harness();
+ const v={name:'Middle Ground',lat:38,lng:-122,zoom:15};
+ assert.equal(api.onlineViewLocalStatus(v).canImport,true);
+ api.writeNamedViews([v]);
+ assert.equal(api.onlineViewLocalStatus({...v,name:' middle ground '}).deleteIndex,0);
+ assert.equal(api.onlineViewLocalStatus(v).canImport,false);
+ assert.equal(api.onlineViewLocalStatus({...v,zoom:16}).deleteIndex,null);
+ assert.equal(api.onlineViewLocalStatus({...v,zoom:16}).canImport,false);
+ assert.equal(api.onlineViewLocalStatus({...v,name:'Different'}).canImport,false);
+ api.writeNamedViews([v,v]);
+ assert.equal(api.onlineViewLocalStatus(v).deleteIndex,null);
+ api.writeNamedViews(Array.from({length:100},(_,i)=>({...v,name:'View '+i,lat:30+i/100})));
+ assert.equal(api.onlineViewLocalStatus(v).label,'Device storage full');
+});
+test('optional local deletion preserves changed snapshots and unrelated copies',()=>{
+ const {api,items}=harness();
+ const v={name:'A',lat:38,lng:-122,zoom:15}, other={...v,name:'B',zoom:16};
+ api.writeNamedViews([v,other]);
+ const before=api.readNamedViewsForTransfer();
+ api.writeNamedViews([other,v]);
+ assert.equal(api.deleteMatchedLocalView(v,before),false);
+ assert.equal(api.readNamedViews().length,2);
+ assert.equal(api.deleteMatchedLocalView(v,api.readNamedViewsForTransfer()),true);
+ assert.equal(api.readNamedViews()[0].name,'B');
+ api.writeNamedViews([v,v]);
+ assert.equal(api.deleteMatchedLocalView(v,api.readNamedViewsForTransfer()),false);
+ items.set('namedMapViews','invalid');
+ assert.equal(api.onlineViewLocalStatus(v).canImport,false);
+});
+
+
+test('export eligibility reads online records before any write',async()=>{
+ const {api}=harness();
+ const v={name:'Middle Ground',lat:38,lng:-122,zoom:15};
+ const record={id:'a',name:' middle ground '};
+ const payload=view=>JSON.stringify({format:'sailing-gps-map-saved-views',version:1,views:[view]});
+ let reads=0;
+ const online={listRecords:async()=>[record],getRecord:async()=>{reads++;return payload(v);}};
+ assert.equal((await api.onlineViewExportStatus(v,online)).action,null);
+ assert.equal(reads,1);
+ assert.equal((await api.onlineViewExportStatus({...v,zoom:16},online)).action,'replace');
+ assert.equal((await api.onlineViewExportStatus(v,{...online,listRecords:async()=>[]})).action,'export');
+ assert.equal((await api.onlineViewExportStatus(v,{...online,listRecords:async()=>[record,record]})).action,null);
+ assert.equal(reads,2);
+ await assert.rejects(api.onlineViewExportStatus(v,{...online,listRecords:async()=>{throw Error('offline');}}),/offline/);
+ assert.match(appSource,/title:"Delete saved view",text:selectedRecord.name,showCancelButton:true,confirmButtonText:"Delete"/);
+ assert.match(appSource,/options.inputValue=0; options.inputPlaceholder="Also remove loaded copy"/);
+ const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+ assert.match(css,/\.gps-suite-dialog \.swal2-checkbox \{\s*background: transparent/);
+});
+
+test('Saved Views accepts imports beyond eight and enforces 100 without eviction',()=>{
+ const {api}=harness();
+ const entries=Array.from({length:101},(_,i)=>({name:'Place '+i,lat:30+i/100,lng:-122,zoom:15}));
+ const result=api.importNamedViewsJson(JSON.stringify({format:'sailing-gps-map-saved-views',version:1,views:entries}));
+ assert.equal(result.imported,100);assert.equal(result.rejected,1);
+ assert.equal(api.readNamedViews()[99].name,'Place 99');
+ assert.match(appSource,/capacity.hidden=!!snapshot && entries.length<SAVED_VIEWS_LIMIT/);
+});
+
+test("navigation collection selectors explicitly identify local records",()=>{
+ for(const [id,label] of [["track-saved-select","Loaded tracks"],["waypoint-select","Loaded waypoints"],["info-view-select","Loaded views"]])assert.ok(appSource.includes('<label for="'+id+'">'+label+'</label>'));
 });

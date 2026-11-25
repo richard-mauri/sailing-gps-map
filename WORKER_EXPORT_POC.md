@@ -1,8 +1,10 @@
-# Cloudflare Worker — Saved View export proof of concept
+# Cloudflare Worker — historical Saved View export proof of concept
+
+**Historical reference only.** Superseded by `worker/sailing-map-library.mjs` and the current deployment procedure in DEVELOPMENT.md. Do not deploy this legacy script or configure the old token.
 
 Owner dashboard evidence, 2026-11-25: active version 2889d7e2. This is a reconstruction of the owner-pasted original source plus the exact proposed export handler and the applied TextDecoder correction; not a byte-for-byte independent retrieval of deployed code. Reference only, not loaded by the PWA or deployed by this PR.
 
-Worker: sailing-map-library. KV namespace: sailing-navigation-data. Binding: NAVIGATION_DATA. Encrypted production secret: NAVIGATION_EXPORT_TOKEN (value intentionally omitted). Preview shares production KV; isolate before real data. Rotate test token before further authenticated use.
+Worker: sailing-map-library. KV namespace: sailing-navigation-data. Binding: NAVIGATION_DATA. Encrypted production secret: NAVIGATION_EXPORT_TOKEN (value intentionally omitted). Preview shares production KV; the owner subsequently approved this for single-user testing. Rotate test token before further authenticated use.
 
 ## Reference source
 
