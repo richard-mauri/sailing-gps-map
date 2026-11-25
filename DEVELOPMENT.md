@@ -194,3 +194,6 @@ Owner confirmed checksum duplicate prevention on Mac and reported permanent teal
 
 ### Navigation chrome acceptance
 Owner Mac Safari confirmed restyled waypoint inspection; requested Homepage ambient glow and matching GPS instrument. Verify two subtle glows on dialogs, instrument and drawer, both system themes; check live/acquiring/stale/off status, recording indicator, unchanged speed/position/track metrics and native scale, compass rotation, zoom disabled states, GPS active/follow suspended colors, right-edge drawer hover/touch and narrow/landscape iPhone. Ensure charts and map interaction unchanged; offline reload retains styles. Compact instrument keeps distance and elapsed time in the existing combined summary to minimize obstruction.
+
+### Final contrast and waypoint eligibility acceptance
+Owner Mac screenshots confirm ambient dialog and instrument styling; reported unnamed waypoint Save enabled, red compass and black inactive bullseye. Verify blank/whitespace names disable Save, typing enables and clearing disables, existing valid names enable on edit. Verify teal compass and legible inactive LocateControl icon in both themes, blue active/amber following/red suspended and pause badge unchanged. Existing preConfirm validation remains.
