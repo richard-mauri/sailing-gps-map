@@ -215,11 +215,11 @@ test("new waypoint editor reveals category only after successful create, not can
   const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
   const start=ui.indexOf("  async function edit("),end=ui.indexOf("  async function inspect(",start);
   const s=storage({gpsWaypointFilter:"none"});
-  const inputs={"#wp-category":{value:"anchorage"},"#wp-name":{value:"New anchor"},"#wp-notes":{value:""}};
+  const inputs={"#wp-category":{value:"anchorage"},"#wp-name":{value:"New anchor"},"#wp-notes":{value:""},"#wp-save-online":{checked:false}};
   let cancel=true,id=0;
   const actualW={...W,create(fields,key,created){return W.create(fields,key||"id"+(++id),created||time);}};
   const context={W:actualW,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){context.state=W.read(s);},
-    Swal:{getPopup(){return {querySelector:k=>inputs[k]};},showValidationMessage(){},async fire(opts){return {isConfirmed:!cancel && opts.preConfirm()===true};}}};
+    Swal:{getPopup(){return {querySelector:k=>inputs[k]};},showValidationMessage(){},async fire(opts){if(cancel)return {isConfirmed:false};const value=opts.preConfirm();return {isConfirmed:!!value,value};}}};
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   const dialogSource=app.slice(app.indexOf("function gpsDialog("),app.indexOf("const app ="));
   vm.runInNewContext(dialogSource+"\n"+ui.slice(start,end)+";globalThis.editWaypoint=edit;",context);
