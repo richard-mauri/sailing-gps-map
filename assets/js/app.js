@@ -1,8 +1,8 @@
 // One local dialog entry point for every application-owned SweetAlert.
 function gpsDialog(options) {
   const custom=options.customClass || {};
-  const destructive=/^(Delete(?: Online| Both)?|Discard|Replace)$/i.test(options.confirmButtonText || "");
-  const denyDestructive=/^(Delete(?: Online| Both)?|Discard)$/i.test(options.denyButtonText || "");
+  const destructive=/^(Delete(?: Online| Both)?|Discard|Replace|Remove)$/i.test(options.confirmButtonText || "");
+  const denyDestructive=/^(Delete(?: Online| Both)?|Discard|Remove)$/i.test(options.denyButtonText || "");
   const classes=(...values)=>values.filter(Boolean).join(" ");
   return Swal.fire({...options,buttonsStyling:false,customClass:{
     ...custom,popup:classes("gps-suite-dialog",custom.popup),
@@ -756,15 +756,15 @@ function readNamedViewsForTransfer() {
 
 // Compare actual view content, not serialized bytes or name alone.
 function onlineViewLocalStatus(view,snapshot=readNamedViewsForTransfer()){
-  if(!snapshot)return {label:"Local storage unreadable",canImport:false,deleteIndex:null};
+  if(!snapshot)return {label:"Device storage unreadable",canImport:false,deleteIndex:null};
   const sameName=v=>v.name.trim().toLowerCase()===view.name.trim().toLowerCase();
   const sameViewport=v=>v.lat===view.lat && v.lng===view.lng && v.zoom===view.zoom;
   const exact=[], names=[];
   snapshot.views.forEach((v,i)=>{if(sameName(v)){names.push(i);if(sameViewport(v))exact.push(i);}});
-  if(exact.length)return {label:"Already saved locally",canImport:false,deleteIndex:exact.length===1 && names.length===1?exact[0]:null};
-  if(names.length)return {label:"Local name conflict",canImport:false,deleteIndex:null};
-  if(snapshot.views.some(sameViewport))return {label:"Matching viewport already saved locally",canImport:false,deleteIndex:null};
-  if(snapshot.views.length>=SAVED_VIEWS_LIMIT)return {label:"Local storage full",canImport:false,deleteIndex:null};
+  if(exact.length)return {label:"Already loaded",canImport:false,deleteIndex:exact.length===1 && names.length===1?exact[0]:null};
+  if(names.length)return {label:"Loaded name conflict",canImport:false,deleteIndex:null};
+  if(snapshot.views.some(sameViewport))return {label:"Matching viewport already loaded",canImport:false,deleteIndex:null};
+  if(snapshot.views.length>=SAVED_VIEWS_LIMIT)return {label:"Device storage full",canImport:false,deleteIndex:null};
   return {label:"Available to import",canImport:true,deleteIndex:null};
 }
 async function onlineViewExportStatus(view,online){
@@ -772,18 +772,18 @@ async function onlineViewExportStatus(view,online){
   const records=await online.listRecords("views");
   const matches=records.filter(r=>name(r)===name(view));
   if(matches.length===0)return {action:"export",label:"Available to export"};
-  if(matches.length>1)return {action:null,label:"Multiple online records use this name. Remove unwanted duplicates first."};
+  if(matches.length>1)return {action:null,label:"Multiple saved records use this name. Remove unwanted duplicates first."};
   const record=matches[0];
   const remote=parseOnlineSavedView(await online.getRecord("views",record));
-  if(name(remote)!==name(view))throw Error("Online record changed. Reload and try again.");
+  if(name(remote)!==name(view))throw Error("Saved record changed. Reload and try again.");
   if(remote.lat===view.lat && remote.lng===view.lng && remote.zoom===view.zoom)
-    return {action:null,label:"Already saved online"};
-  return {action:"replace",label:"An online view with this name has a different viewport.",record};
+    return {action:null,label:"Already saved"};
+  return {action:"replace",label:"A saved view with this name has a different viewport.",record};
 }
 function parseOnlineSavedView(payload){
   const data=JSON.parse(payload);
   if(!data || data.format!=="sailing-gps-map-saved-views" || data.version!==1 ||
-    !Array.isArray(data.views) || data.views.length!==1 || !validSavedView(data.views[0]))throw Error("Invalid online view");
+    !Array.isArray(data.views) || data.views.length!==1 || !validSavedView(data.views[0]))throw Error("Invalid saved view");
   return data.views[0];
 }
 function deleteMatchedLocalView(view,snapshot){
@@ -1885,7 +1885,7 @@ function readDefaultOnlineSave(){try{return localStorage.getItem('gpsDefaultOnli
 function writeDefaultOnlineSave(enabled){try{localStorage.setItem('gpsDefaultOnlineSave',enabled?'true':'false');return true;}catch(_){return false;}}
 function defaultOnlineSave(){return !!globalThis.NavigationLibrary?.hasToken() && readDefaultOnlineSave();}
 
-// Online Library credentials are independent of all local navigation data.
+// Library credentials are independent of all local navigation data.
 function bindOnlineLibrarySettings() {
   const api=globalThis.NavigationLibrary;
   const set=document.getElementById("online-token-set");
@@ -1893,14 +1893,14 @@ function bindOnlineLibrarySettings() {
   const status=document.getElementById("online-token-status");
   const preference=document.getElementById("default-online-save");
   preference.checked=readDefaultOnlineSave();
-  preference.addEventListener("change",()=>{if(!writeDefaultOnlineSave(preference.checked)){preference.checked=readDefaultOnlineSave();status.textContent="Could not save online preference";}});
+  preference.addEventListener("change",()=>{if(!writeDefaultOnlineSave(preference.checked)){preference.checked=readDefaultOnlineSave();status.textContent="Could not save save preference";}});
   const redraw=()=>{
     status.textContent=api.hasToken()?"Access token set for this session":"No access token set";
     set.disabled=api.isPending(); clear.disabled=!api.hasToken() || api.isPending();
   };
   set.addEventListener("click",async()=>{
     if(api.isPending())return;
-    const response=await gpsDialog({title:"Online Library access token",input:"password",
+    const response=await gpsDialog({title:"Library access token",input:"password",
       inputAttributes:{autocomplete:"off",autocapitalize:"none",spellcheck:"false",maxlength:"64"},
       showCancelButton:true,confirmButtonText:"Set token",
       inputValidator:value=>!/^[a-f0-9]{64}$/.test(value.trim())?"Enter the 64-character hexadecimal token":undefined});
@@ -1924,11 +1924,11 @@ function onlineNotice(title,text,icon){
 
 // Shared explicit GPX online UI. Adapters own local storage and parsing.
 function gpxOnlineLocalStatus(adapter,record,snapshot=adapter.read()){
-  if(!snapshot?.ok)return {label:"Local storage unavailable",canImport:false,match:null};
+  if(!snapshot?.ok)return {label:"Device storage unavailable",canImport:false,match:null};
   const exact=snapshot.records.filter(r=>adapter.equal(r,record));
-  if(exact.length)return {label:"Already saved locally",canImport:false,match:exact.length===1?exact[0]:null};
-  if(snapshot.records.some(r=>adapter.conflict(r,record)))return {label:"Local record conflict",canImport:false,match:null};
-  if(snapshot.records.length>=adapter.limit)return {label:"Local storage full",canImport:false,match:null};
+  if(exact.length)return {label:"Already loaded",canImport:false,match:exact.length===1?exact[0]:null};
+  if(snapshot.records.some(r=>adapter.conflict(r,record)))return {label:"Loaded record conflict",canImport:false,match:null};
+  if(snapshot.records.length>=adapter.limit)return {label:"Device storage full",canImport:false,match:null};
   return {label:"Available to import",canImport:true,match:null};
 }
 function readOnlineTracks(){
@@ -1940,7 +1940,7 @@ function readOnlineTracks(){
 }
 const gpxNameKey=name=>name.trim().toLowerCase();
 function trackOnlineAdapter(){
-  return {type:"tracks",label:"Saved Track",plural:"Saved Tracks",section:"tracks",limit:SAVED_TRACK_LIMIT,read:readOnlineTracks,
+  return {type:"tracks",label:"track",plural:"Saved tracks",section:"tracks",limit:SAVED_TRACK_LIMIT,read:readOnlineTracks,
     serialize:savedTrackToGpx,parse:xml=>{const parsed=parseImportedGpx(xml);if(!parsed.record)throw Error(parsed.error);return parsed.record;},
     equal:(a,b)=>gpxNameKey(a.name)===gpxNameKey(b.name)&&JSON.stringify(a.points)===JSON.stringify(b.points),
     conflict:(a,b)=>gpxNameKey(a.name)===gpxNameKey(b.name),
@@ -1967,28 +1967,28 @@ async function deleteLocalWithOnline(adapter,record,before,options={}){
   const online=globalThis.NavigationLibrary;
   let match=null,unavailable=false;
   if(online?.hasToken()&&!online.isPending()){
-    try{match=await onlineProgress("Checking online copy…",()=>findOnlineDeletionMatch(online,adapter,record));}
+    try{match=await onlineProgress("Checking saved copy…",()=>findOnlineDeletionMatch(online,adapter,record));}
     catch(_){unavailable=true;}
   }
-  const confirm=await gpsDialog({title:options.title||"Delete "+adapter.label.toLowerCase()+"?",text:options.text||record.name,
-    icon:"warning",showCancelButton:true,confirmButtonText:"Delete",focusCancel:true,
-    ...(match?{input:"checkbox",inputValue:0,inputPlaceholder:"Also delete online"}:{}),
-    ...(unavailable?{footer:"Online copy could not be verified. Only the local copy can be deleted."}:{})});
+  const confirm=await gpsDialog({title:options.title||"Remove loaded "+adapter.label.toLowerCase()+"?",text:options.text||record.name,
+    icon:"warning",showCancelButton:true,confirmButtonText:"Remove",focusCancel:true,
+    ...(match?{input:"checkbox",inputValue:0,inputPlaceholder:"Also delete saved copy"}:{}),
+    ...(unavailable?{footer:"Saved copy could not be verified. Only the loaded copy can be removed."}:{})});
   if(!confirm.isConfirmed)return false;
   const unchanged=()=>{const latest=adapter.read();return !!latest?.ok&&!!before?.ok&&JSON.stringify(latest.records)===JSON.stringify(before.records)&&(before.raw===undefined||latest.raw===before.raw);};
-  if(!unchanged()){await onlineNotice("Deletion not completed","Local collection changed. Select the record again.","warning");return false;}
+  if(!unchanged()){await onlineNotice("Deletion not completed","Loaded collection changed. Select the record again.","warning");return false;}
   const both=!!match&&confirm.value===1;
   if(both){
     try{
       // Recheck the unique match and its checksum after explicit confirmation.
-      const current=await onlineProgress("Verifying online copy…",()=>findOnlineDeletionMatch(online,adapter,record));
-      if(!current||current.id!==match.id||current.checksum!==match.checksum||!unchanged())throw Error("The local or online copy changed. Select the record again.");
-      await onlineProgress("Deleting online copy…",()=>online.deleteRecord(adapter.type,match.id));
-    }catch(error){await onlineNotice("Deletion not completed",error.message+" Local copy retained.","warning");return false;}
+      const current=await onlineProgress("Verifying saved copy…",()=>findOnlineDeletionMatch(online,adapter,record));
+      if(!current||current.id!==match.id||current.checksum!==match.checksum||!unchanged())throw Error("The loaded or saved copy changed. Select the record again.");
+      await onlineProgress("Deleting saved copy…",()=>online.deleteRecord(adapter.type,match.id));
+    }catch(error){await onlineNotice("Deletion not completed",error.message+" Loaded copy retained.","warning");return false;}
   }
   const removed=unchanged()&&adapter.remove(record,before);
-  if(both)await onlineNotice(removed?"Both copies deleted":"Online deletion acknowledged",removed?"Local copy removed. Online listings may take time to update.":"Online deletion succeeded, but the local copy could not safely be deleted.",""+(removed?"success":"warning"));
-  else if(!removed)await onlineNotice("Deletion not completed","Local copy could not safely be deleted.","warning");
+  if(both)await onlineNotice(removed?"Loaded copy removed and saved copy deleted":"Saved copy deletion acknowledged",removed?"Loaded copy removed. Saved listings may take time to update.":"Saved copy deleted, but the loaded copy could not safely be removed.",""+(removed?"success":"warning"));
+  else if(!removed)await onlineNotice("Deletion not completed","Loaded copy could not safely be removed.","warning");
   return removed;
 }
 function viewDeletionAdapter(index){
@@ -2004,57 +2004,57 @@ function reopenGpxInfo(adapter){
 async function exportGpxOnline(adapter,record,savedLocally=false){
   const online=globalThis.NavigationLibrary;
   try{
-    if(!online.hasToken())throw Error("Set your Online Library access token in Settings first.");
+    if(!online.hasToken())throw Error("Set your Library access token in Settings first.");
     const before=adapter.read();
-    if(!before.ok||!before.records.some(r=>JSON.stringify(r)===JSON.stringify(record)))throw Error("Local record changed or storage is unreadable.");
+    if(!before.ok||!before.records.some(r=>JSON.stringify(r)===JSON.stringify(record)))throw Error("Loaded record changed or device storage is unreadable.");
     const payload=adapter.serialize(record);if(!payload)throw Error("GPX export unavailable.");
-    const matches=await onlineProgress("Checking online "+adapter.plural.toLowerCase()+"…",()=>online.listRecords(adapter.type));
+    const matches=await onlineProgress("Checking "+adapter.plural.toLowerCase()+"…",()=>online.listRecords(adapter.type));
     const named=matches.filter(r=>gpxNameKey(r.name)===gpxNameKey(record.name));
     let action="export",label="Available to export",target=null;
-    if(named.length>1){action=null;label="Multiple online records use this name";}
+    if(named.length>1){action=null;label="Multiple saved records use this name";}
     else if(named.length===1){
-      target=named[0];const existing=adapter.parse(await onlineProgress("Checking online record…",()=>online.getRecord(adapter.type,target)));
-      if(adapter.equal(record,existing)){action=null;label="Already saved online";}
-      else{action="replace";label="Online name exists — replace?";}
+      target=named[0];const existing=adapter.parse(await onlineProgress("Checking record…",()=>online.getRecord(adapter.type,target)));
+      if(adapter.equal(record,existing)){action=null;label="Already saved";}
+      else{action="replace";label="A saved copy exists. Update it?";}
     }
-    const confirm=savedLocally&&action==="export"?{isConfirmed:true}:await gpsDialog({title:action==="replace"?"Replace Online "+adapter.label:"Export "+adapter.label+" Online",text:record.name+" — "+label,showCancelButton:true,confirmButtonText:action==="replace"?"Replace":"Export",didOpen:()=>{if(!action)Swal.getConfirmButton().disabled=true;}});
+    const confirm=savedLocally&&action==="export"?{isConfirmed:true}:await gpsDialog({title:action==="replace"?"Update "+adapter.label:"Export "+adapter.label,text:record.name+" — "+label,showCancelButton:true,confirmButtonText:action==="replace"?"Replace":"Export",didOpen:()=>{if(!action)Swal.getConfirmButton().disabled=true;}});
     if(confirm.isConfirmed&&action){
       const latest=adapter.read();
-      if(!latest.ok||JSON.stringify(latest.records)!==JSON.stringify(before.records))throw Error("Local collection changed. Select the record again.");
-      await onlineProgress("Saving online…",()=>action==="replace"?online.replaceRecord(adapter.type,target,payload):online.exportRecord(adapter.type,payload));
-      await onlineNotice(savedLocally?"Saved locally and online":"Online save acknowledged",record.name+" is saved online.","success");
-    }else if(savedLocally)await onlineNotice("Saved locally","Online copy unchanged.","info");
-  }catch(error){await onlineNotice(savedLocally?"Saved locally — online save not confirmed":"Export not completed",error.message,"warning");}
+      if(!latest.ok||JSON.stringify(latest.records)!==JSON.stringify(before.records))throw Error("Loaded collection changed. Select the record again.");
+      await onlineProgress("Saving…",()=>action==="replace"?online.replaceRecord(adapter.type,target,payload):online.exportRecord(adapter.type,payload));
+      await onlineNotice(savedLocally?"Loaded and saved":"Save acknowledged",record.name+" is saved.","success");
+    }else if(savedLocally)await onlineNotice("Loaded","Saved copy unchanged.","info");
+  }catch(error){await onlineNotice(savedLocally?"Loaded — save not confirmed":"Export not completed",error.message,"warning");}
   reopenGpxInfo(adapter);
 }
 async function manageGpxOnline(adapter){
   const online=globalThis.NavigationLibrary,footer="Recent additions or deletions may take a minute or longer to appear.";
   try{
-    if(!online.hasToken())throw Error("Set your Online Library access token in Settings first.");
-    const records=await onlineProgress("Loading online "+adapter.plural.toLowerCase()+"…",()=>online.listRecords(adapter.type));
-    if(!records.length){await gpsDialog({title:"Online "+adapter.plural,text:"No records online.",icon:"info",footer});return;}
+    if(!online.hasToken())throw Error("Set your Library access token in Settings first.");
+    const records=await onlineProgress("Searching for "+adapter.plural.toLowerCase()+"…",()=>online.listRecords(adapter.type));
+    if(!records.length){await gpsDialog({title:adapter.plural,text:"No saved records.",icon:"info",footer});return;}
     const before=adapter.read();
-    const choices=Object.fromEntries(records.map(r=>[r.id,r.name+(before?.records.some(x=>gpxNameKey(x.name)===gpxNameKey(r.name))?" (local name exists)":"")+" — "+r.createdAt.slice(0,10)+" — "+r.id.slice(0,8)]));
-    const picked=await gpsDialog({title:"Online "+adapter.plural,input:"select",inputOptions:choices,showCancelButton:true,confirmButtonText:"Select",footer});
+    const choices=Object.fromEntries(records.map(r=>[r.id,r.name+(before?.records.some(x=>gpxNameKey(x.name)===gpxNameKey(r.name))?" (loaded name exists)":"")+" — "+r.createdAt.slice(0,10)+" — "+r.id.slice(0,8)]));
+    const picked=await gpsDialog({title:adapter.plural,input:"select",inputOptions:choices,showCancelButton:true,confirmButtonText:"Select",footer});
     if(!picked.isConfirmed)return;
     const selected=records.find(r=>r.id===picked.value);if(!selected)throw Error("Invalid selection");
-    const record=adapter.parse(await onlineProgress("Checking online record…",()=>online.getRecord(adapter.type,selected)));
+    const record=adapter.parse(await onlineProgress("Checking record…",()=>online.getRecord(adapter.type,selected)));
     const snapshot=adapter.read(),status=gpxOnlineLocalStatus(adapter,record,snapshot);
-    const operation=await gpsDialog({title:"Manage Online "+adapter.label,text:selected.name+" — "+status.label,showCancelButton:true,showDenyButton:true,confirmButtonText:"Import",denyButtonText:"Delete",didOpen:()=>{if(!status.canImport)Swal.getConfirmButton().disabled=true;}});
+    const operation=await gpsDialog({title:"Manage "+adapter.label,text:selected.name+" — "+status.label,showCancelButton:true,showDenyButton:true,confirmButtonText:"Import",denyButtonText:"Delete",didOpen:()=>{if(!status.canImport)Swal.getConfirmButton().disabled=true;}});
     if(operation.isConfirmed&&status.canImport){
       if(!adapter.import(record,snapshot))throw Error("Local import failed; existing records preserved.");
-      await onlineNotice("Imported locally",selected.name+" saved locally. Online record unchanged.","success");
+      await onlineNotice("Loaded",selected.name+" loaded. Saved copy unchanged.","success");
     }else if(operation.isDenied){
       const deletionSnapshot=adapter.read(),eligible=!!gpxOnlineLocalStatus(adapter,record,deletionSnapshot).match;
-      const confirm=await gpsDialog({title:"Delete Online "+adapter.label,text:selected.name,showCancelButton:true,confirmButtonText:"Delete",focusCancel:true,...(eligible?{input:"checkbox",inputValue:0,inputPlaceholder:"Also delete locally"}:{})});
+      const confirm=await gpsDialog({title:"Delete "+adapter.label,text:selected.name,showCancelButton:true,confirmButtonText:"Delete",focusCancel:true,...(eligible?{input:"checkbox",inputValue:0,inputPlaceholder:"Also remove loaded copy"}:{})});
       if(confirm.isConfirmed){
-        await onlineProgress("Deleting online record…",()=>online.deleteRecord(adapter.type,selected.id));
+        await onlineProgress("Deleting saved record…",()=>online.deleteRecord(adapter.type,selected.id));
         const both=eligible&&confirm.value===1;
         const removed=both&&adapter.remove(record,deletionSnapshot);
-        await onlineNotice(removed?"Both copies deleted":"Online deletion acknowledged",removed?"Local copy removed. Online listings may take time to update.":both?"Online deletion succeeded, but local copy could not safely be deleted.":"Local records unchanged. Online listings may take time to update.",both&&!removed?"warning":"success");
+        await onlineNotice(removed?"Loaded copy removed and saved copy deleted":"Saved copy deletion acknowledged",removed?"Loaded copy removed. Saved listings may take time to update.":both?"Online deletion succeeded, but local copy could not safely be deleted.":"Loaded records unchanged. Saved listings may take time to update.",both&&!removed?"warning":"success");
       }
     }
-  }catch(error){await onlineNotice("Online operation not completed",error.message,"warning");}
+  }catch(error){await onlineNotice("Library operation not completed",error.message,"warning");}
   finally{reopenGpxInfo(adapter);}
 }
 
@@ -2085,23 +2085,23 @@ function bindInfoSavedViews() {
   const exportSelectedOnline=async(savedView=null)=>{
     const savedLocally=!!savedView;
     if(online.isPending()){
-      if(savedLocally){await onlineNotice("Saved locally","Online Library is busy. Use Export to save this view online later.","info");showInfo();}
+      if(savedLocally){await onlineNotice("Loaded","Library is busy. Use Export to save this view later.","info");showInfo();}
       return;
     }
     const snapshot=readNamedViewsForTransfer();
     const selected=savedView || snapshot?.views[Number(select.value)];
     if(!selected)return;
     if(!online.hasToken()){
-      if(savedLocally){await onlineNotice("Saved locally","Set your Online Library access token in Settings, then use Export.","info");showInfo();return;}
-      result.textContent="Set your Online Library access token in Settings first.";
+      if(savedLocally){await onlineNotice("Loaded","Set your Library access token in Settings, then use Export.","info");showInfo();return;}
+      result.textContent="Set your Library access token in Settings first.";
       const settings=el("info-section-settings"); if(settings)settings.open=true;
       return;
     }
     const payload=JSON.stringify({format:"sailing-gps-map-saved-views",version:1,views:[selected]});
     try{
-      const status=await onlineProgress("Checking online views…",()=>onlineViewExportStatus(selected,online));
+      const status=await onlineProgress("Checking views…",()=>onlineViewExportStatus(selected,online));
       const replacing=status.action==="replace";
-      const response=savedLocally && status.action==="export" ? {isConfirmed:true} : await gpsDialog({title:replacing?"Replace Online Saved View":"Export Saved View Online",
+      const response=savedLocally && status.action==="export" ? {isConfirmed:true} : await gpsDialog({title:replacing?"Update saved view":"Export view",
         text:selected.name+" — "+status.label,
         showCancelButton:true,confirmButtonText:replacing?"Replace":"Export",
         didOpen:()=>{if(!status.action)Swal.getConfirmButton().disabled=true;}});
@@ -2110,59 +2110,59 @@ function bindInfoSavedViews() {
         if(!latest || latest.raw!==snapshot.raw)throw Error("Local Saved Views changed. Select the view again.");
         const record=await onlineProgress(replacing?"Replacing view…":"Exporting view…",()=>replacing?
           online.replaceRecord("views",status.record,payload):online.exportRecord("views",payload));
-        await onlineNotice(savedLocally?"Saved locally and online":replacing?"Online view replaced":"View exported",record.name+" is saved online.","success");
-      }else if(savedLocally && status.action){await onlineNotice("Saved locally","The online copy was not changed.","info");}
+        await onlineNotice(savedLocally?"Loaded and saved":replacing?"Online view replaced":"View exported",record.name+" is saved.","success");
+      }else if(savedLocally && status.action){await onlineNotice("Loaded","The saved copy was not changed.","info");}
     }catch(error){
-      await onlineNotice(savedLocally?"Saved locally — online save not confirmed":"View not exported",error.message,error.code==="identical"?"info":"error");
+      await onlineNotice(savedLocally?"Loaded — save not confirmed":"View not exported",error.message,error.code==="identical"?"info":"error");
     }
     showInfo();
   };
   el("info-views-online-manage").addEventListener("click",async()=>{
     if(online.isPending())return;
-    if(!online.hasToken()){await onlineNotice("Access token required","Set your Online Library access token in Settings first.","info");showInfo();return;}
+    if(!online.hasToken()){await onlineNotice("Access token required","Set your Library access token in Settings first.","info");showInfo();return;}
     try{
-      const records=await onlineProgress("Loading online views…",()=>online.listRecords("views"));
-      if(!records.length){await gpsDialog({title:"Online Saved Views",text:"No saved views online.",icon:"info",footer:"Recent additions or deletions may take a minute or longer to appear."});showInfo();return;}
+      const records=await onlineProgress("Searching for saved views…",()=>online.listRecords("views"));
+      if(!records.length){await gpsDialog({title:"Saved views",text:"No saved views.",icon:"info",footer:"Recent additions or deletions may take a minute or longer to appear."});showInfo();return;}
       const snapshot=readNamedViewsForTransfer();
       const choices=Object.fromEntries(records.map(r=>{
         // Name matches are only hints until the actual selected payload is verified.
         const local=snapshot?.views.some(v=>v.name.trim().toLowerCase()===r.name.trim().toLowerCase());
-        return [r.id,r.name+(local?" (local name exists)":"")+" — "+r.createdAt.slice(0,10)+" — "+r.id.slice(0,8)];
+        return [r.id,r.name+(local?" (loaded name exists)":"")+" — "+r.createdAt.slice(0,10)+" — "+r.id.slice(0,8)];
       }));
-      const picked=await gpsDialog({title:"Online Saved Views",input:"select",inputOptions:choices,showCancelButton:true,confirmButtonText:"Select",footer:"Recent additions or deletions may take a minute or longer to appear."});
+      const picked=await gpsDialog({title:"Saved views",input:"select",inputOptions:choices,showCancelButton:true,confirmButtonText:"Select",footer:"Recent additions or deletions may take a minute or longer to appear."});
       if(!picked.isConfirmed){showInfo();return;}
       const selectedRecord=records.find(r=>r.id===picked.value);
       if(!selectedRecord)throw Error("Invalid selection");
-      const payload=await onlineProgress("Checking online view…",()=>online.getRecord("views",selectedRecord));
+      const payload=await onlineProgress("Checking view…",()=>online.getRecord("views",selectedRecord));
       const view=parseOnlineSavedView(payload);
       const localSnapshot=readNamedViewsForTransfer();
       const status=onlineViewLocalStatus(view,localSnapshot);
-      const operation=await gpsDialog({title:"Manage online view",text:selectedRecord.name+" — "+status.label,
+      const operation=await gpsDialog({title:"Manage saved view",text:selectedRecord.name+" — "+status.label,
         showCancelButton:true,showDenyButton:true,confirmButtonText:"Import",denyButtonText:"Delete",
         didOpen:()=>{if(!status.canImport)Swal.getConfirmButton().disabled=true;},
-        preConfirm:()=>{if(!onlineViewLocalStatus(view).canImport){Swal.showValidationMessage("This view cannot be imported into the current local collection.");return false;}return true;}});
+        preConfirm:()=>{if(!onlineViewLocalStatus(view).canImport){Swal.showValidationMessage("This view cannot be imported into the current loaded collection.");return false;}return true;}});
       if(operation.isConfirmed && status.canImport){
         const imported=importNamedViewsJson(payload);
         if(!imported.ok)throw Error(imported.error);
-        await onlineNotice(imported.imported?"View imported":"View not imported",imported.imported?selectedRecord.name+" saved locally. Online record unchanged.":imported.skipped?"A matching local view already exists.":"Local collection is full or the view is invalid.",imported.imported?"success":"info");
+        await onlineNotice(imported.imported?"View imported":"View not imported",imported.imported?selectedRecord.name+" loaded. Saved copy unchanged.":imported.skipped?"A matching view is already loaded.":"Device collection is full or the view is invalid.",imported.imported?"success":"info");
       }else if(operation.isDenied){
         const deletionSnapshot=readNamedViewsForTransfer();
         const eligible=onlineViewLocalStatus(view,deletionSnapshot).deleteIndex!==null;
-        const options={title:"Delete Online Saved View",text:selectedRecord.name,showCancelButton:true,confirmButtonText:"Delete",focusCancel:true};
+        const options={title:"Delete saved view",text:selectedRecord.name,showCancelButton:true,confirmButtonText:"Delete",focusCancel:true};
         if(eligible){
-          options.input="checkbox"; options.inputValue=0; options.inputPlaceholder="Also delete locally";
+          options.input="checkbox"; options.inputValue=0; options.inputPlaceholder="Also remove loaded copy";
         }
         const confirm=await gpsDialog(options);
         if(confirm.isConfirmed){
           const both=eligible && confirm.value===1;
-          await onlineProgress("Deleting online view…",()=>online.deleteRecord("views",selectedRecord.id));
+          await onlineProgress("Deleting saved view…",()=>online.deleteRecord("views",selectedRecord.id));
           if(both){
             const removed=deleteMatchedLocalView(view,deletionSnapshot);
-            await onlineNotice(removed?"Both copies deleted":"Online deletion acknowledged",removed?"The local copy was removed. Online listings may take time to update.":"Online deletion succeeded, but the local copy could not be safely deleted. Check local Saved Views.",""+(removed?"success":"warning"));
-          }else await onlineNotice("Online deletion acknowledged","Local views are unchanged. Online listings may take time to update.","success");
+            await onlineNotice(removed?"Loaded copy removed and saved copy deleted":"Saved copy deletion acknowledged",removed?"Loaded copy removed. Saved listings may take time to update.":"Online deletion succeeded, but the local copy could not be safely deleted. Check loaded views.",""+(removed?"success":"warning"));
+          }else await onlineNotice("Saved copy deletion acknowledged","Loaded views are unchanged. Saved listings may take time to update.","success");
         }
       }
-    }catch(error){await onlineNotice("Online operation not completed",error.message,"error");}
+    }catch(error){await onlineNotice("Library operation not completed",error.message,"error");}
     showInfo();
   });
   action.addEventListener("change",async()=>{
@@ -2176,16 +2176,16 @@ function bindInfoSavedViews() {
     if (value!=="save" && !selected) return;
     let response;
     if(value==="save") {
-      response=await gpsDialog({title:"Save current map view",
-        html:`<label class="save-view-name-label" for="save-view-name">Name</label><input id="save-view-name" class="swal2-input save-view-name" maxlength="40" autocomplete="off"><label class="save-view-online"><input type="checkbox" id="save-view-online"> Save online also</label>`,
-        showCancelButton:true,confirmButtonText:"Save",
+      response=await gpsDialog({title:"Load current map view",
+        html:`<label class="save-view-name-label" for="save-view-name">Name</label><input id="save-view-name" class="swal2-input save-view-name" maxlength="40" autocomplete="off"><label class="save-view-online"><input type="checkbox" id="save-view-online"> Save also</label>`,
+        showCancelButton:true,confirmButtonText:"Load",
         didOpen:()=>{document.getElementById("save-view-online").checked=defaultOnlineSave();const field=document.getElementById("save-view-name");field.value="View "+(snapshot.views.length+1);field.focus();field.select();},
         preConfirm:()=>{const name=document.getElementById("save-view-name").value.trim();if(!name || duplicateViewName(snapshot.views,name)){Swal.showValidationMessage(!name?"Enter a view name":"A saved view with this name already exists.");return false;}return {name,online:document.getElementById("save-view-online").checked};}});
     } else if(value==="delete") {
-      await deleteLocalWithOnline(viewDeletionAdapter(index),selected,{ok:true,raw:snapshot.raw,records:snapshot.views},{title:"Delete saved view?",text:"Delete "+selected.name+"? The map is unchanged."});
+      await deleteLocalWithOnline(viewDeletionAdapter(index),selected,{ok:true,raw:snapshot.raw,records:snapshot.views},{title:"Remove loaded view?",text:"Remove "+selected.name+"? The map is unchanged."});
       showInfo();const section=document.getElementById("info-section-views");if(section)section.open=true;return;
     } else if (value==="replace") {
-      response=await gpsDialog({title:"Update saved view?",text:"Update "+selected.name+" with the current map center and zoom?",input:"checkbox",inputValue:defaultOnlineSave()?1:0,inputPlaceholder:"Save online also",showCancelButton:true,confirmButtonText:"Update"});
+      response=await gpsDialog({title:"Update saved view?",text:"Update "+selected.name+" with the current map center and zoom?",input:"checkbox",inputValue:defaultOnlineSave()?1:0,inputPlaceholder:"Save also",showCancelButton:true,confirmButtonText:"Update"});
     } else return;
     let ok=true;
     if (response.isConfirmed) {
@@ -2194,9 +2194,9 @@ function bindInfoSavedViews() {
       if (ok) {
         if(value==="save") {
           ok=saveNamedView(response.value.name);
-          if(ok && response.value.online){const saved=readNamedViewsForTransfer()?.views[savedViewsCursor];if(saved){await exportSelectedOnline(saved);return;}await onlineNotice("Saved locally","Unable to read the saved view for online export.","warning");}
+          if(ok && response.value.online){const saved=readNamedViewsForTransfer()?.views[savedViewsCursor];if(saved){await exportSelectedOnline(saved);return;}await onlineNotice("Loaded","Unable to read the loaded view for export.","warning");}
         }
-        else if(value==="replace"){ok=saveNamedView(selected.name,index);if(ok && response.value===1){const saved=readNamedViewsForTransfer()?.views[index];if(saved){await exportSelectedOnline(saved);return;}await onlineNotice("Saved locally","Unable to read the updated view for online export.","warning");}}
+        else if(value==="replace"){ok=saveNamedView(selected.name,index);if(ok && response.value===1){const saved=readNamedViewsForTransfer()?.views[index];if(saved){await exportSelectedOnline(saved);return;}await onlineNotice("Loaded","Unable to read the updated view for export.","warning");}}
       }
     }
     showInfo();
@@ -2229,11 +2229,11 @@ function bindInfoMapLibrary(refreshMaps=()=>{}) {
   const redraw=()=>{
     const previous=select.value;
     select.replaceChildren();
-    for(const entry of entries) select.add(new Option(entry.name+" · "+formatSize(entry.size)+(installed.has(entry.id)?" — Installed":""),entry.id));
+    for(const entry of entries) select.add(new Option(entry.name+" · "+formatSize(entry.size)+(installed.has(entry.id)?" — Loaded":""),entry.id));
     if(entries.some(item=>item.id===previous)) select.value=previous;
   };
   const selectionStatus=()=>{
-    status.textContent=installed.has(select.value)?"Already installed on this device.":"Select a map to download for offline use.";
+    status.textContent=installed.has(select.value)?"Already loaded.":"Select a map to import.";
     ready();
   };
   select.onchange=selectionStatus;
@@ -2246,10 +2246,10 @@ function bindInfoMapLibrary(refreshMaps=()=>{}) {
   };
   const active=controller=>mapLibraryOperation===controller && !controller.signal.aborted;
   const finish=controller=>{if(mapLibraryOperation===controller){mapLibraryOperation=null;ready();}};
-  cancel.onclick=()=>{cancelMapLibrary();progress.hidden=true;status.textContent="Cancelled — no map installed";ready();};
+  cancel.onclick=()=>{cancelMapLibrary();progress.hidden=true;status.textContent="Cancelled — no map loaded";ready();};
   load.onclick=async()=>{
     const controller=start();entries=[];installed=new Set();checked=false;select.replaceChildren();progress.hidden=true;
-    status.textContent="Loading online maps…";
+    status.textContent="Searching for maps…";
     try{
       const loaded=await library.loadCatalog(controller.signal);
       if(!active(controller)) return;
@@ -2257,7 +2257,7 @@ function bindInfoMapLibrary(refreshMaps=()=>{}) {
       const matches=await library.findInstalled(loaded,mapStore,controller.signal);
       if(!active(controller)) return;
       entries=loaded;installed=matches;checked=true;redraw();
-      status.textContent=installed.has(select.value)?"Already installed on this device.":"Select a map to download for offline use.";
+      status.textContent=installed.has(select.value)?"Already loaded.":"Select a map to import.";
     }catch(error){if(active(controller))status.textContent="Could not load library or check saved maps. Retry; existing maps unchanged.";}
     finally{finish(controller);}
   };
@@ -2271,7 +2271,7 @@ function bindInfoMapLibrary(refreshMaps=()=>{}) {
       status.textContent="Checking existing maps…";
       const before=await library.findInstalled([entry],mapStore,controller.signal);
       if(!active(controller)) return;
-      if(before.has(entry.id)){installed.add(entry.id);redraw();progress.hidden=true;status.textContent="Already installed on this device.";return;}
+      if(before.has(entry.id)){installed.add(entry.id);redraw();progress.hidden=true;status.textContent="Already loaded.";return;}
       status.textContent="Downloading "+entry.name+"…";
       const file=await library.download(entry,{
         signal:controller.signal,
@@ -2282,7 +2282,7 @@ function bindInfoMapLibrary(refreshMaps=()=>{}) {
       status.textContent="Checking for duplicate installation…";
       const after=await library.findInstalled([entry],mapStore,controller.signal);
       if(!active(controller)) return;
-      if(after.has(entry.id)){installed.add(entry.id);redraw();progress.hidden=true;status.textContent="Already installed on this device.";return;}
+      if(after.has(entry.id)){installed.add(entry.id);redraw();progress.hidden=true;status.textContent="Already loaded.";return;}
       // Installation is a separate non-cancellable local storage operation.
       cancel.hidden=true;
       mapLibraryInstalling=true;
@@ -2301,13 +2301,13 @@ function bindInfoMapLibrary(refreshMaps=()=>{}) {
         if(result.ok){
           const next=entries.find(item=>!installed.has(item.id));
           if(next) select.value=next.id;
-          status.textContent=entry.name+" installed. "+(next?"Select Download & Install for the next map.":"All library maps installed.");
+          status.textContent=entry.name+" loaded. "+(next?"Select Import for the next map.":"All library maps loaded.");
         }else status.textContent=result.text;
       }else status.textContent=result?.text || "Installation failed. Existing maps unchanged.";
     }catch(error){
       if(active(controller)){
         progress.hidden=true;
-        status.textContent=(error?.message || "Map download failed")+" — no map installed; retry when connected.";
+        status.textContent=(error?.message || "Map download failed")+" — no map loaded; retry when connected.";
       }
     }finally{finish(controller);}
   };
@@ -2325,14 +2325,13 @@ function showInfo() {
         <form class="compact-info-form" onsubmit="return false;">
           <details class="info-section" id="info-section-maps"><summary>Maps</summary><div class="info-section-body">
           <div class="info-setting-row"><label for="info-map-select">Map</label><select id="info-map-select" aria-label="Choose imported map"></select></div>
-          <div class="info-setting-row"><label for="info-map-action">Map actions</label><select id="info-map-action"><option value="">Map actions</option><option value="delete">Delete selected map</option></select></div>
+          <div class="info-setting-row"><label for="info-map-action">Map actions</label><select id="info-map-action"><option value="">Map actions</option><option value="delete">Remove selected map</option></select></div>
           <div id="info-overlays" hidden></div>
-          <div class="gpx-picker"><label class="gpx-picker-button" for="info-map-import-file"><span>Import Map</span><input type="file" id="info-map-import-file" aria-label="Import Map"></label></div>
           <div class="track-saved-manager">
-            <label class="library-heading" for="map-library-select">Online Map Library</label>
-            <button type="button" id="map-library-load">↓ Load Online Maps</button>
-            <select id="map-library-select" disabled aria-label="Select online map"></select>
-            <button type="button" id="map-library-download" disabled>↓ Download &amp; Install</button>
+            <label class="library-heading" for="map-library-select">Map Library</label>
+            <button type="button" id="map-library-load">Search for saved maps</button>
+            <select id="map-library-select" disabled aria-label="Select saved map"></select>
+            <button type="button" id="map-library-download" disabled>Import</button>
             <progress id="map-library-progress" hidden aria-label="Map download progress"></progress>
             <button type="button" id="map-library-cancel" hidden>Cancel download</button>
             <div id="map-library-status" role="status" aria-live="polite">Internet required for download only.</div>
@@ -2357,24 +2356,24 @@ function showInfo() {
               <option value="">Recording actions</option>
               <option id="track-start" value="start">Start</option>
               <option id="track-stop" value="stop">Stop</option>
-              <option id="track-save" value="save">Save</option>
+              <option id="track-save" value="save">Load</option>
               <option id="track-discard" value="discard">Discard</option>
             </select>
             <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground.</small>
           </div></details>
-          <details class="info-section" id="info-section-tracks"><summary>Saved Tracks</summary><div class="info-section-body">
+          <details class="info-section" id="info-section-tracks"><summary>Tracks</summary><div class="info-section-body">
             <div class="track-saved-manager">
-              <label for="track-saved-select">Local tracks</label>
+              <label for="track-saved-select">Loaded tracks</label>
               <select id="track-saved-select" aria-label="Select a saved track"></select>
               <div id="track-selected-summary" role="status"></div>
-              <select id="saved-track-action" aria-label="Saved track actions">
+              <select id="saved-track-action" aria-label="Track actions">
                 <option value="">Saved track actions</option>
                 <option id="track-show" value="show">Show</option>
                 <option id="track-export-online" value="export-online">Export</option>
-                <option id="track-delete" value="delete">Delete</option>
+                <option id="track-delete" value="delete">Remove</option>
               </select>
               <div class="gpx-picker">
-              <button type="button" id="track-online-manage">Manage Online Tracks</button>
+              <button type="button" id="track-online-manage">Manage Tracks</button>
             </div>
             </div>
           </div></details>
@@ -2382,7 +2381,7 @@ function showInfo() {
             <div id="waypoint-status" role="status"></div>
             <label for="waypoint-filter">Visibility</label>
             <select id="waypoint-filter"><option value="all">Show all</option><option value="none">Hide all</option></select>
-            <label for="waypoint-select">Local waypoints</label>
+            <label for="waypoint-select">Loaded waypoints</label>
             <select id="waypoint-select"></select>
             <select id="waypoint-action" aria-label="Waypoint actions">
               <option value="">Waypoint actions</option>
@@ -2392,32 +2391,32 @@ function showInfo() {
               <option value="export-online">Export</option>
             </select>
             <div class="gpx-picker">
-              <button type="button" id="waypoint-online-manage">Manage Online Waypoints</button>
+              <button type="button" id="waypoint-online-manage">Manage Waypoints</button>
             </div>
-            <small>Right-click or hold the chart to add a pin. Online waypoints can be imported through Manage Online Waypoints.</small>
+            <small>Right-click or hold the chart to add a pin. Online waypoints can be imported through Manage Waypoints.</small>
           </div></details>
-          <details class="info-section" id="info-section-views"><summary>Saved Views</summary><div class="info-section-body">
+          <details class="info-section" id="info-section-views"><summary>Views</summary><div class="info-section-body">
             <div id="info-views-capacity" role="status"></div>
-            <label for="info-view-select">Local views</label>
+            <label for="info-view-select">Loaded views</label>
             <select id="info-view-select"></select>
-            <select id="info-view-action" aria-label="Saved view actions">
+            <select id="info-view-action" aria-label="View actions">
               <option value="">Saved view actions</option><option value="go">Show</option>
-              <option value="save">Save current view</option><option value="replace">Update</option>
+              <option value="save">Load current view</option><option value="replace">Update</option>
               <option value="export-online">Export</option>
-              <option value="delete">Delete</option>
+              <option value="delete">Remove</option>
             </select>
-            <button type="button" class="info-view-export" id="info-views-online-manage">Manage Online Views</button>
+            <button type="button" class="info-view-export" id="info-views-online-manage">Manage Views</button>
             <div class="gpx-import-result" id="info-views-result" role="status" aria-live="polite"></div>
           </div></details>
           <details class="info-section" id="info-section-settings"><summary>Settings</summary><div class="info-section-body">
           <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}> Keep Screen Awake</label>
           <label class="wake-row" for="waypoint-auto-show"><input type="checkbox" id="waypoint-auto-show" checked> Automatically show newly created waypoints</label>
-          <label class="wake-row" for="default-online-save"><input type="checkbox" id="default-online-save"> Default to saving online</label>
-          <small>Preselect online saving when an access token is set. Deletion remains opt-in.</small>
+          <label class="wake-row" for="default-online-save"><input type="checkbox" id="default-online-save"> Save by default</label>
+          <small>Preselect Save also when an access token is set. Deletion remains opt-in.</small>
           <button type="button" id="reset-instrument-position" class="info-view-export">Reset Instrument Position</button>
           <div id="online-token-status" role="status" aria-live="polite"></div>
-          <button type="button" id="online-token-set" class="info-view-export">Set Online Library Access Token</button>
-          <button type="button" id="online-token-clear" class="info-view-export">Sign Out of Online Library</button>
+          <button type="button" id="online-token-set" class="info-view-export">Set Library Access Token</button>
+          <button type="button" id="online-token-clear" class="info-view-export">Sign Out of Library</button>
           </div></details>
         </form>
     `,
@@ -2425,20 +2424,12 @@ function showInfo() {
     allowEscapeKey:()=>!mapLibraryInstalling,
     willClose: cancelMapLibrary,
     didOpen: () => {
-      const mapImport = document.getElementById("info-map-import-file");
-      mapImport.addEventListener("change", () => {
-        const file = mapImport.files?.[0];
-        mapImport.value = "";
-        if (!file) return;
-        Swal.close();
-        handleFile(file);
-      });
       const mapSelect = document.getElementById("info-map-select");
       const mapAction = document.getElementById("info-map-action");
       const refreshMaps=()=>{
       mapSelect.replaceChildren();
       const placeholder = document.createElement("option");
-      placeholder.value = ""; placeholder.textContent = savedMapDetails.size ? "Choose map" : "No imported maps";
+      placeholder.value = ""; placeholder.textContent = savedMapDetails.size ? "Choose map" : "No loaded maps";
       mapSelect.appendChild(placeholder);
       for (const [key, details] of [...savedMapDetails].sort((a,b) => a[1].name.localeCompare(b[1].name))) {
         const option = document.createElement("option");
@@ -2541,21 +2532,21 @@ function showInfo() {
       bindAction(deleteSaved, async () => {
         const name=savedSelect.value,adapter=trackOnlineAdapter(),before=adapter.read();
         const record=before.records.find(t=>t.name===name);if(!record)return;
-        await deleteLocalWithOnline(adapter,record,before,{title:"Delete saved track?",text:`Delete "${name}" permanently from this browser?`});
+        await deleteLocalWithOnline(adapter,record,before,{title:"Remove loaded track?",text:`Remove "${name}" from this browser?`});
         reopenGpxInfo(adapter);
       });
       bindAction(save, async () => {
         const suggested = `Track ${new Date().toLocaleString()}`;
         const result = await gpsDialog({
-          title: "Save Track",
-          html: '<label class="save-view-name-label" for="save-track-name">Track name</label><input id="save-track-name" class="swal2-input save-view-name" maxlength="60"><label class="save-view-online"><input type="checkbox" id="save-track-online"> Save online also</label>',
-          showCancelButton: true, showCloseButton: true, confirmButtonText:"Save",
+          title: "Load track",
+          html: '<label class="save-view-name-label" for="save-track-name">Track name</label><input id="save-track-name" class="swal2-input save-view-name" maxlength="60"><label class="save-view-online"><input type="checkbox" id="save-track-online"> Save also</label>',
+          showCancelButton: true, showCloseButton: true, confirmButtonText:"Load",
           didOpen:()=>{document.getElementById("save-track-online").checked=defaultOnlineSave();const field=document.getElementById("save-track-name");field.value=suggested;field.focus();field.select();},
           preConfirm:()=>{const name=document.getElementById("save-track-name").value.trim();if(!name){Swal.showValidationMessage("Enter a track name");return false;}return {name,online:document.getElementById("save-track-online").checked};}
         });
         if(result.isConfirmed){
           if(!saveGpsTrack(result.value.name))await gpsDialog({icon:"warning",text:trackStatusText()});
-          else if(result.value.online){const r=readOnlineTracks().records.find(t=>t.name===result.value.name);if(r)await exportGpxOnline(trackOnlineAdapter(),r,true);else await onlineNotice("Saved locally","Unable to read saved track for online export.","warning");}
+          else if(result.value.online){const r=readOnlineTracks().records.find(t=>t.name===result.value.name);if(r)await exportGpxOnline(trackOnlineAdapter(),r,true);else await onlineNotice("Loaded","Unable to read loaded track for export.","warning");}
         }
       });
       redrawTrack();

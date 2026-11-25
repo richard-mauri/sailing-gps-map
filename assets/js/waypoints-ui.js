@@ -34,9 +34,9 @@
   }
 
   function onlineAdapter(){
-    return {type:"waypoints",label:"Waypoint",plural:"Waypoints",section:"waypoints",limit:W.LIMIT,read:()=>W.read(localStorage),
+    return {type:"waypoints",label:"waypoint",plural:"Saved waypoints",section:"waypoints",limit:W.LIMIT,read:()=>W.read(localStorage),
       serialize:r=>W.toGpx([r]),
-      parse:xml=>{const p=W.parseGpx(xml);if(p.error||p.rejected||p.records.length!==1)throw Error(p.error||"Invalid online waypoint");return p.records[0];},
+      parse:xml=>{const p=W.parseGpx(xml);if(p.error||p.rejected||p.records.length!==1)throw Error(p.error||"Invalid saved waypoint");return p.records[0];},
       equal:(a,b)=>gpxNameKey(a.name)===gpxNameKey(b.name)&&a.lat===b.lat&&a.lon===b.lon&&a.created===b.created&&a.notes===b.notes&&a.category===b.category&&a.symbol===b.symbol,
       conflict:(a,b)=>a.id===b.id||W.duplicateKey(a)===W.duplicateKey(b)||gpxNameKey(a.name)===gpxNameKey(b.name),
       import(record,before){if(!gpxOnlineLocalStatus(this,record).canImport)return false;const result=W.merge(localStorage,before,[record]);return result.ok&&result.imported===1&&apply(result);},
@@ -60,8 +60,8 @@
       html: '<div class="waypoint-editor"><p id="wp-coordinates"></p>' + (existing ? '<label for="wp-lat">Latitude (decimal degrees)</label><input id="wp-lat" type="number" step="any" min="-90" max="90" inputmode="decimal"><label for="wp-lon">Longitude (decimal degrees)</label><input id="wp-lon" type="number" step="any" min="-180" max="180" inputmode="decimal">' : '') +
         '<label for="wp-name">Name</label><input id="wp-name" maxlength="80" class="swal2-input">' +
         '<label for="wp-category">Category</label><select id="wp-category"></select>' +
-        '<label for="wp-notes">Notes (optional)</label><textarea id="wp-notes" maxlength="1000"></textarea><label class="save-view-online"><input type="checkbox" id="wp-save-online"> ' + (existing ? 'Save online also' : 'Create online also') + '</label></div>',
-      showCancelButton: true, showCloseButton: true, confirmButtonText: "Save",
+        '<label for="wp-notes">Notes (optional)</label><textarea id="wp-notes" maxlength="1000"></textarea><label class="save-view-online"><input type="checkbox" id="wp-save-online"> ' + (existing ? 'Save also' : 'Save also') + '</label></div>',
+      showCancelButton: true, showCloseButton: true, confirmButtonText: "Load",
       didOpen: () => {
         const popup = Swal.getPopup();
         popup.querySelector("#wp-save-online").checked=defaultOnlineSave();
@@ -116,7 +116,7 @@
       html: '<div class="waypoint-editor"><p id="wp-detail"></p><p id="wp-created"></p><p id="wp-description"></p>' +
         '<button type="button" id="wp-move">Move</button></div>',
       showCancelButton: true, showDenyButton: true, showCloseButton: true,
-      confirmButtonText: "Edit", denyButtonText: "Delete", cancelButtonText: "Close",
+      confirmButtonText: "Edit", denyButtonText: "Remove", cancelButtonText: "Close",
       didOpen: () => {
         const popup = Swal.getPopup();
         popup.querySelector("#wp-detail").textContent = W.categories[w.category].label + " · " + w.lat.toFixed(6) + ", " + w.lon.toFixed(6);
@@ -127,7 +127,7 @@
     });
     if (result.isConfirmed) return edit(null, id);
     if (result.isDenied) {
-      await deleteLocalWithOnline(onlineAdapter(),w,before,{title:"Delete waypoint?",text:w.name});
+      await deleteLocalWithOnline(onlineAdapter(),w,before,{title:"Remove loaded waypoint?",text:w.name});
     }
   }
 
@@ -158,9 +158,9 @@
     const coords=document.createElement("span");coords.className="waypoint-move-coordinates";coords.setAttribute("aria-live","polite");
     const onlineLabel=document.createElement("label");onlineLabel.className="waypoint-move-online";
     const online=document.createElement("input");online.type="checkbox";online.checked=defaultOnlineSave();
-    onlineLabel.append(online,document.createTextNode("Save online also"));
+    onlineLabel.append(online,document.createTextNode("Save also"));
     const buttons=document.createElement("div");
-    const save=document.createElement("button"),cancel=document.createElement("button");save.type=cancel.type="button";save.textContent="Save";cancel.textContent="Cancel";
+    const save=document.createElement("button"),cancel=document.createElement("button");save.type=cancel.type="button";save.textContent="Load";cancel.textContent="Cancel";
     buttons.append(save,cancel);panel.append(title,instruction,coords,onlineLabel,buttons);
     L.DomEvent.disableClickPropagation(panel);L.DomEvent.disableScrollPropagation(panel);
     const position=()=>{const p=map.wrapLatLng(marker.getLatLng());return {lat:p.lat,lon:p.lng};};
@@ -200,7 +200,7 @@
       for (const option of action.options) {
         option.disabled = !state.ok || (["inspect", "move", "export-online"].includes(option.value) && !state.records.length);
       }
-      status.textContent = state.ok ? state.records.length + (state.records.length===1?" locally saved waypoint":" locally saved waypoints") : state.error;
+      status.textContent = state.ok ? state.records.length + (state.records.length===1?" loaded waypoint":" loaded waypoints") : state.error;
     };
     for (const [key, cat] of Object.entries(W.categories)) visibility.add(new Option(cat.label, key));
     visibility.value = filter;

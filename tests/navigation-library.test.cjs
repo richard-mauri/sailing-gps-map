@@ -63,10 +63,10 @@ test('selected export is an action and Learn More links to the fork',()=>{
 
 test('save current view offers opt-in online save and live list discloses propagation',()=>{
  const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
- assert.match(app,/type="checkbox" id="save-view-online"> Save online also/);
+ assert.match(app,/type="checkbox" id="save-view-online"> Save also/);
  assert.match(app,/ok=saveNamedView\(response.value.name\);\s*if\(ok && response.value.online\)/);
  assert.match(app,/savedLocally && status.action==="export" \? \{isConfirmed:true\}/);
- assert.match(app,/Loading online views…",\(\)=>online.listRecords\("views"\)/);
+ assert.match(app,/Searching for saved views…",\(\)=>online.listRecords\("views"\)/);
  assert.match(app,/footer:"Recent additions or deletions may take a minute or longer to appear."/);
 });
 
@@ -115,7 +115,7 @@ test('local deletion checks unique verified online match and preserves local dat
  const context={NavigationLibrary:online,gpxNameKey:s=>s.toLowerCase(),onlineProgress:async(t,op)=>op(),onlineNotice:async()=>{},gpsDialog:async o=>{dialog=o;return {isConfirmed:choice!==-1,value:choice};}};
  vm.runInNewContext(source+';globalThis.run=deleteLocalWithOnline;',context);
  const run=()=>context.run(adapter,local,adapter.read());
- await run();assert.equal(dialog.inputPlaceholder,'Also delete online');assert.equal(dialog.inputValue,0);assert.deepEqual(calls,['online','local']);
+ await run();assert.equal(dialog.inputPlaceholder,'Also delete saved copy');assert.equal(dialog.inputValue,0);assert.deepEqual(calls,['online','local']);
  records=[local];calls=[];fail=true;await run();assert.deepEqual(calls,['online']);assert.equal(records.length,1);
  fail=false;calls=[];choice=0;await run();assert.deepEqual(calls,['local']);
  records=[local];calls=[];choice=1;list=[remote,{...remote,id:'other'}];await run();assert.equal(dialog.inputPlaceholder,undefined);assert.deepEqual(calls,['local']);
@@ -128,13 +128,13 @@ test("default online save persists only a boolean preference and requires a sess
  const vm=require("node:vm"),app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
  const values=new Map();let hasToken=false,blocked=false;
  const ctx={NavigationLibrary:{hasToken:()=>hasToken},localStorage:{getItem(k){if(blocked)throw Error();return values.get(k);},setItem(k,v){if(blocked)throw Error();values.set(k,v);}}};
- vm.runInNewContext(app.slice(app.indexOf("function readDefaultOnlineSave("),app.indexOf("// Online Library credentials are independent"))+";globalThis.pref={readDefaultOnlineSave,writeDefaultOnlineSave,defaultOnlineSave};",ctx);
+ vm.runInNewContext(app.slice(app.indexOf("function readDefaultOnlineSave("),app.indexOf("// Library credentials are independent"))+";globalThis.pref={readDefaultOnlineSave,writeDefaultOnlineSave,defaultOnlineSave};",ctx);
  const p=ctx.pref;assert.equal(p.defaultOnlineSave(),false);assert.equal(p.writeDefaultOnlineSave(true),true);assert.equal(p.defaultOnlineSave(),false);
  hasToken=true;assert.equal(p.defaultOnlineSave(),true);hasToken=false;assert.equal(p.defaultOnlineSave(),false);assert.equal(p.readDefaultOnlineSave(),true);
  hasToken=true;assert.equal(p.writeDefaultOnlineSave(false),true);assert.equal(p.defaultOnlineSave(),false);
  assert.deepEqual([...values],[["gpsDefaultOnlineSave","false"]]);blocked=true;assert.equal(p.writeDefaultOnlineSave(true),false);assert.equal(p.defaultOnlineSave(),false);
  assert.match(app,/save-view-online"\).checked=defaultOnlineSave\(\)/);assert.match(app,/save-track-online"\).checked=defaultOnlineSave\(\)/);
- assert.match(app,/inputValue:defaultOnlineSave\(\)\?1:0,inputPlaceholder:"Save online also"/);
+ assert.match(app,/inputValue:defaultOnlineSave\(\)\?1:0,inputPlaceholder:"Save also"/);
  assert.match(app,/else if\(value==="replace"\)\{ok=saveNamedView\(selected.name,index\);if\(ok && response.value===1\)/);
  const wp=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
  assert.match(wp,/wp-save-online"\).checked=defaultOnlineSave\(\)/);assert.match(wp,/online.checked=defaultOnlineSave\(\)/);

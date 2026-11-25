@@ -650,7 +650,7 @@ test('Info deletion uses selected safe text and requires SweetAlert confirmation
   assert.match(appSource, /id="track-delete"/);
   assert.match(appSource, /option\.textContent = entry\.name/);
   assert.match(appSource, /if \(result\.isConfirmed\) \{\s*discardGpsTrack\(\)/);
-  assert.match(appSource, /await deleteLocalWithOnline\(adapter,record,before,\{title:"Delete saved track\?"/);
+  assert.match(appSource, /await deleteLocalWithOnline\(adapter,record,before,\{title:"Remove loaded track\?"/);
   assert.match(appSource, /if\(!confirm.isConfirmed\)return false;/);
   assert.match(appSource, /unchanged\(\)&&adapter.remove\(record,before\)/);
   const css = fs.readFileSync(path.join(__dirname, '../assets/css/app.css'), 'utf8');
@@ -1054,7 +1054,7 @@ test("track transfers are online-only and map native picker remains available", 
   assert.doesNotMatch(appSource,/id="track-import(?:-file|-result)?"|id="track-export"|bindAction\(exportSaved/);
   assert.match(appSource,/id="track-online-manage"/);
   assert.match(appSource,/id="track-export-online"/);
-  assert.match(appSource,/<input\b[^>]*id="info-map-import-file"[^>]*>/);
+  assert.doesNotMatch(appSource,/<input\b[^>]*id="info-map-import-file"[^>]*>/);
   assert.match(appSource,/parseImportedGpx\(xml\)/);
 });
 
@@ -1084,7 +1084,7 @@ test("Info has seven independent initially collapsed sections with all original 
   const info=appSource.slice(appSource.indexOf("function showInfo()"),appSource.indexOf("function showCredits()"));
   const sections=[...info.matchAll(/<details class="info-section" id="info-section-([^"]+)"([^>]*)><summary>([^<]+)<\/summary>([\s\S]*?)<\/details>/g)];
   assert.deepEqual(sections.map(m=>m[1]),["maps","gps","recording","tracks","waypoints","views","settings"]);
-  const expected=[["info-map-select","info-map-action","info-overlays","info-map-import-file"],["gpsFollowMode","map-orientation"],["track-status","recording-action","track-start","track-stop","track-save","track-discard"],["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],["waypoint-filter","waypoint-select","waypoint-action","waypoint-online-manage"],["info-view-select","info-view-action","info-views-online-manage","info-views-result"],["wakelockCheckbox","waypoint-auto-show"]];
+  const expected=[["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],["gpsFollowMode","map-orientation"],["track-status","recording-action","track-start","track-stop","track-save","track-discard"],["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],["waypoint-filter","waypoint-select","waypoint-action","waypoint-online-manage"],["info-view-select","info-view-action","info-views-online-manage","info-views-result"],["wakelockCheckbox","waypoint-auto-show"]];
   for(let i=0;i<sections.length;i++){
     assert.equal(sections[i][2],"","native details has neither open nor mutually exclusive name attribute");
     for(const id of expected[i]) assert.ok(sections[i][4].includes('id="'+id+'"'),id);
@@ -1096,23 +1096,7 @@ test("Info has seven independent initially collapsed sections with all original 
   assert.match(info,/Open Source Credits/);
   assert.doesNotMatch(info,/addEventListener\("toggle"|ontoggle=/);
 });
-test("direct Maps picker cancel and retry preserves original import path", () => {
-  const start=appSource.indexOf('mapImport.addEventListener("change"');
-  const end=appSource.indexOf('const mapSelect =',start);
-  assert.ok(start>=0 && end>start);
-  const calls=[], handlers={}, mapImport={files:[],value:"",addEventListener(name,fn){handlers[name]=fn;}};
-  vm.runInNewContext(appSource.slice(start,end),{mapImport,Swal:{close(){calls.push("close");}},handleFile(file){calls.push(file);}});
-  handlers.change();
-  assert.deepEqual(calls,[]);
-  const file={name:"chart.pmtiles"};
-  mapImport.files=[file];mapImport.value=file.name;handlers.change();
-  assert.equal(mapImport.value,"");
-  assert.deepEqual(calls,["close",file]);
-  mapImport.files=[file];handlers.change();
-  assert.deepEqual(calls,["close",file,"close",file]);
-  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
-  assert.match(css,/\.info-section > summary \{[^}]*min-height: 44px/);
-});
+test("Maps library replaces the manual picker",()=>{assert.doesNotMatch(appSource,/id="info-map-import-file"|mapImport\.addEventListener/);assert.match(appSource,/id="map-library-load">Search for saved maps/);assert.match(appSource,/id="map-library-download" disabled>Import/);});
 
 test("Saved Views JSON round trips and merges without changing map or other storage", () => {
   const {api,items,map}=harness();
@@ -1283,7 +1267,7 @@ test('online view eligibility distinguishes exact copies, conflicts, capacity an
  api.writeNamedViews([v,v]);
  assert.equal(api.onlineViewLocalStatus(v).deleteIndex,null);
  api.writeNamedViews(Array.from({length:100},(_,i)=>({...v,name:'View '+i,lat:30+i/100})));
- assert.equal(api.onlineViewLocalStatus(v).label,'Local storage full');
+ assert.equal(api.onlineViewLocalStatus(v).label,'Device storage full');
 });
 test('optional local deletion preserves changed snapshots and unrelated copies',()=>{
  const {api,items}=harness();
@@ -1316,8 +1300,8 @@ test('export eligibility reads online records before any write',async()=>{
  assert.equal((await api.onlineViewExportStatus(v,{...online,listRecords:async()=>[record,record]})).action,null);
  assert.equal(reads,2);
  await assert.rejects(api.onlineViewExportStatus(v,{...online,listRecords:async()=>{throw Error('offline');}}),/offline/);
- assert.match(appSource,/title:"Delete Online Saved View",text:selectedRecord.name,showCancelButton:true,confirmButtonText:"Delete"/);
- assert.match(appSource,/options.inputValue=0; options.inputPlaceholder="Also delete locally"/);
+ assert.match(appSource,/title:"Delete saved view",text:selectedRecord.name,showCancelButton:true,confirmButtonText:"Delete"/);
+ assert.match(appSource,/options.inputValue=0; options.inputPlaceholder="Also remove loaded copy"/);
  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
  assert.match(css,/\.gps-suite-dialog \.swal2-checkbox \{\s*background: transparent/);
 });
@@ -1332,5 +1316,5 @@ test('Saved Views accepts imports beyond eight and enforces 100 without eviction
 });
 
 test("navigation collection selectors explicitly identify local records",()=>{
- for(const [id,label] of [["track-saved-select","Local tracks"],["waypoint-select","Local waypoints"],["info-view-select","Local views"]])assert.ok(appSource.includes('<label for="'+id+'">'+label+'</label>'));
+ for(const [id,label] of [["track-saved-select","Loaded tracks"],["waypoint-select","Loaded waypoints"],["info-view-select","Loaded views"]])assert.ok(appSource.includes('<label for="'+id+'">'+label+'</label>'));
 });
