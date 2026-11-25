@@ -2,7 +2,7 @@
 
 **Repository:** https://github.com/richard-mauri/sailing-gps-map  
 **Upstream:** https://github.com/bmcbride/gps-map  
-**Status:** v1.6.0 merged (PR #35). Static browser mapping app on `gh-pages` with GPS follow, Saved Views, recorded tracks, GPX export/import, saved-track distance/duration, and mph SOG merged through PRs #11, #16, #18 and #21. The owner reports Cloudflare Pages at `gps.themauris.org`; do not infer live deployment status solely from merged Git commits.
+**Status:** v1.7.0 FINISH candidate (PR #43), based on merged v1.6.0 (PR #35). Static browser mapping app on `gh-pages` with GPS follow, Saved Views, recorded tracks, GPX export/import, saved-track distance/duration, and mph SOG merged through PRs #11, #16, #18 and #21. The owner reports Cloudflare Pages at `gps.themauris.org`; do not infer live deployment status solely from merged Git commits.
 
 ## Components and data flow
 
@@ -27,7 +27,7 @@ Raster **PMTiles** are loaded from selected local files or URLs. The PMTiles lib
 
 ## Chart zoom limits and semantic application version (Issue #15 merged)
 
-The Info popup reads `app.version` from `assets/js/app.js`. The current merged runtime baseline is **1.6.0**; the historical Issue #22 / PR #23 viewport correction targeted **1.2.1** (SemVer MAJOR.MINOR.PATCH); the inherited calendar-format string was replaced in PR #16. Apply the appropriate semantic increment at FINISH for runtime changes under the shared policy; documentation-only PRs do not increment the app version. Version updates are part of the scoped PR/FINISH, **not** an automatic GitHub post-merge write, CI side effect, or unapproved deployment; the browser reports the value in the shipped JavaScript.
+The Info popup reads `app.version` from `assets/js/app.js`. The FINISH candidate runtime is **1.7.0**; the historical Issue #22 / PR #23 viewport correction targeted **1.2.1** (SemVer MAJOR.MINOR.PATCH); the inherited calendar-format string was replaced in PR #16. Apply the appropriate semantic increment at FINISH for runtime changes under the shared policy; documentation-only PRs do not increment the app version. Version updates are part of the scoped PR/FINISH, **not** an automatic GitHub post-merge write, CI side effect, or unapproved deployment; the browser reports the value in the shipped JavaScript.
 
 For a loaded raster chart, the maximum allowable Leaflet zoom is derived from Web Mercator ground resolution at the *current map center latitude*: `metersPerPixel = 40075016.68557849 × cos(|latitude|) / (256 × 2^zoom)`. It is capped so **300 feet (91.44 m) fit within the existing 100-pixel Leaflet imperial distance-scale width**, with the maximum rounded down to an integer zoom for consistent +/− behavior and desktop zoom snapping. The map's actual `setMaxZoom` is changed when raster layers are added/removed or when pan/zoom changes latitude, enforcing the same ceiling for zoom buttons, wheel/pinch and programmatic zoom; with no raster chart, the original global ceiling of z22 applies. The minimum is the active archive's native `chartMinZoom` (NOAA z14), so the minus button is disabled rather than silently ignored at its floor. The plus button is disabled at the computed ceiling. Both are native disabled buttons with `aria-disabled`, visible disabled styling, and updates after map events.
 
