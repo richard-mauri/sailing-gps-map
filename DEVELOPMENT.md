@@ -200,3 +200,6 @@ Owner Mac screenshots confirm ambient dialog and instrument styling; reported un
 
 ### Instrument visibility acceptance
 Toggle the new circular gauge between visible (teal) and hidden (neutral), verify the entire instrument including compass/scale disappears, then reload to verify preference persistence. Restore it while GPS or track recording is active and confirm current readings, recording state and compass/scale are intact. Check keyboard/touch and landscape iPhone drawer scrolling; verify offline operation and storage-denied fallback. Hiding the panel intentionally hides its REC readout but does not stop recording.
+
+### Movable instrument and glow acceptance
+Verify stronger teal glow and translucent sections in light/dark Safari, drag the grip on Mac/iPhone, clamp at edges, rotate/re-size, hide/show, reload, reset in Settings, and use keyboard arrows. Verify chart does not pan or suspend GPS following during drag; scale, compass and recording remain current. Check narrow landscape and safe-area boundaries. Regression fixtures cover bounds, normalized persistence, resizing, keyboard and reset; browser pointer behavior remains owner acceptance.
