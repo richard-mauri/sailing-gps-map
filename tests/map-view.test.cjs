@@ -50,7 +50,7 @@ function harness(raw) {
     localStorage
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView};', context);
+    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -1295,4 +1295,36 @@ test("instrument drag clamps, persists, restores on resize/show, and resets with
   assert.match(css,/--suite-glow:rgba\(48,200,184,\.28\)/);
   assert.match(css,/--suite-section-surface:rgba\(25,38,47,\.55\)/);
   assert.match(css,/\.gps-panel-drag-handle\s*\{[^}]*touch-action:none/);
+});
+
+
+test('online view eligibility distinguishes exact copies, conflicts, capacity and ambiguous duplicates',()=>{
+ const {api}=harness();
+ const v={name:'Middle Ground',lat:38,lng:-122,zoom:15};
+ assert.equal(api.onlineViewLocalStatus(v).canImport,true);
+ api.writeNamedViews([v]);
+ assert.equal(api.onlineViewLocalStatus({...v,name:' middle ground '}).deleteIndex,0);
+ assert.equal(api.onlineViewLocalStatus(v).canImport,false);
+ assert.equal(api.onlineViewLocalStatus({...v,zoom:16}).deleteIndex,null);
+ assert.equal(api.onlineViewLocalStatus({...v,zoom:16}).canImport,false);
+ assert.equal(api.onlineViewLocalStatus({...v,name:'Different'}).canImport,false);
+ api.writeNamedViews([v,v]);
+ assert.equal(api.onlineViewLocalStatus(v).deleteIndex,null);
+ api.writeNamedViews(Array.from({length:8},(_,i)=>({...v,name:'View '+i,zoom:i})));
+ assert.equal(api.onlineViewLocalStatus(v).label,'Local storage full');
+});
+test('optional local deletion preserves changed snapshots and unrelated copies',()=>{
+ const {api,items}=harness();
+ const v={name:'A',lat:38,lng:-122,zoom:15}, other={...v,name:'B',zoom:16};
+ api.writeNamedViews([v,other]);
+ const before=api.readNamedViewsForTransfer();
+ api.writeNamedViews([other,v]);
+ assert.equal(api.deleteMatchedLocalView(v,before),false);
+ assert.equal(api.readNamedViews().length,2);
+ assert.equal(api.deleteMatchedLocalView(v,api.readNamedViewsForTransfer()),true);
+ assert.equal(api.readNamedViews()[0].name,'B');
+ api.writeNamedViews([v,v]);
+ assert.equal(api.deleteMatchedLocalView(v,api.readNamedViewsForTransfer()),false);
+ items.set('namedMapViews','invalid');
+ assert.equal(api.onlineViewLocalStatus(v).canImport,false);
 });
