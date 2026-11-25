@@ -22,8 +22,9 @@ test("create, edit, reload and delete preserve other storage", () => {
   assert.ok(W.save(s,W.read(s),record()).ok);
   const before = W.read(s);
   assert.equal(before.records[0].id,"a");
-  assert.ok(W.save(s,before,record("a",{name:"Updated"}),true).ok);
-  assert.equal(W.read(s).records[0].name,"Updated");
+  assert.ok(W.save(s,before,record("a",{notes:"Updated"}),true).ok);
+  assert.equal(W.read(s).records[0].name,"Anchor");
+  assert.equal(W.read(s).records[0].notes,"Updated");
   assert.ok(W.remove(s,W.read(s),"a").ok);
   assert.deepEqual(W.read(s).records,[]);
   assert.equal(s.data.get("gpsSavedTracks"),"tracks");
