@@ -901,3 +901,11 @@ th, td {
 .gps-suite-dialog .save-view-online { display:flex; align-items:center; justify-content:center; gap:10px; min-height:44px; color:var(--suite-text); font:500 15px/1.4 var(--suite-font); cursor:pointer; }
 .gps-suite-dialog .save-view-online input { width:20px; height:20px; accent-color:var(--suite-accent); cursor:pointer; }
 .gps-suite-dialog .save-view-online input:focus-visible { outline:2px solid var(--suite-accent); outline-offset:3px; }
+
+/* Temporary map-only waypoint relocation controls. */
+.waypoint-move-panel {position:absolute;z-index:1100;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--suite-line);border-radius:var(--suite-radius);background:var(--suite-instrument-bg);color:var(--suite-text);font:500 14px/1.4 var(--suite-font);text-align:center;box-shadow:0 3px 14px rgba(0,0,0,.32);}
+.waypoint-move-panel div {display:flex;gap:8px;justify-content:center;}
+.waypoint-move-panel button {min-height:44px;padding:6px 10px;border:1px solid var(--suite-line);border-radius:8px;background:var(--suite-bg);color:var(--suite-text);font:inherit;cursor:pointer;}
+.waypoint-move-panel button:focus-visible {outline:2px solid var(--suite-accent);}
+.gps-waypoint-moving span {outline:3px dashed var(--suite-accent);cursor:grab;}
+.gps-suite-dialog .waypoint-editor .save-view-online input {width:20px;height:20px;min-height:20px;padding:0;}

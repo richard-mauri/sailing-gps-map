@@ -216,7 +216,7 @@ test("new waypoint editor reveals category only after successful create, not can
   const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
   const start=ui.indexOf("  async function edit("),end=ui.indexOf("  async function inspect(",start);
   const s=storage({gpsWaypointFilter:"none"});
-  const inputs={"#wp-category":{value:"anchorage"},"#wp-name":{value:"New anchor"},"#wp-notes":{value:""},"#wp-save-online":{checked:false}};
+  const inputs={"#wp-category":{value:"anchorage"},"#wp-name":{value:"New anchor"},"#wp-notes":{value:""},"#wp-save-online":{checked:false},"#wp-lat":{value:"38"},"#wp-lon":{value:"-121"}};
   let cancel=true,id=0;
   const actualW={...W,create(fields,key,created){return W.create(fields,key||"id"+(++id),created||time);}};
   const context={W:actualW,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){context.state=W.read(s);},
@@ -262,20 +262,22 @@ test("waypoint names are editable only at creation and preserved during edits",a
   const dialogSource=app.slice(app.indexOf("function gpsDialog("),app.indexOf("const app ="));
   const s=storage(); const button={disabled:false}; let listener;
   const name={value:"",addEventListener(event,fn){assert.equal(event,"input");listener=fn;}};
-  const inputs={"#wp-name":name,"#wp-coordinates":{},"#wp-category":{add(){}},"#wp-notes":{},"#wp-save-online":{checked:false}};
+  const inputs={"#wp-name":name,"#wp-coordinates":{},"#wp-category":{add(){}},"#wp-notes":{},"#wp-save-online":{checked:false},"#wp-lat":{},"#wp-lon":{}};
   let editing=false;
   const ctx={W,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){ctx.state=W.read(s);},Option:function(){},
-    Swal:{getPopup(){return {querySelector:k=>inputs[k]};},getConfirmButton(){return button;},async fire(opts){
+    Swal:{getPopup(){return {querySelector:k=>inputs[k]};},showValidationMessage(){},getConfirmButton(){return button;},async fire(opts){
       opts.didOpen();assert.equal(button.disabled,!editing);assert.equal(name.readOnly,editing);
       if(!editing){for(const [value,disabled] of [["  ",true],["Anchor",false],["",true],["Renamed",false]]){name.value=value;listener();assert.equal(button.disabled,disabled);}return {isConfirmed:false};}
       name.value="Attempted rename";listener();assert.equal(button.disabled,false);
-      const value=opts.preConfirm();assert.equal(value.record.name,"Anchor");return {isConfirmed:true,value};
+      inputs["#wp-lat"].value="";assert.equal(opts.preConfirm(),false);
+      inputs["#wp-lat"].value="91";assert.equal(opts.preConfirm(),false);
+      inputs["#wp-lat"].value="38.5";inputs["#wp-lon"].value="-122.25";const value=opts.preConfirm();assert.equal(value.record.name,"Anchor");return {isConfirmed:true,value};
     }}};
   vm.runInNewContext(dialogSource+"\n"+ui.slice(start,end)+";globalThis.editWaypoint=edit;",ctx);
   await ctx.editWaypoint({lat:38,lon:-121});
   assert.equal(W.read(s).records.length,0);
   W.save(s,W.read(s),record("a"));editing=true;
-  await ctx.editWaypoint(null,"a");assert.equal(W.read(s).records[0].name,"Anchor");
+  await ctx.editWaypoint(null,"a");assert.equal(W.read(s).records[0].name,"Anchor");assert.equal(W.read(s).records[0].lat,38.5);assert.equal(W.read(s).records[0].lon,-122.25);assert.equal(W.read(s).records[0].created,time);
 });
 test("compass and LocateControl glyphs use suite contrast tokens",()=>{
   const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
@@ -291,4 +293,21 @@ test("waypoint storage rejects rename without changing existing data",()=>{
  assert.equal(W.save(s,W.read(s),{...original,name:"Changed"},true).ok,false);
  assert.equal(W.read(s).records[0].name,original.name);
  assert.equal(W.save(s,W.read(s),{...original,notes:"Updated"},true).ok,true);
+});
+
+test("waypoint relocation commits only confirmed valid positions and retains identity",async()=>{
+ const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+ const s=storage(),w=record("move");W.save(s,W.read(s),w);
+ let choice={isConfirmed:false},online=0;
+ const ctx={W,localStorage:s,report(){},reload(){},apply(){},gpsDialog:async opts=>{assert.equal(opts.inputValue,0);return choice;},onlineAdapter:()=>({}),exportGpxOnline:async()=>{online++;}};
+ vm.runInNewContext(ui.slice(ui.indexOf("  async function confirmWaypointMove("),ui.indexOf("  function moveWaypoint("))+";globalThis.move=confirmWaypointMove;",ctx);
+ await ctx.move(W.read(s),w,{lat:39,lon:-122});assert.equal(W.read(s).records[0].lat,w.lat);
+ choice={isConfirmed:true,value:1};await ctx.move(W.read(s),w,{lat:91,lon:-122});assert.equal(online,0);
+ const stale=W.read(s);W.save(s,W.read(s),{...w,notes:"new"},true);await ctx.move(stale,w,{lat:39,lon:-122});assert.equal(online,0);
+ await ctx.move(W.read(s),W.read(s).records[0],{lat:39,lon:-122});assert.equal(online,1);assert.deepEqual(W.read(s).records[0],{...w,lat:39,lon:-122,notes:"new"});
+});
+test("waypoint relocation controls use temporary draggable marker and guarded chart gestures",()=>{
+ const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8"),app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+ for(const label of ["Create at current position","Move waypoint","Export to local","Export all to local","Export to online"])assert.ok(app.includes(label));
+ assert.match(ui,/draggable:true/);assert.match(ui,/map.removeLayer\(marker\)/);assert.match(ui,/cancel.onclick=cleanup/);assert.match(ui,/Create online also/);
 });

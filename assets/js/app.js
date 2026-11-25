@@ -2080,14 +2080,14 @@ function bindInfoSavedViews() {
   const exportSelectedOnline=async(savedView=null)=>{
     const savedLocally=!!savedView;
     if(online.isPending()){
-      if(savedLocally){await onlineNotice("Saved locally","Online Library is busy. Use Export Online to save this view online later.","info");showInfo();}
+      if(savedLocally){await onlineNotice("Saved locally","Online Library is busy. Use Export to online to save this view online later.","info");showInfo();}
       return;
     }
     const snapshot=readNamedViewsForTransfer();
     const selected=savedView || snapshot?.views[Number(select.value)];
     if(!selected)return;
     if(!online.hasToken()){
-      if(savedLocally){await onlineNotice("Saved locally","Set your Online Library access token in Settings, then use Export Online.","info");showInfo();return;}
+      if(savedLocally){await onlineNotice("Saved locally","Set your Online Library access token in Settings, then use Export to online.","info");showInfo();return;}
       result.textContent="Set your Online Library access token in Settings first.";
       const settings=el("info-section-settings"); if(settings)settings.open=true;
       return;
@@ -2375,8 +2375,8 @@ function showInfo() {
               <select id="saved-track-action" aria-label="Saved track actions">
                 <option value="">Saved track actions</option>
                 <option id="track-show" value="show">Show track</option>
-                <option id="track-export" value="export">Export GPX</option>
-                <option id="track-export-online" value="export-online">Export Online</option>
+                <option id="track-export" value="export">Export to local</option>
+                <option id="track-export-online" value="export-online">Export to online</option>
                 <option id="track-delete" value="delete">Delete saved track</option>
               </select>
               <div class="gpx-picker">
@@ -2394,11 +2394,12 @@ function showInfo() {
             <select id="waypoint-select"></select>
             <select id="waypoint-action" aria-label="Waypoint actions">
               <option value="">Waypoint actions</option>
-              <option value="mark">Mark current GPS position</option>
+              <option value="mark">Create at current position</option>
               <option value="inspect">Inspect / edit / delete</option>
-              <option value="export-one">Export selected GPX</option>
-              <option value="export-all">Export all GPX</option>
-              <option value="export-online">Export Online</option>
+              <option value="move">Move waypoint</option>
+              <option value="export-one">Export to local</option>
+              <option value="export-all">Export all to local</option>
+              <option value="export-online">Export to online</option>
             </select>
             <div class="gpx-picker">
               <label class="gpx-picker-button" id="waypoint-import" for="waypoint-import-file"><span>Import waypoint GPX</span><input type="file" id="waypoint-import-file" aria-label="Import waypoint GPX" aria-describedby="waypoint-import-result"></label>
@@ -2415,9 +2416,9 @@ function showInfo() {
               <option value="">Saved view actions</option><option value="go">Go to view</option>
               <option value="save">Save current view</option><option value="replace">Replace</option>
               <option value="delete">Delete</option>
-              <option value="export-online">Export Online</option>
+              <option value="export-online">Export to online</option>
             </select>
-            <button type="button" class="info-view-export" id="info-views-export">Export All Views to File</button>
+            <button type="button" class="info-view-export" id="info-views-export">Export all to local</button>
             <button type="button" class="info-view-export" id="info-views-online-manage">Manage Online Views</button>
             <div class="gpx-picker"><label class="gpx-picker-button" for="info-views-import"><span>Import Views from File</span><input type="file" id="info-views-import" aria-label="Import Views from File" aria-describedby="info-views-result"></label></div>
             <div class="gpx-import-result" id="info-views-result" role="status" aria-live="polite"></div>
