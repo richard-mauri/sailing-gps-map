@@ -197,3 +197,6 @@ Owner Mac Safari confirmed restyled waypoint inspection; requested Homepage ambi
 
 ### Final contrast and waypoint eligibility acceptance
 Owner Mac screenshots confirm ambient dialog and instrument styling; reported unnamed waypoint Save enabled, red compass and black inactive bullseye. Verify blank/whitespace names disable Save, typing enables and clearing disables, existing valid names enable on edit. Verify teal compass and legible inactive LocateControl icon in both themes, blue active/amber following/red suspended and pause badge unchanged. Existing preConfirm validation remains.
+
+### Instrument visibility acceptance
+Toggle the new circular gauge between visible (teal) and hidden (neutral), verify the entire instrument including compass/scale disappears, then reload to verify preference persistence. Restore it while GPS or track recording is active and confirm current readings, recording state and compass/scale are intact. Check keyboard/touch and landscape iPhone drawer scrolling; verify offline operation and storage-denied fallback. Hiding the panel intentionally hides its REC readout but does not stop recording.
