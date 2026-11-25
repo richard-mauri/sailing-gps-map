@@ -77,8 +77,9 @@
   }
   function save(storage, before, record, editing = false) {
     if (!valid(record)) return {ok: false, error: "Invalid waypoint"};
-    const exists = before.records.some(w => w.id === record.id);
-    if (exists !== editing) return {ok: false, error: "Waypoint identity conflict; nothing changed"};
+    const existing = before.records.find(w => w.id === record.id);
+    if (!!existing !== editing) return {ok: false, error: "Waypoint identity conflict; nothing changed"};
+    if (existing && existing.name !== record.name) return {ok:false,error:"Saved waypoint names cannot be changed"};
     return write(storage, before, editing ? before.records.map(w => w.id === record.id ? record : w) :
       [...before.records, record]);
   }

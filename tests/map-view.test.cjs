@@ -50,7 +50,7 @@ function harness(raw) {
     localStorage
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, renameNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
+    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -317,16 +317,15 @@ test('circular named-view cursor wraps and navigation restores selected map zoom
   assert.equal(api.goToNamedView(100), false);
 });
 
-test('saved views can be explicitly replaced, renamed and deleted', () => {
+test('saved views can be explicitly replaced and deleted without renaming', () => {
   const {api, map} = harness();
   assert.equal(api.saveNamedView('Old'), true);
   assert.equal(api.saveNamedView(' old '), false);
   map.zoom = 19;
-  assert.equal(api.saveNamedView('New', 0), true);
+  assert.equal(api.saveNamedView('New', 0), false);
+  assert.equal(api.saveNamedView('Old', 0), true);
   assert.equal(api.readNamedViews()[0].zoom, 19);
-  assert.equal(api.renameNamedView(0, 'Renamed'), true);
-  assert.equal(api.readNamedViews()[0].name, 'Renamed');
-  assert.equal(api.renameNamedView(0, '   '), false);
+  assert.equal(api.readNamedViews()[0].name, 'Old');
   assert.equal(api.saveNamedView('Invalid', 3), false);
   assert.equal(api.deleteNamedView(0), true);
   assert.equal(api.readNamedViews().length, 0);
@@ -356,7 +355,8 @@ test('saved-view storage validation rejects malformed records and blocked writes
 test("Info is the sole Saved Views interface and retains all actions", () => {
   assert.doesNotMatch(appSource,/savedViewsCtrl|function showSavedViews\(|L\.Control\.SavedViews/);
   assert.match(appSource,/function bindInfoSavedViews\(/);
-  for (const action of ["go","save","replace","rename","delete"]) assert.ok(appSource.includes('value="'+action+'"'));
+  for (const action of ["go","save","replace","delete"]) assert.ok(appSource.includes('value="'+action+'"'));
+  assert.doesNotMatch(appSource,/value="rename"|function renameNamedView\(/);
   assert.match(appSource,/id="info-views-export"/);
   assert.match(appSource,/id="info-views-import"/);
   const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");

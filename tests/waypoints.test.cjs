@@ -253,7 +253,7 @@ test("visibility selector has only the original fixed choices", () => {
   assert.doesNotMatch(ui,/visibleCategories/);
 });
 
-test("waypoint Save is disabled for blank or whitespace-only names, including edits",async()=>{
+test("waypoint names are editable only at creation and preserved during edits",async()=>{
   const vm=require("node:vm");
   const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
   const start=ui.indexOf("  async function edit("),end=ui.indexOf("  async function inspect(",start);
@@ -261,15 +261,14 @@ test("waypoint Save is disabled for blank or whitespace-only names, including ed
   const dialogSource=app.slice(app.indexOf("function gpsDialog("),app.indexOf("const app ="));
   const s=storage(); const button={disabled:false}; let listener;
   const name={value:"",addEventListener(event,fn){assert.equal(event,"input");listener=fn;}};
-  const inputs={"#wp-name":name,"#wp-coordinates":{},"#wp-category":{add(){}},"#wp-notes":{}};
+  const inputs={"#wp-name":name,"#wp-coordinates":{},"#wp-category":{add(){}},"#wp-notes":{},"#wp-save-online":{checked:false}};
   let editing=false;
   const ctx={W,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){ctx.state=W.read(s);},Option:function(){},
     Swal:{getPopup(){return {querySelector:k=>inputs[k]};},getConfirmButton(){return button;},async fire(opts){
-      opts.didOpen();assert.equal(button.disabled,!editing);
-      for(const [value,disabled] of [["  ",true],["Anchor",false],["",true],["Renamed",false]]){
-        name.value=value;listener();assert.equal(button.disabled,disabled);
-      }
-      return {isConfirmed:false};
+      opts.didOpen();assert.equal(button.disabled,!editing);assert.equal(name.readOnly,editing);
+      if(!editing){for(const [value,disabled] of [["  ",true],["Anchor",false],["",true],["Renamed",false]]){name.value=value;listener();assert.equal(button.disabled,disabled);}return {isConfirmed:false};}
+      name.value="Attempted rename";listener();assert.equal(button.disabled,false);
+      const value=opts.preConfirm();assert.equal(value.record.name,"Anchor");return {isConfirmed:true,value};
     }}};
   vm.runInNewContext(dialogSource+"\n"+ui.slice(start,end)+";globalThis.editWaypoint=edit;",ctx);
   await ctx.editWaypoint({lat:38,lon:-121});
@@ -284,4 +283,11 @@ test("compass and LocateControl glyphs use suite contrast tokens",()=>{
   assert.match(css,/--locate-control-active-color:var\(--suite-gps-blue\)/);
   assert.match(css,/--locate-control-following-color:var\(--suite-gps-follow\)/);
   assert.match(css,/\.map-control-drawer \.leaflet-control-locate\.gps-follow-suspended\.active \{\s*--locate-control-active-color:var\(--suite-danger\)/);
+});
+
+test("waypoint storage rejects rename without changing existing data",()=>{
+ const s=storage();const original=record("immutable");assert.equal(W.save(s,W.read(s),original).ok,true);
+ assert.equal(W.save(s,W.read(s),{...original,name:"Changed"},true).ok,false);
+ assert.equal(W.read(s).records[0].name,original.name);
+ assert.equal(W.save(s,W.read(s),{...original,notes:"Updated"},true).ok,true);
 });

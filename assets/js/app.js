@@ -867,20 +867,12 @@ function saveNamedView(name, replaceIndex = null) {
     savedViewsCursor = views.length - 1;
   } else {
     if (!Number.isInteger(replaceIndex) || replaceIndex < 0 ||
-        replaceIndex >= views.length) return false;
+        replaceIndex >= views.length || view.name!==views[replaceIndex].name) return false;
     views[replaceIndex] = view;
     if (!writeNamedViews(views)) return false;
     savedViewsCursor = replaceIndex;
   }
   return true;
-}
-
-function renameNamedView(index, name) {
-  const views = readNamedViews();
-  const label = typeof name === "string" ? name.trim().slice(0, 40) : "";
-  if (!views[index] || !label || duplicateViewName(views,label,index)) return false;
-  views[index].name = label;
-  return writeNamedViews(views);
 }
 
 function deleteNamedView(index) {
@@ -2194,11 +2186,6 @@ function bindInfoSavedViews() {
         showCancelButton:true,confirmButtonText:"Save",
         didOpen:()=>{const field=document.getElementById("save-view-name");field.value="View "+(snapshot.views.length+1);field.focus();field.select();},
         preConfirm:()=>{const name=document.getElementById("save-view-name").value.trim();if(!name || duplicateViewName(snapshot.views,name)){Swal.showValidationMessage(!name?"Enter a view name":"A saved view with this name already exists.");return false;}return {name,online:document.getElementById("save-view-online").checked};}});
-    } else if (value==="rename") {
-      response=await gpsDialog({title:"Rename saved view",input:"text",
-        inputValue:value==="save"?"View "+(snapshot.views.length+1):selected.name,
-        inputAttributes:{maxlength:"40"},showCancelButton:true,
-        inputValidator:v=>!v.trim()?"Enter a view name":duplicateViewName(snapshot.views,v,value==="rename"?index:null)?"A saved view with this name already exists. Choose another name or use Replace.":undefined});
     } else if(value==="delete") {
       await deleteLocalWithOnline(viewDeletionAdapter(index),selected,{ok:true,raw:snapshot.raw,records:snapshot.views},{title:"Delete saved view?",text:"Delete "+selected.name+"? The map is unchanged."});
       showInfo();const section=document.getElementById("info-section-views");if(section)section.open=true;return;
@@ -2214,9 +2201,7 @@ function bindInfoSavedViews() {
           ok=saveNamedView(response.value.name);
           if(ok && response.value.online){const saved=readNamedViewsForTransfer()?.views[savedViewsCursor];if(saved){await exportSelectedOnline(saved);return;}await onlineNotice("Saved locally","Unable to read the saved view for online export.","warning");}
         }
-        else if(value==="rename") ok=renameNamedView(index,response.value);
         else if(value==="replace") ok=saveNamedView(selected.name,index);
-        else ok=deleteNamedView(index);
       }
     }
     showInfo();
@@ -2429,7 +2414,7 @@ function showInfo() {
             <select id="info-view-action" aria-label="Saved view actions">
               <option value="">Saved view actions</option><option value="go">Go to view</option>
               <option value="save">Save current view</option><option value="replace">Replace</option>
-              <option value="rename">Rename</option><option value="delete">Delete</option>
+              <option value="delete">Delete</option>
               <option value="export-online">Export Online</option>
             </select>
             <button type="button" class="info-view-export" id="info-views-export">Export All Views to File</button>

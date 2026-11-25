@@ -65,7 +65,9 @@
         popup.querySelector("#wp-coordinates").textContent = lat.toFixed(6) + ", " + lon.toFixed(6);
         const nameInput = popup.querySelector("#wp-name");
         nameInput.value = existing?.name || "";
-        const syncSave = () => { Swal.getConfirmButton().disabled = !nameInput.value.trim(); };
+        nameInput.readOnly = !!existing;
+        if(existing) nameInput.title = "Saved waypoint names cannot be changed";
+        const syncSave = () => { Swal.getConfirmButton().disabled = !(existing?.name ?? nameInput.value).trim(); };
         nameInput.addEventListener("input", syncSave);
         syncSave();
         popup.querySelector("#wp-notes").value = existing?.notes || "";
@@ -76,7 +78,7 @@
       preConfirm: () => {
         const popup = Swal.getPopup();
         const category = popup.querySelector("#wp-category").value;
-        const fields = {lat, lon, category, name: popup.querySelector("#wp-name").value.trim(),
+        const fields = {lat, lon, category, name: existing ? existing.name : popup.querySelector("#wp-name").value.trim(),
           notes: popup.querySelector("#wp-notes").value,
           symbol: existing?.category === category ? existing.symbol : undefined};
         const record = W.create(fields, existing?.id, existing?.created);
