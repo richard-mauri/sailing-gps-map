@@ -1840,11 +1840,38 @@ function hideLoader() {
   document.getElementById("progress-bar").style.display = "none";
 }
 
+// Online Library credentials are independent of all local navigation data.
+function bindOnlineLibrarySettings() {
+  const api=globalThis.NavigationLibrary;
+  const set=document.getElementById("online-token-set");
+  const clear=document.getElementById("online-token-clear");
+  const status=document.getElementById("online-token-status");
+  const redraw=()=>{
+    status.textContent=api.hasToken()?"Access token set for this session":"No access token set";
+    set.disabled=api.isPending(); clear.disabled=!api.hasToken() || api.isPending();
+  };
+  set.addEventListener("click",async()=>{
+    if(api.isPending())return;
+    const response=await gpsDialog({title:"Online Library access token",input:"password",
+      inputAttributes:{autocomplete:"off",autocapitalize:"none",spellcheck:"false",maxlength:"64"},
+      showCancelButton:true,confirmButtonText:"Set token",
+      inputValidator:value=>!/^[a-f0-9]{64}$/.test(value.trim())?"Enter the 64-character hexadecimal token":undefined});
+    if(response.isConfirmed)api.setToken(response.value);
+    showInfo();
+    const section=document.getElementById("info-section-settings");
+    if(section)section.open=true;
+  });
+  clear.addEventListener("click",()=>{api.signOut();redraw();});
+  redraw();
+}
+
 // Info is the sole Saved Views interface; existing storage and navigation functions remain.
 function bindInfoSavedViews() {
   const el = id => document.getElementById(id);
   const select=el("info-view-select"), action=el("info-view-action"), result=el("info-views-result");
   const fileInput=el("info-views-import"), exportButton=el("info-views-export");
+  const onlineButton=el("info-views-online-export");
+  const online=globalThis.NavigationLibrary;
   const redraw = () => {
     const snapshot=readNamedViewsForTransfer();
     const entries=snapshot?.views || [];
@@ -1861,11 +1888,37 @@ function bindInfoSavedViews() {
         option.value!=="" && !entries.length);
     }
     fileInput.disabled=!snapshot; exportButton.disabled=!snapshot || !entries.length;
+    onlineButton.disabled=!snapshot || !entries.length || online.isPending();
     el("info-views-capacity").textContent=snapshot ? entries.length+" of "+SAVED_VIEWS_LIMIT+" saved views" :
       "Saved Views storage unreadable";
   };
   select.addEventListener("change",()=>{savedViewsCursor=Number(select.value);});
   exportButton.addEventListener("click",()=>{result.textContent=exportNamedViews() ? "Saved Views export prepared" : "Could not export Saved Views";});
+  onlineButton.addEventListener("click",async()=>{
+    if(online.isPending())return;
+    const snapshot=readNamedViewsForTransfer();
+    const selected=snapshot?.views[Number(select.value)];
+    if(!selected)return;
+    if(!online.hasToken()){
+      result.textContent="Set your Online Library access token in Settings first.";
+      const settings=el("info-section-settings"); if(settings)settings.open=true;
+      return;
+    }
+    const payload=JSON.stringify({format:"sailing-gps-map-saved-views",version:1,views:[selected]});
+    const response=await gpsDialog({title:"Export saved view online?",
+      text:"Export "+selected.name+" to your Online Navigation Library? Local data is unchanged.",
+      showCancelButton:true,confirmButtonText:"Export"});
+    let notice="Export cancelled";
+    if(response.isConfirmed){
+      try{
+        const record=await online.exportRecord("views",payload);
+        notice="Exported online: "+record.name;
+      }catch(error){notice=error.message;}
+    }
+    showInfo();
+    const section=el("info-section-views"); if(section)section.open=true;
+    const message=el("info-views-result"); if(message)message.textContent=notice;
+  });
   fileInput.addEventListener("change",async()=>{
     const file=fileInput.files?.[0]; fileInput.value="";
     if (!file) return;
@@ -2115,6 +2168,7 @@ function showInfo() {
               <option value="rename">Rename</option><option value="delete">Delete</option>
             </select>
             <button type="button" class="info-view-export" id="info-views-export">Export Views JSON</button>
+            <button type="button" class="info-view-export" id="info-views-online-export">Export Online</button>
             <div class="gpx-picker"><label class="gpx-picker-button" for="info-views-import"><span>Import Views JSON</span><input type="file" id="info-views-import" aria-label="Import Views JSON" aria-describedby="info-views-result"></label></div>
             <div class="gpx-import-result" id="info-views-result" role="status" aria-live="polite"></div>
           </div></details>
@@ -2122,6 +2176,9 @@ function showInfo() {
           <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}> Keep Screen Awake</label>
           <label class="wake-row" for="waypoint-auto-show"><input type="checkbox" id="waypoint-auto-show" checked> Automatically show new waypoint types</label>
           <button type="button" id="reset-instrument-position" class="info-view-export">Reset Instrument Position</button>
+          <div id="online-token-status" role="status" aria-live="polite"></div>
+          <button type="button" id="online-token-set" class="info-view-export">Set Online Library Access Token</button>
+          <button type="button" id="online-token-clear" class="info-view-export">Sign Out of Online Library</button>
           </div></details>
         </form>
     `,
@@ -2299,6 +2356,7 @@ function showInfo() {
       redrawTrack();
       globalThis.bindWaypointInfo?.();
       bindInfoSavedViews();
+      bindOnlineLibrarySettings();
       document.getElementById("gpsFollowMode").addEventListener("change", (event) => {
         setGpsFollowMode(event.target.value);
       });

@@ -95,3 +95,6 @@ The navigation instrument, compass, scale, retractable map controls and dialogs 
 The circular gauge button in the right-edge map controls shows or hides the entire navigation instrument, including compass and scale. The visibility preference defaults to shown and is remembered per browser. GPS tracking and recording continue normally when hidden.
 
 Drag the small grip at the top of the navigation instrument to reposition it. The position is remembered locally, and Settings → Reset Instrument Position restores the original lower-left location. The focused grip also accepts arrow keys.
+
+### Online Navigation Library (development candidate)
+In Info → Settings, set your individual access token. It remains in page memory only; reload or sign out clears it. Info → Saved Views → Export Online exports the selected saved view after confirmation, leaving local data unchanged. No automatic sync, login requirement or startup request. Online import/list/delete and GPX support are pending within PR #43. The deployed Worker supports export; browser candidate not merged.
