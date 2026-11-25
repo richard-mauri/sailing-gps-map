@@ -85,3 +85,5 @@ Settings → Automatically show new waypoint types defaults on. Successfully add
 
 ### Online Map Library
 In Info → Maps, select Load online maps, choose a verified NOAA or USGS archive, then Download & Install. Sizes appear in the selector. Internet is needed only during catalog retrieval and download; cancel before installation to leave existing maps unchanged. The app checks the downloaded byte count and SHA-256 before using the normal local PMTiles import. Use normal Safari; browser storage limits apply. Downloaded maps remain local to this browser origin. Local Import Map continues to work offline.
+
+The online library checks existing stored map contents, including local imports, and marks identical archives Installed. Download is disabled for an exact match; existing duplicates are never removed automatically. Info follows the system light/dark appearance using locally bundled Homepage-inspired styling.
