@@ -218,3 +218,7 @@ Before further testing rotate the partially exposed test token; never include it
 ### Unified online navigation API design (Issue #40)
 
 See [NAVIGATION_API_DESIGN.md](NAVIGATION_API_DESIGN.md) for generic type-parameterized routes, owner/type-derived keys, shared metadata/checksum, JSON and GPX adapters, authentication/CORS, deletion semantics and phased synthetic acceptance (views first; waypoint and track adapters later). No Worker or browser code change in this documentation PR; actual deployment and per-user testing remain separately authorized.
+
+### Worker export candidate (Issue #42)
+
+Run `node --check worker/sailing-map-library.mjs` and `node --test tests/navigation-worker.test.mjs` (Node 22). CI includes both. Source is an ES module for the existing dashboard Worker; no automatic deployment. Before separately authorized preview testing, isolate KV, rotate old test credential and provision encrypted NAVIGATION_USERS (JSON array of objects with userId and sha256 fields, never commit real values). Generate individual 32-byte tokens as lowercase hex; hash the literal 64-character token without a newline. Optional NAVIGATION_ALLOWED_ORIGINS is a JSON array of exact HTTPS origins. Production origin gps.themauris.org is fixed. Test with synthetic data and two users, verify existing catalog and both full map downloads; live acceptance remains pending. Do not copy credentials into public files. Legacy test route is disabled in candidate only. No browser UI or read/delete yet.

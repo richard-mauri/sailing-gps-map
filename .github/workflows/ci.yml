@@ -33,11 +33,12 @@ jobs:
           node --check assets/js/map-library.js
           node --check assets/js/waypoints.js
           node --check assets/js/waypoints-ui.js
+          node --check worker/sailing-map-library.mjs
           node --check service-worker.js
           node --check assets/vendor/leaflet-rotate-0.3.0/leaflet-rotate.umd.min.js
 
       - name: Test map view persistence and locate zoom behavior
-        run: node --test tests/map-view.test.cjs tests/waypoints.test.cjs tests/map-library.test.cjs
+        run: node --test tests/map-view.test.cjs tests/waypoints.test.cjs tests/map-library.test.cjs tests/navigation-worker.test.mjs
 
       - name: Validate web app manifest JSON
         run: |

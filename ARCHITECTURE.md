@@ -139,3 +139,7 @@ Next authorized runtime phase should address browser-specific CORS and per-user 
 ### Proposed authenticated navigation API (Issue #40)
 
 The [unified navigation API design](NAVIGATION_API_DESIGN.md) specifies shared export, list, retrieval and online deletion under /navigation/v1/{type} using the same Worker and KV. Owner/type/UUID key prefixes and bounded shared metadata distinguish views, waypoints and tracks; values retain their native JSON or GPX transfer documents. One logical object per record, type-specific adapters, views enabled first. Local and online records are independent; online deletion is confirmed and owner-scoped. This is a proposal, not a deployed API. GPX adapters remain follow-up scope.
+
+### Unified Worker candidate (Issue #42)
+
+Source in [worker/sailing-map-library.mjs](worker/sailing-map-library.mjs); existing Worker extension, not a new service. POST views only; private routes fail closed, legacy test route disabled, list/get/delete and GPX adapters deferred. Individual 64 lowercase hex tokens mapped by SHA-256 digest in encrypted NAVIGATION_USERS JSON registry; optional NAVIGATION_ALLOWED_ORIGINS JSON array of exact HTTPS origins. Native payload bytes and metadata stored under owner/type/UUID. Public map code preserved. Candidate not deployed. See DEVELOPMENT.md for checks.
