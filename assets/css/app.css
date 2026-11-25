@@ -823,3 +823,43 @@ th, td {
 /* Allow all five controls to be reached by scrolling on short screens. */
 .map-control-panel { box-sizing:border-box; max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 .map-control-panel > * { flex-shrink:0; }
+
+/* More visible suite illumination on small surfaces, with translucent
+   section panels over the opaque dialog (never over the chart itself). */
+.gps-suite-dialog,.gps-status-panel,.map-control-drawer {
+  --suite-glow:rgba(48,200,184,.28);
+  --suite-glow-secondary:rgba(48,200,184,.22);
+  --suite-section-surface:rgba(25,38,47,.55);
+}
+@media(prefers-color-scheme:light){
+  .gps-suite-dialog,.gps-status-panel,.map-control-drawer {
+    --suite-glow:rgba(12,147,150,.22);
+    --suite-glow-secondary:rgba(12,147,150,.16);
+    --suite-section-surface:rgba(233,240,242,.64);
+  }
+}
+.gps-suite-dialog,.gps-status-panel,.map-control-panel {
+  background:
+    radial-gradient(ellipse at 100% 0%,var(--suite-glow) 0%,transparent 95%),
+    radial-gradient(ellipse at 0% 100%,var(--suite-glow-secondary) 0%,transparent 90%),
+    var(--suite-instrument-bg);
+}
+.compact-info-popup.suite-ui .info-section {background:var(--suite-section-surface);}
+/* A dedicated drag grip avoids treating ordinary chart gestures as moves. */
+.gps-status-panel {
+  --instrument-safe-left:env(safe-area-inset-left,0px);
+  --instrument-safe-right:env(safe-area-inset-right,0px);
+  --instrument-safe-top:env(safe-area-inset-top,0px);
+  --instrument-safe-bottom:env(safe-area-inset-bottom,0px);
+}
+.gps-panel-drag-handle {
+  appearance:none;display:grid;place-items:center;width:100%;height:20px;
+  margin:-3px 0 2px;padding:0;background:transparent;border:0;
+  cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+}
+.gps-panel-drag-handle span {
+  width:30px;height:4px;border-radius:4px;background:var(--suite-muted);
+}
+.gps-panel-drag-handle:hover span {background:var(--suite-accent);}
+.gps-panel-drag-handle:focus-visible {outline:2px solid var(--suite-accent);outline-offset:1px;}
+.gps-instrument-dragging .gps-panel-drag-handle {cursor:grabbing;}
