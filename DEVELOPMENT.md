@@ -47,10 +47,11 @@ Run the CI-equivalent local checks from the repository root:
 
 ```bash
 node --check assets/js/app.js
+node --check assets/js/map-library.js
 node --check service-worker.js
 node --check assets/js/waypoints.js
 node --check assets/js/waypoints-ui.js
-node --test tests/map-view.test.cjs tests/waypoints.test.cjs
+node --test tests/map-view.test.cjs tests/waypoints.test.cjs tests/map-library.test.cjs
 node -e "JSON.parse(require('node:fs').readFileSync('manifest.json','utf8')); console.log('manifest.json: valid JSON')"
 ```
 
@@ -181,3 +182,6 @@ In Info → Settings verify default-on Automatically show new waypoint types; wi
 
 ### v1.5.0 — Issue #32 / PR #33
 Owner FINISH authorizes the MINOR increment from 1.4.1 to 1.5.0 for Saved Views JSON transfer, consolidated map controls and automatic single-category waypoint visibility. Synchronize semantic version assertion and app.js Workbox revision 11.24.26.16. Prior exact head 457a8801452081bd613f4dba305abe193b0913b1 passed CI #404. Final exact-head CI and merge evidence belong in PR #33. Owner tested intermediate Safari builds and requested refinements; final corrected browser acceptance was not separately reported. No data clearing, schema migration, tag or release creation.
+
+## Issue #34 — online map library acceptance
+Owner Mac Safari proved the Worker catalog HTTP 200 and NOAA fetch 58,594,534 bytes after direct GitHub CORS failure. On branch preview open Maps, Load online maps, verify both names and sizes, download NOAA then USGS (186,115,818 bytes), check progress, checksum and successful local install. Reload and reopen offline; select each downloaded chart, verify existing maps, GPS, tracks and waypoints. Cancel during download or verification, close Info, disconnect network and retry; failed downloads must not install anything. Test actual normal iPhone Safari including the larger USGS memory/storage load; Web Crypto uses whole-file memory. Browser storage estimate is not a guarantee. Never clear site data. No Worker or GitHub release changes required for the tested catalog. Future archive additions require pinned digest review and app manifest update. Existing local import remains available.
