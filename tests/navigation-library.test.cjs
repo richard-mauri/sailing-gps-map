@@ -53,9 +53,18 @@ test('online list, replacement, conflict and delete use explicit scoped requests
 
 test('selected export is an action and Learn More links to the fork',()=>{
  const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
- assert.match(app,/<option value="export-online">Export Selected View Online<\/option>/);
+ assert.match(app,/<option value="export-online">Export Online<\/option>/);
  assert.doesNotMatch(app,/id="info-views-online-export"/);
  assert.match(app,/if \(value==="export-online"\) \{if\(selected\)await exportSelectedOnline\(\);return;\}/);
  assert.match(app,/class="info-learn-more" href="https:\/\/github.com\/richard-mauri\/sailing-gps-map" target="_blank" rel="noopener noreferrer"/);
  assert.match(app,/https:\/\/github.com\/bmcbride\/gps-map/);
+});
+
+test('save current view offers opt-in online save and live list discloses propagation',()=>{
+ const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
+ assert.match(app,/type="checkbox" id="save-view-online"> Save online also/);
+ assert.match(app,/ok=saveNamedView\(response.value.name\);\s*if\(ok && response.value.online\)/);
+ assert.match(app,/savedLocally && status.action==="export" \? \{isConfirmed:true\}/);
+ assert.match(app,/Loading online views…",\(\)=>online.listRecords\("views"\)/);
+ assert.match(app,/footer:"Recent additions or deletions may take a minute or longer to appear."/);
 });

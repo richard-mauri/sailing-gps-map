@@ -160,3 +160,6 @@ Explicit export selection first lists online records, compares normalized names,
 
 ### Info action consolidation
 Selected-view online export is a Saved view actions option using the existing eligibility and write flow. Collection-level transfer and management remain separate. Learn More is a styled external link to the fork; original upstream attribution remains in Open Source Credits.
+
+### Optional online save and KV propagation
+Save current map view defaults to local only; an unchecked Save online also option explicitly authorizes a subsequent online save after successful local persistence. Existing online eligibility, replacement confirmation and snapshot guards remain in force; failure preserves the local copy. The online list queries the Worker each time and displays a propagation disclaimer. No client-side reconciliation, additional cache, database or Worker changes.

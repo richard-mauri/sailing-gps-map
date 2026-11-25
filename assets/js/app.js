@@ -1947,12 +1947,17 @@ function bindInfoSavedViews() {
   };
   select.addEventListener("change",()=>{savedViewsCursor=Number(select.value);});
   exportButton.addEventListener("click",()=>{result.textContent=exportNamedViews() ? "Saved Views export prepared" : "Could not export Saved Views";});
-  const exportSelectedOnline=async()=>{
-    if(online.isPending())return;
+  const exportSelectedOnline=async(savedView=null)=>{
+    const savedLocally=!!savedView;
+    if(online.isPending()){
+      if(savedLocally){await onlineNotice("Saved locally","Online Library is busy. Use Export Online to save this view online later.","info");showInfo();}
+      return;
+    }
     const snapshot=readNamedViewsForTransfer();
-    const selected=snapshot?.views[Number(select.value)];
+    const selected=savedView || snapshot?.views[Number(select.value)];
     if(!selected)return;
     if(!online.hasToken()){
+      if(savedLocally){await onlineNotice("Saved locally","Set your Online Library access token in Settings, then use Export Online.","info");showInfo();return;}
       result.textContent="Set your Online Library access token in Settings first.";
       const settings=el("info-section-settings"); if(settings)settings.open=true;
       return;
@@ -1961,7 +1966,7 @@ function bindInfoSavedViews() {
     try{
       const status=await onlineProgress("Checking online views…",()=>onlineViewExportStatus(selected,online));
       const replacing=status.action==="replace";
-      const response=await gpsDialog({title:replacing?"Replace Online Saved View":"Export Saved View Online",
+      const response=savedLocally && status.action==="export" ? {isConfirmed:true} : await gpsDialog({title:replacing?"Replace Online Saved View":"Export Saved View Online",
         text:selected.name+" — "+status.label,
         showCancelButton:true,confirmButtonText:replacing?"Replace":"Export",
         didOpen:()=>{if(!status.action)Swal.getConfirmButton().disabled=true;}});
@@ -1970,10 +1975,10 @@ function bindInfoSavedViews() {
         if(!latest || latest.raw!==snapshot.raw)throw Error("Local Saved Views changed. Select the view again.");
         const record=await onlineProgress(replacing?"Replacing view…":"Exporting view…",()=>replacing?
           online.replaceRecord("views",status.record,payload):online.exportRecord("views",payload));
-        await onlineNotice(replacing?"Online view replaced":"View exported",record.name+" is saved online.","success");
-      }
+        await onlineNotice(savedLocally?"Saved locally and online":replacing?"Online view replaced":"View exported",record.name+" is saved online.","success");
+      }else if(savedLocally && status.action){await onlineNotice("Saved locally","The online copy was not changed.","info");}
     }catch(error){
-      await onlineNotice("View not exported",error.message,error.code==="identical"?"info":"error");
+      await onlineNotice(savedLocally?"Saved locally — online save not confirmed":"View not exported",error.message,error.code==="identical"?"info":"error");
     }
     showInfo();
   };
@@ -1982,14 +1987,14 @@ function bindInfoSavedViews() {
     if(!online.hasToken()){await onlineNotice("Access token required","Set your Online Library access token in Settings first.","info");showInfo();return;}
     try{
       const records=await onlineProgress("Loading online views…",()=>online.listRecords("views"));
-      if(!records.length){await onlineNotice("Online Saved Views","No saved views online.","info");showInfo();return;}
+      if(!records.length){await gpsDialog({title:"Online Saved Views",text:"No saved views online.",icon:"info",footer:"Recent additions or deletions may take a minute or longer to appear."});showInfo();return;}
       const snapshot=readNamedViewsForTransfer();
       const choices=Object.fromEntries(records.map(r=>{
         // Name matches are only hints until the actual selected payload is verified.
         const local=snapshot?.views.some(v=>v.name.trim().toLowerCase()===r.name.trim().toLowerCase());
         return [r.id,r.name+(local?" (local name exists)":"")+" — "+r.createdAt.slice(0,10)+" — "+r.id.slice(0,8)];
       }));
-      const picked=await gpsDialog({title:"Online Saved Views",input:"select",inputOptions:choices,showCancelButton:true,confirmButtonText:"Select"});
+      const picked=await gpsDialog({title:"Online Saved Views",input:"select",inputOptions:choices,showCancelButton:true,confirmButtonText:"Select",footer:"Recent additions or deletions may take a minute or longer to appear."});
       if(!picked.isConfirmed){showInfo();return;}
       const selectedRecord=records.find(r=>r.id===picked.value);
       if(!selectedRecord)throw Error("Invalid selection");
@@ -2045,8 +2050,14 @@ function bindInfoSavedViews() {
     if (value==="save" && snapshot.views.length>=SAVED_VIEWS_LIMIT) return;
     if (value!=="save" && !selected) return;
     let response;
-    if (value==="save" || value==="rename") {
-      response=await gpsDialog({title:value==="save"?"Save current map view":"Rename saved view",input:"text",
+    if(value==="save") {
+      response=await gpsDialog({title:"Save current map view",
+        html:`<label class="save-view-name-label" for="save-view-name">Name</label><input id="save-view-name" class="swal2-input save-view-name" maxlength="40" autocomplete="off"><label class="save-view-online"><input type="checkbox" id="save-view-online"> Save online also</label>`,
+        showCancelButton:true,confirmButtonText:"Save",
+        didOpen:()=>{const field=document.getElementById("save-view-name");field.value="View "+(snapshot.views.length+1);field.focus();field.select();},
+        preConfirm:()=>{const name=document.getElementById("save-view-name").value.trim();if(!name || duplicateViewName(snapshot.views,name)){Swal.showValidationMessage(!name?"Enter a view name":"A saved view with this name already exists.");return false;}return {name,online:document.getElementById("save-view-online").checked};}});
+    } else if (value==="rename") {
+      response=await gpsDialog({title:"Rename saved view",input:"text",
         inputValue:value==="save"?"View "+(snapshot.views.length+1):selected.name,
         inputAttributes:{maxlength:"40"},showCancelButton:true,
         inputValidator:v=>!v.trim()?"Enter a view name":duplicateViewName(snapshot.views,v,value==="rename"?index:null)?"A saved view with this name already exists. Choose another name or use Replace.":undefined});
@@ -2060,7 +2071,10 @@ function bindInfoSavedViews() {
       const latest=readNamedViewsForTransfer();
       ok=!!latest && latest.raw===snapshot.raw;
       if (ok) {
-        if(value==="save") ok=saveNamedView(response.value);
+        if(value==="save") {
+          ok=saveNamedView(response.value.name);
+          if(ok && response.value.online){const saved=readNamedViewsForTransfer()?.views[savedViewsCursor];if(saved){await exportSelectedOnline(saved);return;}await onlineNotice("Saved locally","Unable to read the saved view for online export.","warning");}
+        }
         else if(value==="rename") ok=renameNamedView(index,response.value);
         else if(value==="replace") ok=saveNamedView(selected.name,index);
         else ok=deleteNamedView(index);
@@ -2273,7 +2287,7 @@ function showInfo() {
               <option value="">Saved view actions</option><option value="go">Go to view</option>
               <option value="save">Save current view</option><option value="replace">Replace</option>
               <option value="rename">Rename</option><option value="delete">Delete</option>
-              <option value="export-online">Export Selected View Online</option>
+              <option value="export-online">Export Online</option>
             </select>
             <button type="button" class="info-view-export" id="info-views-export">Export All Views to File</button>
             <button type="button" class="info-view-export" id="info-views-online-manage">Manage Online Views</button>
