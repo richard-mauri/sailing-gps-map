@@ -68,3 +68,29 @@ test('public catalog, GET/HEAD map streaming and CORS retained',async()=>{
     }
   } finally {globalThis.fetch=original;}
 });
+
+test('explicit Mac loopback origin supports preflight and authenticated export only',async()=>{
+  const {env,writes}=setup();
+  const local='http://127.0.0.1:8000';
+  const h={Origin:local,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization, content-type'};
+  assert.equal((await post(env,{method:'OPTIONS',auth:null,headers:h})).status,403);
+  env.NAVIGATION_ALLOWED_ORIGINS=JSON.stringify([local]);
+  const pre=await post(env,{method:'OPTIONS',auth:null,headers:h});
+  assert.equal(pre.status,204);assert.equal(pre.headers.get('Access-Control-Allow-Origin'),local);
+  const denied=await post(env,{auth:null,headers:{Origin:local}});
+  assert.equal(denied.status,401);assert.equal(denied.headers.get('Access-Control-Allow-Origin'),local);
+  assert.equal(writes.length,0);
+  const ok=await post(env,{headers:{Origin:local}});
+  assert.equal(ok.status,201);assert.equal(ok.headers.get('Access-Control-Allow-Origin'),local);
+  assert.equal(writes.length,1);
+  for(const bad of ['http://127.0.0.1:8001','http://localhost:8000','http://example.com','null']){
+    const r=await post(env,{headers:{Origin:bad}});
+    assert.equal(r.status,403);assert.equal(r.headers.get('Access-Control-Allow-Origin'),null);
+  }
+  assert.equal((await post(env)).status,201);
+  for(const bad of ['http://example.com','http://localhost:8000','http://127.0.0.1:8001','http://127.0.0.1:8000/','*']){
+    const invalid={...env,NAVIGATION_ALLOWED_ORIGINS:JSON.stringify([bad])};
+    assert.equal((await post(invalid)).status,503);
+  }
+  assert.equal(writes.length,2);
+});
