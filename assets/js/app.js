@@ -1807,8 +1807,9 @@ function bindInfoMapLibrary() {
     const controller=start();entries=[];select.replaceChildren();progress.hidden=true;
     status.textContent="Loading online maps…";
     try{
-      entries=await library.loadCatalog(controller.signal);
+      const loaded=await library.loadCatalog(controller.signal);
       if(!active(controller)) return;
+      entries=loaded;
       for(const entry of entries) select.add(new Option(entry.name+" · "+formatSize(entry.size),entry.id));
       status.textContent="Select a map to download for offline use.";
     }catch(error){if(active(controller))status.textContent="Map library unavailable. Check connection and retry.";}
