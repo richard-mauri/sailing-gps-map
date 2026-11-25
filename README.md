@@ -91,3 +91,5 @@ The online library checks existing stored map contents, including local imports,
 After an online installation the Maps dialog stays open, marks the archive Installed and selects the next available map. All application-owned SweetAlert dialogs use the same offline Homepage-derived appearance; ordinary buttons have neutral resting states and teal hover/focus, destructive actions remain red.
 
 The navigation instrument, compass, scale, retractable map controls and dialogs share the locally bundled Homepage palette and subtle ambient teal illumination, following the system appearance. GPS status, recording, speed/distance units and map data remain unchanged.
+
+The circular gauge button in the right-edge map controls shows or hides the entire navigation instrument, including compass and scale. The visibility preference defaults to shown and is remembered per browser. GPS tracking and recording continue normally when hidden.
