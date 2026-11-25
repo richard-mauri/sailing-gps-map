@@ -171,3 +171,5 @@ The owner-created annotated v1.7.0-views-complete tag identifies 74d08cf; both e
 
 ### GPX navigation adapters
 The shared authenticated API now supports native single-record waypoint and saved-track GPX, with bounded strict native XML parsing, owner-scoped CRUD and checksums. Browser shared GPX management uses type-specific local adapters and explicit import, replacement and deletion; import does not alter the active recording. Local limits remain 500 waypoints and 12 saved tracks of up to 5,000 points. Optional online save completes local persistence first. No new storage schema, automatic sync or Worker deployment.
+
+Browser transport uses identical per-type byte ceilings for upload and retrieval: 2,000,000 for tracks, 65,536 for views and waypoints; checksum verification remains mandatory.

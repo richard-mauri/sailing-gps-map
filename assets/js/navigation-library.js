@@ -60,7 +60,7 @@
     if(!validRecord(record,type))throw Error("Invalid online record");
     return request(type,"GET","/"+record.id,undefined,fetcher,200,async r=>{
       const bytes=await r.arrayBuffer();
-      if(bytes.byteLength>65536)throw Error("Online record too large");
+      if(bytes.byteLength>limit(type))throw Error("Online record too large");
       const hash=Array.from(new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
       if(hash!==record.checksum)throw Error("Online record changed. Reload the list.");
       return new TextDecoder("utf-8",{fatal:true}).decode(bytes);

@@ -314,3 +314,5 @@ The annotated tag v1.7.0-views-complete identifies the CI-verified Saved Views b
 
 ### Combined online GPX acceptance
 After exact-head CI passes, deploy the single verified Worker module using the current procedure, retaining existing bindings and token. Check public OPTIONS GET on /navigation/v1/waypoints and /navigation/v1/tracks (204), then unauthenticated GET (401). In the HTTPS preview use disposable saved tracks and waypoints: test selected export, optional online save with/without token, identical export disabled, changed same-name replacement/cancel, online list and import eligibility, independent deletion and opt-in matched local deletion, local capacity and offline preservation. Confirm no active/stopped unsaved track is uploaded or altered by online import. Retest Saved Views and public map catalog/downloads. No production promotion.
+
+Track retrieval regression: browser GET and POST share per-type byte limits (2,000,000 tracks; 65,536 views/waypoints). Retest an existing online track larger than 64 KiB, without deleting or re-exporting it. Worker 229812ba already supports this limit; no redeployment needed.

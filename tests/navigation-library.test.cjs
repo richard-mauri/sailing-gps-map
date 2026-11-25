@@ -85,3 +85,21 @@ test('GPX UI uses explicit shared management and opt-in save for both types',()=
  assert.match(wp,/wp-save-online/);assert.match(wp,/manageGpxOnline\(onlineAdapter\(\)\)/);
  assert.match(app,/manageGpxOnline\(trackOnlineAdapter\(\)\)/);
 });
+
+test('retrieval and export share per-type byte limits and verify checksum',async()=>{
+ const {createHash}=require('node:crypto');
+ api.setToken(token);
+ try{
+  const cases=[['views',65536],['waypoints',65536],['tracks',2000000]];
+  for(const [type,max] of cases){
+   for(const size of [65536,max,max+1]){
+    const body='x'.repeat(size),m={...record,type,checksum:createHash('sha256').update(body).digest('hex')};
+    const fetcher=async(url,o)=>{assert.equal(o.method,'GET');return new Response(body,{status:200});};
+    if(size<=max)assert.equal((await api.getRecord(type,m,fetcher)).length,size);
+    else await assert.rejects(api.getRecord(type,m,fetcher),/too large/);
+   }
+  }
+  const body='x'.repeat(100000),m={...record,type:'tracks'};
+  await assert.rejects(api.getRecord('tracks',m,async()=>new Response(body)),/changed/);
+ }finally{api.signOut();}
+});
