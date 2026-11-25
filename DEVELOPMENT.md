@@ -346,7 +346,7 @@ Owner FINISH authorizes MINOR 1.6.0 → 1.7.0 for authenticated navigation stora
 
 ## User guide and access policy — Issue #44
 
-Verify Info → Learn More opens guide.html in a new tab without closing Info or stopping GPS/recording; check section links, application and GitHub links, responsive appearance and offline reopening after service-worker installation. Run existing CI and check public map/guest local access and authenticated owner isolation using existing tests. New preview origins may not permit private API access; do not modify CORS for guide review. Use production or separately authorized synthetic testing for live authentication; no Worker deployment for this change. See [ADMIN_GUIDE.md](ADMIN_GUIDE.md) for credential provisioning and rotation. Expected PATCH 1.7.0 → 1.7.1 at FINISH; development cache app 11.25.26.20, guide 11.25.26.1. No credentials or private records committed.
+Verify Info → Learn More opens guide.html in a new tab without closing Info or stopping GPS/recording; check section links and GitHub link, no in-guide app launch links, responsive appearance and offline reopening after service-worker installation. Run existing CI and check public map/guest local access and authenticated owner isolation using existing tests. New preview origins may not permit private API access; do not modify CORS for guide review. Use production or separately authorized synthetic testing for live authentication; no Worker deployment for this change. See [ADMIN_GUIDE.md](ADMIN_GUIDE.md) for credential provisioning and rotation. Expected PATCH 1.7.0 → 1.7.1 at FINISH; development cache app 11.25.26.20, guide 11.25.26.1. No credentials or private records committed.
 
 
 ### Authentication-aware controls (Issue #44)
@@ -356,3 +356,7 @@ Guest UI: Browse saved and Save are disabled without a session token; Save also 
 ### Phase 5 authorization regression (Issue #44)
 
 Synthetic tests exercise two owners across views, waypoints and tracks; unauthorized list/read/create/replace/delete, cross-owner read/replace/delete, owner replacement, token rotation under stable userId, revocation and retained records. Transport rejects guest requests and clears rejected tokens. No real credentials, Worker changes or live deployment. Phase 4 fixture corrections retain authenticated relocation and add guest no-write checks. Run existing CI; owner Safari/live two-user acceptance remains separate.
+
+### Phase 6 guide refinement (Issue #44)
+
+Guide is reference-only: Learn More opens a separate tab; close it to return to the original app. No app-launch buttons or app hyperlinks remain in guide.html. Retain source repository link, section anchors and offline precaching. Check secondary header text contrast and verify the original app tab remains open; guide cache revision 11.25.26.3. No Worker or app.js changes.

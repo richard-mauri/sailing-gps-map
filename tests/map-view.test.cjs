@@ -1327,7 +1327,10 @@ test('Learn More opens the self-contained offline guide without replacing the ap
   assert.match(appSource, /href="\.\/guide\.html" target="_blank" rel="noopener noreferrer">Learn More/);
   assert.match(sw, /url: 'guide\.html', revision:/);
   assert.match(guide, /https:\/\/github\.com\/richard-mauri\/sailing-gps-map/);
-  assert.match(guide, /href="\.\/index\.html"/);
+  assert.doesNotMatch(guide, /href=["\'](?:\.\/index\.html|https:\/\/gps\.themauris\.org\/?)/);
+  assert.doesNotMatch(guide, /Open Sailing GPS Map|class="launch"/);
+  assert.match(guide, /header \.sub\{color:#cce1e4\}/);
+  assert.match(guide, /Close this guide tab to return to your open map/);
   const ids = new Set([...guide.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
   for (const m of guide.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.has(m[1]), 'missing anchor '+m[1]);
 });
