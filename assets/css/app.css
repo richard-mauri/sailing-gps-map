@@ -547,8 +547,7 @@ th, td {
   --suite-gps-blue: #82c7ff; --suite-gps-follow: #ffc483;
   color-scheme: dark;
 }
-.gps-suite-dialog {
-
+.gps-suite-dialog, .waypoint-move-panel {
   font-family: var(--suite-font);
   background: var(--suite-bg); color: var(--suite-text);
   border: 1px solid var(--suite-line); border-radius: 17px;
@@ -826,19 +825,19 @@ th, td {
 
 /* More visible suite illumination on small surfaces, with translucent
    section panels over the opaque dialog (never over the chart itself). */
-.gps-suite-dialog,.gps-status-panel,.map-control-drawer {
+.gps-suite-dialog,.gps-status-panel,.map-control-drawer,.waypoint-move-panel {
   --suite-glow:rgba(48,200,184,.28);
   --suite-glow-secondary:rgba(48,200,184,.22);
   --suite-section-surface:rgba(25,38,47,.55);
 }
 @media(prefers-color-scheme:light){
-  .gps-suite-dialog,.gps-status-panel,.map-control-drawer {
+  .gps-suite-dialog,.gps-status-panel,.map-control-drawer,.waypoint-move-panel {
     --suite-glow:rgba(12,147,150,.22);
     --suite-glow-secondary:rgba(12,147,150,.16);
     --suite-section-surface:rgba(233,240,242,.64);
   }
 }
-.gps-suite-dialog,.gps-status-panel,.map-control-panel {
+.gps-suite-dialog,.gps-status-panel,.map-control-panel,.waypoint-move-panel {
   background:
     radial-gradient(ellipse at 100% 0%,var(--suite-glow) 0%,transparent 95%),
     radial-gradient(ellipse at 0% 100%,var(--suite-glow-secondary) 0%,transparent 90%),
@@ -903,7 +902,7 @@ th, td {
 .gps-suite-dialog .save-view-online input:focus-visible { outline:2px solid var(--suite-accent); outline-offset:3px; }
 
 /* Single non-modal relocation panel, with its own suite tokens in both themes. */
-.waypoint-move-panel {position:absolute;z-index:1100;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:12px 16px;border:1px solid var(--suite-line);border-radius:var(--suite-radius);background:radial-gradient(ellipse at 100% 0%,var(--suite-glow) 0%,transparent 65%),radial-gradient(ellipse at 0% 100%,var(--suite-glow) 0%,transparent 62%),var(--suite-instrument-bg);color:var(--suite-text);font:500 14px/1.4 var(--suite-font);text-align:center;box-shadow:0 3px 14px rgba(0,0,0,.32);overflow-wrap:anywhere;}
+.waypoint-move-panel {position:absolute;z-index:1100;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:12px 16px;font:500 14px/1.4 var(--suite-font);text-align:center;overflow-wrap:anywhere;}
 .waypoint-move-panel strong {font-size:16px;font-weight:700;}
 .waypoint-move-coordinates {color:var(--suite-muted);font-variant-numeric:tabular-nums;}
 .waypoint-move-online {display:flex;align-items:center;justify-content:center;gap:10px;min-height:36px;cursor:pointer;}

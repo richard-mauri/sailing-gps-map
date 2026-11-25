@@ -13,7 +13,7 @@ workbox.precaching.precacheAndRoute([
   {url: 'assets/js/map-library.js', revision: '11.24.26.2'},
   {url: 'assets/js/waypoints.js', revision: '11.25.26.1'},
   {url: 'assets/js/waypoints-ui.js', revision: '11.25.26.5'},
-  {url: 'assets/css/app.css', revision: '11.25.26.6'},
+  {url: 'assets/css/app.css', revision: '11.25.26.7'},
   {url: 'assets/img/32.png', revision: '11.15.23.1'},
   {url: 'assets/img/87.png', revision: '11.15.23.1'},
   {url: 'assets/img/180.png', revision: '11.15.23.1'},

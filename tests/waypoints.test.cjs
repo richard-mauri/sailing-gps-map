@@ -324,3 +324,12 @@ test("single relocation panel supports direct save and cancel without another co
  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");assert.equal((css.match(/#save-map-button, \.waypoint-move-panel \{/g)||[]).length,2);
  assert.match(ui,/locally saved waypoints/);assert.doesNotMatch(ui,/confirmWaypointMove|Confirm position/);
 });
+
+test("relocation panel shares the final ambient dialog surface without a local override",()=>{
+ const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+ assert.equal((css.match(/\.gps-suite-dialog,\.gps-status-panel,\.map-control-drawer,\.waypoint-move-panel \{/g)||[]).length,2);
+ assert.match(css,/\.gps-suite-dialog,\.gps-status-panel,\.map-control-panel,\.waypoint-move-panel \{\s*background:\s*radial-gradient\(ellipse at 100% 0%,var\(--suite-glow\) 0%,transparent 95%\),\s*radial-gradient\(ellipse at 0% 100%,var\(--suite-glow-secondary\) 0%,transparent 90%\),\s*var\(--suite-instrument-bg\);/);
+ assert.match(css,/\.gps-suite-dialog, \.waypoint-move-panel \{[^}]*border: 1px solid var\(--suite-line\); border-radius: 17px;[^}]*box-shadow: 0 24px 65px rgba\(0,0,0,\.45\);/);
+ const own=css.match(/(?:^|\n)\.waypoint-move-panel \{([^}]+)\}/)[1];
+ assert.doesNotMatch(own,/(?:background|box-shadow|border(?:-radius)?):/);
+});
