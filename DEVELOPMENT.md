@@ -224,7 +224,70 @@ See [NAVIGATION_API_DESIGN.md](NAVIGATION_API_DESIGN.md) for generic type-parame
 Run `node --check worker/sailing-map-library.mjs` and `node --test tests/navigation-worker.test.mjs` (Node 22). CI includes both. Source is an ES module for the existing dashboard Worker; no automatic deployment. Before separately authorized preview testing, isolate KV, rotate old test credential and provision encrypted NAVIGATION_USERS (JSON array of objects with userId and sha256 fields, never commit real values). Generate individual 32-byte tokens as lowercase hex; hash the literal 64-character token without a newline. Optional NAVIGATION_ALLOWED_ORIGINS is a JSON array of exact HTTPS origins. Production origin gps.themauris.org is fixed. Test with synthetic data and two users, verify existing catalog and both full map downloads; live acceptance remains pending. Do not copy credentials into public files. Legacy test route is disabled in candidate only. No browser UI or read/delete yet.
 
 ### Browser export acceptance (PR #43)
-Run `node --check assets/js/navigation-library.js` and `node --test tests/navigation-library.test.cjs` plus existing checks. Use a Cloudflare HTTPS branch preview and explicitly allow its exact origin in NAVIGATION_ALLOWED_ORIGINS before live export. Use the owner-confirmed stable branch alias `https://feature-issue-42-navigation.sailing-gps-map.pages.dev` for both Mac and iPhone. Set production Worker NAVIGATION_ALLOWED_ORIGINS to `["https://feature-issue-42-navigation.sailing-gps-map.pages.dev"]`, retaining any other approved HTTPS entries if present. No Worker source deployment required. The HTTP loopback exception was reverted before deployment. Localhost remains UI-only. Preview browser storage is separate from production and localhost. Set token in Info Settings, verify reload clears it, select a disposable saved view, cancel export then confirm once; inspect KV record and original local view. Test invalid token, network failure and local JSON export; never retry uncertain writes blindly. Owner elected shared namespace for single-user synthetic testing; do not delete existing records. Worker production checks reported catalog/NOAA HEAD/USGS HEAD 200 and unauthenticated POST 401. Full downloads still pending. Rotate partially exposed test token before ongoing use.
+Run `node --check assets/js/navigation-library.js` and `node --test tests/navigation-library.test.cjs` plus existing checks. Use a Cloudflare HTTPS branch preview and explicitly allow its exact origin in NAVIGATION_ALLOWED_ORIGINS before live export. Use the owner-confirmed stable branch alias `https://feature-issue-42-navigation.sailing-gps-map.pages.dev` for both Mac and iPhone. Set production Worker NAVIGATION_ALLOWED_ORIGINS to `["https://feature-issue-42-navigation.sailing-gps-map.pages.dev"]`, retaining any other approved HTTPS entries if present. No Worker source deployment was required for the historical export-only browser change; subsequent Worker changes require the explicit deployment procedure below. The HTTP loopback exception was reverted before deployment. Localhost remains UI-only. Preview browser storage is separate from production and localhost. Set token in Info Settings, verify reload clears it, select a disposable saved view, cancel export then confirm once; inspect KV record and original local view. Test invalid token, network failure and local JSON export; never retry uncertain writes blindly. Owner elected shared namespace for single-user synthetic testing; do not delete existing records. Worker production checks reported catalog/NOAA HEAD/USGS HEAD 200 and unauthenticated POST 401. Owner subsequently confirmed both full map downloads and selected-view export. Rotate partially exposed test token before ongoing use.
+
+### Cloudflare Worker update for feature-branch acceptance
+
+**Pages and Workers are separate deployments.** Cloudflare Pages automatically builds the feature branch, but the existing `sailing-map-library` Worker does not automatically take its source from GitHub. Selecting a branch in Pages or saving a script in the Worker editor does not deploy that Worker version. Both production and feature preview currently call the same Worker endpoint and share the owner-approved KV namespace. Deploying candidate Worker code changes the public backend for both; obtain separate owner authorization before doing so. Do not change the Pages production branch, DNS, bindings, secrets or stored data.
+
+#### 1. Identify the exact candidate and preview origin
+
+Confirm the latest draft PR head has passing CI. In the GitHub repository, select the active feature branch (or exact verified commit) and open [`worker/sailing-map-library.mjs`](worker/sailing-map-library.mjs). Use the complete raw source, not a diff, rendered HTML, or a file from `gh-pages`. On subsequent changes check whether the Worker file actually changed; browser-only edits do not need a Worker update.
+
+In Cloudflare → Workers & Pages → `sailing-gps-map` (Pages project) → Deployments, find the successful preview deployment for the feature branch. Use the stable branch alias shown there, not a guessed branch hostname. For Issue #42 the verified alias is:
+
+```text
+https://feature-issue-42-navigation.sailing-gps-map.pages.dev
+```
+
+#### 2. Check the existing Worker configuration
+
+Open Cloudflare → Workers & Pages → `sailing-map-library` (Worker, not Pages) → Production → Settings. Retain `NAVIGATION_DATA` bound to `sailing-navigation-data`, the encrypted `NAVIGATION_USERS` registry, and all other existing settings. The Worker permits `https://gps.themauris.org` directly. If the preview origin is not already allowed, add its exact HTTPS origin to the plain-text `NAVIGATION_ALLOWED_ORIGINS` JSON array; preserve any other authorized entries. For this branch, the single-entry example is:
+
+```json
+["https://feature-issue-42-navigation.sailing-gps-map.pages.dev"]
+```
+
+No trailing slash, path, query string, wildcard or HTTP origin. Save/deploy an authorized configuration change as needed and verify its active version; do not recreate the token or KV namespace. If already configured, leave it alone.
+
+#### 3. Update and test the Worker script
+
+Open the Worker → Edit code. Replace the existing module contents with the complete verified `worker/sailing-map-library.mjs` source. Check editor diagnostics. Save the new version. In the editor HTTP panel, use GET `https://sailing-map-library.richard-ernest-mauri.workers.dev/catalog.json` and expect 200. For Saved Views management use GET `https://sailing-map-library.richard-ernest-mauri.workers.dev/navigation/v1/views`, with headers `Origin: https://feature-issue-42-navigation.sailing-gps-map.pages.dev` and `Authorization: Bearer YOUR_ACCESS_TOKEN` (substitute the real session token privately). Expect 200 and a JSON `records` array; without authorization expect 401. Do not expose the token in screenshots or logs. A successful editor HTTP test validates the candidate, not necessarily the publicly active deployment.
+
+#### 4. Deploy the saved version explicitly
+
+Return to the Worker's **Deployments** tab. Record the currently active version ID for rollback reference and identify the new `Updated Script` version. A green **Ready** status means the version exists; it does not mean it is serving traffic. With owner authorization, open the three-dot menu on the new version row, choose the deployment action and confirm 100% traffic to the new version. Refresh Deployments and verify **Active deployment** shows the new version ID and 100% traffic. Do not proceed on a different active ID. Retain the old version for separately authorized rollback if required.
+
+#### 5. Verify the public Worker from Mac Terminal
+
+Run the following non-mutating test (no token needed):
+
+```bash
+curl -i -X OPTIONS \
+  'https://sailing-map-library.richard-ernest-mauri.workers.dev/navigation/v1/views' \
+  -H 'Origin: https://feature-issue-42-navigation.sailing-gps-map.pages.dev' \
+  -H 'Access-Control-Request-Method: GET' \
+  -H 'Access-Control-Request-Headers: authorization'
+```
+
+Expected for the Saved Views management candidate: HTTP 204, `Access-Control-Allow-Origin` matching the preview origin, `Access-Control-Allow-Methods: GET, POST, OPTIONS`, and `Access-Control-Allow-Headers: Authorization, Content-Type`. Header case is immaterial. If 403 with `Origin denied`, check the exact origin/active allowlist; if 403 with `Preflight denied` and the correct allow-origin header, check the active script version first, then its method/header validation. If the editor GET succeeds but public OPTIONS fails, do not assume Safari or the token is at fault. In the export-only version GET was not an allowed preflight method.
+
+Regression checks:
+
+```bash
+curl -i 'https://sailing-map-library.richard-ernest-mauri.workers.dev/catalog.json'
+curl -I 'https://sailing-map-library.richard-ernest-mauri.workers.dev/maps/noaa'
+curl -I 'https://sailing-map-library.richard-ernest-mauri.workers.dev/maps/usgs'
+curl -i 'https://sailing-map-library.richard-ernest-mauri.workers.dev/navigation/v1/views'
+```
+
+Expect 200 for catalog and both map HEAD requests, and 401 for the unauthenticated navigation GET. For later API phases adapt the preflight method/path to the approved endpoint contract; item PUT/DELETE are distinct from collection GET/POST.
+
+#### 6. Test the feature preview in Safari
+
+Open the exact Pages preview alias, reload after its successful deployment, enter the token in Info → Settings, and select Saved Views → Manage Online Views. Confirm the expected list before exercising import/export/delete on disposable records. Never clear site data to resolve a deployment mismatch. Preserve local maps and views. Record the Git commit, active Worker version ID, public preflight result and browser acceptance in CURRENT_WORK.md / PR. No merge or FINISH is implied.
+
+**Verified troubleshooting example (2026-11-25, PR #43):** Worker version `1ade3acb` (allowlist configuration on the old script) was active at 100%; new script `15ff0630` was Ready but inactive. Editor authenticated GET returned ten records while public OPTIONS GET returned 403 `Preflight denied`. After the owner deployed the updated version, public OPTIONS returned 204 with GET allowed, and Mac Safari displayed all ten online views. No token, KV or browser-storage change was required.
 
 ### Saved Views management acceptance
 After separately authorized Worker deployment, use the HTTPS feature preview. Verify duplicate local save/rename (case and spaces), file transfer labels, export progress and acknowledgment, identical online export rejection, changed-view replacement/cancellation, online list and import, duplicate local import, online deletion confirmation and independent storage. Existing duplicate names remain visible with record identifiers. Check KV after propagation; no automatic deletion or retry. Run existing Node checks plus navigation tests. New Worker source deployment is required for these endpoints; do not change bindings or credentials.
