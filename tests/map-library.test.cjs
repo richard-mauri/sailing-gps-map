@@ -58,18 +58,46 @@ test("library UI only installs after verified download; cancellation and failure
   const start=source.indexOf("let mapLibraryOperation=null;"),end=source.indexOf("function showInfo()",start);
   const elements={};
   const element=id=>elements[id]??=( {value:"noaa",replaceChildren(){},add(){}} );
-  let saved=0,mode="success",resolve;
-  const context={AbortController,document:{getElementById:element},Option:function(){},formatSize:String,Swal:{close(){}},showLoader(){},
+  let saved=0,mode="success",resolve,matched=false;
+  const context={AbortController,mapStore:{},document:{getElementById:element},Option:function(){},formatSize:String,Swal:{close(){}},showLoader(){},
     saveMap:async(file,name,url)=>{assert.equal(url,undefined);saved++;},
-    GpsMapLibrary:{loadCatalog:async()=>[entry("noaa")],download:async()=>{if(mode==="error")throw Error("network");if(mode==="pending")return new Promise(r=>{resolve=r;});return {name:"map.pmtiles"};}}};
+    GpsMapLibrary:{findInstalled:async()=>new Set(matched?["noaa"]:[]),loadCatalog:async()=>[entry("noaa")],download:async()=>{if(mode==="error")throw Error("network");if(mode==="pending")return new Promise(r=>{resolve=r;});return {name:"map.pmtiles"};}}};
   vm.runInNewContext(source.slice(start,end)+";bindInfoMapLibrary();",context);
   await element("map-library-load").onclick();
   await element("map-library-download").onclick();assert.equal(saved,1);
   mode="error";await element("map-library-download").onclick();assert.equal(saved,1);
   mode="pending";const p=element("map-library-download").onclick();
+  await Promise.resolve();
   element("map-library-cancel").onclick();resolve({name:"map.pmtiles"});await p;assert.equal(saved,1);
+  matched=true;await element("map-library-load").onclick();assert.equal(element("map-library-download").disabled,true);
+  await element("map-library-download").onclick();assert.equal(saved,1);
   assert.match(source,/willClose: cancelMapLibrary/);
   assert.match(source,/await saveMap\(file,entry.name\)/);
   const html=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");
   assert.ok(html.indexOf("assets/js/map-library.js")<html.indexOf("assets/js/app.js"));
+});
+
+test("installed recognition hashes stored content, not name or size alone",async()=>{
+  const good=new Blob(["abc"]),wrong=new Blob(["xyz"]),other=new Blob(["longer"]);
+  const hash=await L.sha256(good,undefined,webcrypto.subtle);
+  const item={id:"noaa",size:3,sha256:hash};
+  const values={a:{name:"NOAA",pmtiles:wrong},b:{name:"Different",pmtiles:good},c:{pmtiles:other}};
+  const store={keys:async()=>Object.keys(values),getItem:async k=>values[k]};
+  assert.deepEqual([...await L.findInstalled([item],store,undefined,webcrypto.subtle)],["noaa"]);
+  delete values.b;
+  assert.equal((await L.findInstalled([item],store,undefined,webcrypto.subtle)).size,0);
+  const c=new AbortController();c.abort();
+  await assert.rejects(L.findInstalled([item],store,c.signal,webcrypto.subtle),{name:"AbortError"});
+  await assert.rejects(L.findInstalled([item],{keys:async()=>{throw Error("storage");}},undefined,webcrypto.subtle),/storage/);
+});
+test("Info style is scoped, locally available and preserves native activation",()=>{
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+  assert.match(app,/popup: "compact-info-popup suite-ui"/);
+  assert.match(css,/--suite-accent: #71d9d5/);
+  assert.match(css,/--suite-accent: #126b77/);
+  assert.match(css,/prefers-color-scheme: light/);
+  assert.match(css,/\.compact-info-popup\.suite-ui \.compact-info-form button/);
+  assert.match(css,/\.gpx-picker input\[type="file"\].*opacity: 0/);
+  assert.doesNotMatch(css,/@import\s+url/);
 });
