@@ -731,7 +731,7 @@ th, td {
   font:600 10px/1.2 var(--suite-font);text-shadow:none;
 }
 .gps-status-panel .map-north-indicator {border-color:var(--suite-line);background:var(--suite-surface);}
-.gps-status-panel .map-north-needle {color:var(--suite-danger);font:700 13px/1 var(--suite-font);}
+.gps-status-panel .map-north-needle {color:var(--suite-accent);font:700 13px/1 var(--suite-font);}
 @media(max-width:430px){
   .gps-status-panel{padding:6px 8px;max-width:72vw;min-width:0;}
   .gps-panel-speed{font-size:20px;}
@@ -784,3 +784,16 @@ th, td {
 }
 #save-map-button:hover {color:var(--suite-accent);border-color:var(--suite-accent);}
 #save-map-button:focus-visible {outline:2px solid var(--suite-accent);outline-offset:2px;}
+
+/* LocateControl styles its nested icon independently of the anchor. Set the
+   plugin's own variables so all glyphs remain legible in both themes. */
+.map-control-drawer .leaflet-control-locate {
+  --locate-control-icon-color:var(--suite-text);
+  --locate-control-active-color:var(--suite-gps-blue);
+  --locate-control-following-color:var(--suite-gps-follow);
+}
+.map-control-drawer .leaflet-control-locate:not(.active) a:hover .leaflet-locate-icon {color:var(--suite-accent);}
+.map-control-drawer .leaflet-control-locate.gps-follow-suspended.active {
+  --locate-control-active-color:var(--suite-danger);
+  --locate-control-following-color:var(--suite-danger);
+}
