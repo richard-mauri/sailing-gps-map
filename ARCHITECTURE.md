@@ -119,3 +119,6 @@ All application-owned SweetAlert calls in app.js and waypoints-ui.js use gpsDial
 
 ### Navigation chrome and ambient illumination
 Local CSS tokens shared by gps-suite-dialog, gps-status-panel, map-control-drawer and save-map-button. Two static radial gradients adapt Homepage's blurred teal ambient shapes to compact surfaces without overlaying chart tiles. Instrument typography, numeric hierarchy, status dot, compass and actual Leaflet scale restyled; live/acquiring/stale/off state classes derive from existing gpsPanelData. Existing speed units, track summary, GPS colors and pause badge, compass rotation, scale measurement and drawer controls retained. No remote fonts, new dependency, chart or storage changes.
+
+### Navigation instrument visibility
+The drawer adds a native 56px circular gauge button before the existing chart zoom controls. bindGpsPanelVisibility controls the existing instrument element through hidden and aria-pressed; the localStorage key gpsInstrumentVisible defaults to true, with session-only behavior when storage is unavailable. No Leaflet control, listener, compass or scale node is removed, and GPS/track updates continue independently. The drawer remains scrollable on short screens. No new dependency or network request.
