@@ -89,3 +89,5 @@ In Info → Maps, select Load online maps, choose a verified NOAA or USGS archiv
 The online library checks existing stored map contents, including local imports, and marks identical archives Installed. Download is disabled for an exact match; existing duplicates are never removed automatically. Info follows the system light/dark appearance using locally bundled Homepage-inspired styling.
 
 After an online installation the Maps dialog stays open, marks the archive Installed and selects the next available map. All application-owned SweetAlert dialogs use the same offline Homepage-derived appearance; ordinary buttons have neutral resting states and teal hover/focus, destructive actions remain red.
+
+The navigation instrument, compass, scale, retractable map controls and dialogs share the locally bundled Homepage palette and subtle ambient teal illumination, following the system appearance. GPS status, recording, speed/distance units and map data remain unchanged.
