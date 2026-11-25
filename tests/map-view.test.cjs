@@ -999,7 +999,8 @@ function mapImportHarness(failStage, errorName = "QuotaExceededError") {
     hideLoader() {calls.push("hide");},
     formatSize: bytes => bytes + " bytes"
   };
-  vm.runInNewContext(source + "\n;globalThis.importMap = saveMap;", context);
+  const dialogSource = appSource.slice(appSource.indexOf("function gpsDialog("), appSource.indexOf("const app ="));
+  vm.runInNewContext(dialogSource + "\n" + source + "\n;globalThis.importMap = saveMap;", context);
   return {run: () => context.importMap({size:186100000},"Sample"),calls,saved};
 }
 test("PMTiles import hides loader on metadata, header, vector and storage failures", async () => {
