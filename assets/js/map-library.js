@@ -73,6 +73,36 @@
     if(Number.isFinite(storage?.quota) && Number.isFinite(storage?.usage) && storage.quota-storage.usage<size)
       throw Error("Insufficient estimated browser storage; existing maps unchanged");
   }
+  async function sha256(blob,signal,subtle=globalThis.crypto?.subtle){
+    checkAbort(signal);
+    if(!subtle) throw Error("Secure checksum verification unavailable");
+    const bytes=await blob.arrayBuffer();
+    checkAbort(signal);
+    const hash=Array.from(new Uint8Array(await subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
+    checkAbort(signal);
+    return hash;
+  }
+  // Size is only a prefilter. Hash actual stored bytes, including legacy local
+  // imports. Sequential reads avoid holding multiple archive buffers at once.
+  async function findInstalled(entries,store,signal,subtle=globalThis.crypto?.subtle){
+    const installed=new Set();
+    checkAbort(signal);
+    const keys=await store.keys();
+    for(const key of keys){
+      checkAbort(signal);
+      const value=await store.getItem(key);
+      checkAbort(signal);
+      if(!value) continue;
+      const blob=value.pmtiles;
+      if(!blob || !Number.isSafeInteger(blob.size) || typeof blob.arrayBuffer!=="function")
+        throw Error("Saved map storage unreadable");
+      const candidates=entries.filter(item=>item.size===blob.size && !installed.has(item.id));
+      if(!candidates.length) continue;
+      const hash=await sha256(blob,signal,subtle);
+      for(const item of candidates) if(hash===item.sha256) installed.add(item.id);
+    }
+    return installed;
+  }
   async function download(entry,{signal,onProgress,onVerify,fetcher=globalThis.fetch,subtle=globalThis.crypto?.subtle,estimate}={}){
     // Revalidate at the download boundary; never fetch arbitrary catalog URLs.
     const item=validateCatalog({version:1,maps:[entry]})[0];
@@ -84,10 +114,10 @@
     const blob=await readBody(response,item.size,signal,onProgress);
     if(blob.size!==item.size) throw Error("Incomplete map download");
     onVerify?.();
-    const hash=Array.from(new Uint8Array(await subtle.digest("SHA-256",await blob.arrayBuffer())),b=>b.toString(16).padStart(2,"0")).join("");
+    const hash=await sha256(blob,signal,subtle);
     checkAbort(signal);
     if(hash!==item.sha256) throw Error("Map checksum mismatch");
     return new File([blob],item.file,{type:"application/octet-stream"});
   }
-  return {ORIGIN,trusted,validateCatalog,loadCatalog,checkStorage,download,readBody};
+  return {ORIGIN,trusted,validateCatalog,loadCatalog,checkStorage,download,readBody,sha256,findInstalled};
 });
