@@ -54,3 +54,6 @@ The historical design is superseded where necessary by the implemented views con
 
 ## Implemented views refinements
 POST rejects identical or normalized-name conflicts; PUT preserves UUID and checks prior checksum, subject to KV eventual consistency. List scans bounded pages (up to 2,000 records), not client cursor pagination. Browser uses explicit Export Online and unchecked Save online also, saves locally first, checks online eligibility and requests explicit replacement. Import is disabled for duplicates, conflicts or capacity. GET checksum verification and optional combined deletion protect local data. GPX types should follow these interaction patterns.
+
+
+Current user-facing terminology supersedes historic Import/Export labels: Load updates browser storage, Save updates remote storage, Remove affects loaded records, Delete affects saved records, and Show/Hide affect display. Replace is the explicit confirmation for a changed saved record. API and storage contracts are unchanged.

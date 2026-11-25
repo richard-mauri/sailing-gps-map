@@ -358,16 +358,16 @@ function importGpxText(xml, fallbackName) {
   const saved = readSavedTracks();
   if (saved.length >= SAVED_TRACK_LIMIT) return {ok: false, error: "Loaded track list is full"};
   if (saved.some(item => item.name === result.record.name)) {
-    return {ok: false, error: "Track name already exists — rename the GPX track before importing"};
+    return {ok: false, error: "Track name already exists — rename the GPX track before loading"};
   }
   try {
     localStorage.setItem(SAVED_TRACKS_KEY, JSON.stringify([...saved, result.record]));
   } catch (error) {
-    return {ok: false, error: "Browser storage full or blocked — nothing imported"};
+    return {ok: false, error: "Device storage full or blocked — nothing loaded"};
   }
   // A stopped/recording draft must never be replaced with an imported route.
   if (trackState === "idle") showSavedGpsTrack(result.record.name);
-  trackNotice = `Imported GPX: ${result.record.name}`;
+  trackNotice = `Loaded track: ${result.record.name}`;
   updateGpsPanel();
   return {ok: true, name: result.record.name};
 }
@@ -465,7 +465,7 @@ function trackStatusText() {
 function startGpsTrack() {
   if (trackState !== "idle") return false;
   if (!gpsLocateActive) { trackNotice = "Activate GPS bullseye before starting"; return false; }
-  if (!writeTrackDraft([])) { trackNotice = "Browser storage unavailable — recording not started"; return false; }
+  if (!writeTrackDraft([])) { trackNotice = "Device storage unavailable — recording not started"; return false; }
   trackPoints = [];
   displayedSavedTrackName = null;
   trackLineVisible = true;
@@ -541,7 +541,7 @@ function discardGpsTrack() {
   try {
     localStorage.removeItem(TRACK_DRAFT_KEY);
   } catch (error) {
-    trackNotice = "Could not discard draft; browser storage blocked";
+    trackNotice = "Could not discard draft; device storage blocked";
     return false;
   }
   trackState = "idle";
@@ -1082,7 +1082,7 @@ L.control.chartZoom = (options) => new L.Control.ChartZoom(options);
 L.Control.Savemap = L.Control.extend({
   onAdd: (map) => {
     const div = L.DomUtil.create("div");
-    div.innerHTML = "<button id='save-map-button'>Save Map</button>";
+    div.innerHTML = "<button id='save-map-button'>Load Map</button>";
     L.DomEvent.on(div, "click", (e) => {
       L.DomEvent.stopPropagation(e);
     });
@@ -1546,9 +1546,9 @@ function handleURLparams(keys) {
 //   if (navigator.onLine) {
 //     gpsDialog({
 //       icon: "question",
-//       html: `Download the <strong>${metadata.name} (${formatSize(header.tileDataLength)})</strong> map and save to your device for offline use?`,
+//       html: `Load the <strong>${metadata.name} (${formatSize(header.tileDataLength)})</strong> map for offline use?`,
 //       showConfirmButton: true,
-//       confirmButtonText: "Save",
+//       confirmButtonText: "Load",
 //   //       showCancelButton: true,
 //       showCloseButton: true,
 //       reverseButtons: true,
@@ -1607,9 +1607,9 @@ async function fetchFileChunked(url, metadata, header) {
   // Confirm download
   const confirmed = await gpsDialog({
     icon: "question",
-    html: `Download the <strong>${metadata.name} (${formatSize(header.tileDataLength)})</strong> map and save to your device for offline use?`,
+    html: `Load the <strong>${metadata.name} (${formatSize(header.tileDataLength)})</strong> map for offline use?`,
     showConfirmButton: true,
-    confirmButtonText: "Save",
+    confirmButtonText: "Load",
     showCancelButton: true,
     showCloseButton: true,
     reverseButtons: true,
@@ -1668,8 +1668,8 @@ function mapImportError(stage, error, file) {
     text = "Could not read PMTiles " + stage + size + ". Check that the file is a complete, readable raster PMTiles archive.";
   } else if (stage === "storage") {
     text = "Could not load the map" + size + ". Existing loaded maps were not removed. Try a normal Safari tab instead of Private Browsing and check available device storage. Do not clear website data.";
-    if (name === "QuotaExceededError") text = "Browser storage quota exceeded" + size + ". " + text;
-    else if (["SecurityError", "InvalidStateError", "NotAllowedError", "NotSupportedError"].includes(name)) text = "Browser storage unavailable or restricted. " + text;
+    if (name === "QuotaExceededError") text = "Device storage quota exceeded" + size + ". " + text;
+    else if (["SecurityError", "InvalidStateError", "NotAllowedError", "NotSupportedError"].includes(name)) text = "Device storage unavailable or restricted. " + text;
   } else {
     text = "The archive was loaded, but the map could not be displayed. Reopen the app and select the loaded map. Do not delete existing data.";
   }
@@ -1781,7 +1781,7 @@ function removeLayer(key, name, size) {
   gpsDialog({
     icon: "question",
     title: "Remove loaded map?",
-    text: `Permanently delete "${name}" from this device? This will free up ${formatSize(size)} of storage.`,
+    text: `Remove loaded map "${name}"? This will free up ${formatSize(size)} of storage.`,
     showConfirmButton: true,
     confirmButtonText: "Remove",
     showCancelButton: true,
@@ -1900,7 +1900,7 @@ function bindOnlineLibrarySettings() {
   };
   set.addEventListener("click",async()=>{
     if(api.isPending())return;
-    const response=await gpsDialog({title:"access token",input:"password",
+    const response=await gpsDialog({title:"Access token",input:"password",
       inputAttributes:{autocomplete:"off",autocapitalize:"none",spellcheck:"false",maxlength:"64"},
       showCancelButton:true,confirmButtonText:"Set token",
       inputValidator:value=>!/^[a-f0-9]{64}$/.test(value.trim())?"Enter the 64-character hexadecimal token":undefined});
@@ -1976,7 +1976,7 @@ async function deleteLocalWithOnline(adapter,record,before,options={}){
     ...(unavailable?{footer:"Saved copy could not be verified. Only the loaded copy can be removed."}:{})});
   if(!confirm.isConfirmed)return false;
   const unchanged=()=>{const latest=adapter.read();return !!latest?.ok&&!!before?.ok&&JSON.stringify(latest.records)===JSON.stringify(before.records)&&(before.raw===undefined||latest.raw===before.raw);};
-  if(!unchanged()){await onlineNotice("Deletion not completed","Loaded collection changed. Select the record again.","warning");return false;}
+  if(!unchanged()){await onlineNotice("Removal not completed","Loaded collection changed. Select the record again.","warning");return false;}
   const both=!!match&&confirm.value===1;
   if(both){
     try{
@@ -1984,11 +1984,11 @@ async function deleteLocalWithOnline(adapter,record,before,options={}){
       const current=await onlineProgress("Verifying saved copy…",()=>findOnlineDeletionMatch(online,adapter,record));
       if(!current||current.id!==match.id||current.checksum!==match.checksum||!unchanged())throw Error("The loaded or saved copy changed. Select the record again.");
       await onlineProgress("Deleting saved copy…",()=>online.deleteRecord(adapter.type,match.id));
-    }catch(error){await onlineNotice("Deletion not completed",error.message+" Loaded copy retained.","warning");return false;}
+    }catch(error){await onlineNotice("Removal not completed",error.message+" Loaded copy retained.","warning");return false;}
   }
   const removed=unchanged()&&adapter.remove(record,before);
   if(both)await onlineNotice(removed?"Loaded copy removed and saved copy deleted":"Saved copy deletion acknowledged",removed?"Loaded copy removed. Saved listings may take time to update.":"Saved copy deleted, but the loaded copy could not safely be removed.",""+(removed?"success":"warning"));
-  else if(!removed)await onlineNotice("Deletion not completed","Loaded copy could not safely be removed.","warning");
+  else if(!removed)await onlineNotice("Removal not completed","Loaded copy could not safely be removed.","warning");
   return removed;
 }
 function viewDeletionAdapter(index){
@@ -2521,7 +2521,7 @@ function showInfo() {
       bindAction(discard, async () => {
         const result = await gpsDialog({
           icon: "warning", title: "Discard recording?",
-          text: "This removes only the unsaved recording. Loaded tracks are retained.",
+          text: "This discards only the recording. Loaded tracks are retained.",
           showCancelButton: true, confirmButtonText: "Discard"
         });
         if (result.isConfirmed) {
