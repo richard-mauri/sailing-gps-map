@@ -54,7 +54,7 @@ test('online list, replacement, conflict and delete use explicit scoped requests
 
 test('selected export is an action and Learn More links to the fork',()=>{
  const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
- assert.match(app,/<option value="export-online">Export to online<\/option>/);
+ assert.match(app,/<option value="export-online">Export<\/option>/);
  assert.doesNotMatch(app,/id="info-views-online-export"/);
  assert.match(app,/if \(value==="export-online"\) \{if\(selected\)await exportSelectedOnline\(\);return;\}/);
  assert.match(app,/class="gps-dialog-button info-learn-more" href="https:\/\/github.com\/richard-mauri\/sailing-gps-map" target="_blank" rel="noopener noreferrer"/);
@@ -122,4 +122,21 @@ test('local deletion checks unique verified online match and preserves local dat
  records=[local];calls=[];list=[remote];payload={...local,value:2};await run();assert.equal(dialog.inputPlaceholder,undefined);assert.deepEqual(calls,['local']);
  records=[local];calls=[];payload=local;token=false;await run();assert.equal(dialog.inputPlaceholder,undefined);assert.deepEqual(calls,['local']);
  records=[local];calls=[];token=true;choice=-1;await run();assert.deepEqual(calls,[]);assert.equal(records.length,1);
+});
+
+test("default online save persists only a boolean preference and requires a session token",()=>{
+ const vm=require("node:vm"),app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+ const values=new Map();let hasToken=false,blocked=false;
+ const ctx={NavigationLibrary:{hasToken:()=>hasToken},localStorage:{getItem(k){if(blocked)throw Error();return values.get(k);},setItem(k,v){if(blocked)throw Error();values.set(k,v);}}};
+ vm.runInNewContext(app.slice(app.indexOf("function readDefaultOnlineSave("),app.indexOf("// Online Library credentials are independent"))+";globalThis.pref={readDefaultOnlineSave,writeDefaultOnlineSave,defaultOnlineSave};",ctx);
+ const p=ctx.pref;assert.equal(p.defaultOnlineSave(),false);assert.equal(p.writeDefaultOnlineSave(true),true);assert.equal(p.defaultOnlineSave(),false);
+ hasToken=true;assert.equal(p.defaultOnlineSave(),true);hasToken=false;assert.equal(p.defaultOnlineSave(),false);assert.equal(p.readDefaultOnlineSave(),true);
+ hasToken=true;assert.equal(p.writeDefaultOnlineSave(false),true);assert.equal(p.defaultOnlineSave(),false);
+ assert.deepEqual([...values],[["gpsDefaultOnlineSave","false"]]);blocked=true;assert.equal(p.writeDefaultOnlineSave(true),false);assert.equal(p.defaultOnlineSave(),false);
+ assert.match(app,/save-view-online"\).checked=defaultOnlineSave\(\)/);assert.match(app,/save-track-online"\).checked=defaultOnlineSave\(\)/);
+ assert.match(app,/inputValue:defaultOnlineSave\(\)\?1:0,inputPlaceholder:"Save online also"/);
+ assert.match(app,/else if\(value==="replace"\)\{ok=saveNamedView\(selected.name,index\);if\(ok && response.value===1\)/);
+ const wp=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+ assert.match(wp,/wp-save-online"\).checked=defaultOnlineSave\(\)/);assert.match(wp,/online.checked=defaultOnlineSave\(\)/);
+ assert.doesNotMatch(app,/inputValue:defaultOnlineSave\(\)[^;]{0,60}Also delete/);
 });

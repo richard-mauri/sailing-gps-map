@@ -242,7 +242,7 @@ test("waypoint names are editable only at creation and preserved during edits",a
   const name={value:"",addEventListener(event,fn){assert.equal(event,"input");listener=fn;}};
   const inputs={"#wp-name":name,"#wp-coordinates":{},"#wp-category":{add(){}},"#wp-notes":{},"#wp-save-online":{checked:false},"#wp-lat":{},"#wp-lon":{}};
   let editing=false;
-  const ctx={W,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){ctx.state=W.read(s);},Option:function(){},
+  const ctx={W,defaultOnlineSave:()=>false,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){ctx.state=W.read(s);},Option:function(){},
     Swal:{getPopup(){return {querySelector:k=>inputs[k]};},showValidationMessage(){},getConfirmButton(){return button;},async fire(opts){
       opts.didOpen();assert.equal(button.disabled,!editing);assert.equal(name.readOnly,editing);
       if(!editing){for(const [value,disabled] of [["  ",true],["Anchor",false],["",true],["Renamed",false]]){name.value=value;listener();assert.equal(button.disabled,disabled);}return {isConfirmed:false};}
@@ -286,7 +286,7 @@ test("waypoint relocation saves directly with valid coordinates and retains iden
 });
 test("waypoint relocation controls use temporary draggable marker and guarded chart gestures",()=>{
  const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8"),app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
- for(const label of ["Create at current position","Move waypoint","Export to online"])assert.ok(app.includes(label));
+ for(const label of ["Create at current position","Move","Export"])assert.ok(app.includes(label));
  assert.match(ui,/draggable:true/);assert.match(ui,/map.removeLayer\(marker\)/);assert.match(ui,/cancel.onclick=cleanup/);assert.match(ui,/Create online also/);
 });
 
@@ -295,7 +295,7 @@ test("single relocation panel supports direct save and cancel without another co
  const s=storage(),w=record("move");W.save(s,W.read(s),w);
  const nodes=[];let marker,removed=0,saves=[],position={lat:w.lat,lng:w.lon};
  const make=tag=>({tag,children:[],append(...args){this.children.push(...args);},setAttribute(){},remove(){this.removed=true;}});
- const ctx={W,localStorage:s,state:W.read(s),moving:null,gpsFollowSuspended:false,updateGpsBullseye(){},reload(){ctx.state=W.read(s);},refresh(){},cancelHold(){},report(){},Swal:{close(){}},document:{createElement(tag){const n=make(tag);nodes.push(n);return n;},createTextNode(s){return s;},addEventListener(){},removeEventListener(){}},L:{divIcon(){},marker(){marker={addTo(){return this;},on(){},getLatLng(){return position;}};return marker;},DomEvent:{disableClickPropagation(){},disableScrollPropagation(){}}},map:{wrapLatLng(p){return p;},removeLayer(){removed++;},getContainer(){return {appendChild(){}};},panTo(){}},saveWaypointMove:async(...args)=>saves.push(args)};
+ const ctx={W,defaultOnlineSave:()=>false,localStorage:s,state:W.read(s),moving:null,gpsFollowSuspended:false,updateGpsBullseye(){},reload(){ctx.state=W.read(s);},refresh(){},cancelHold(){},report(){},Swal:{close(){}},document:{createElement(tag){const n=make(tag);nodes.push(n);return n;},createTextNode(s){return s;},addEventListener(){},removeEventListener(){}},L:{divIcon(){},marker(){marker={addTo(){return this;},on(){},getLatLng(){return position;}};return marker;},DomEvent:{disableClickPropagation(){},disableScrollPropagation(){}}},map:{wrapLatLng(p){return p;},removeLayer(){removed++;},getContainer(){return {appendChild(){}};},panTo(){}},saveWaypointMove:async(...args)=>saves.push(args)};
  vm.runInNewContext(ui.slice(ui.indexOf("  function moveWaypoint("),ui.indexOf("  function bindInfo("))+";globalThis.move=moveWaypoint;",ctx);
  ctx.move(w.id);assert.equal(nodes.find(n=>n.tag==="input").checked,false);nodes.find(n=>n.textContent==="Cancel").onclick();assert.equal(saves.length,0);assert.equal(removed,1);
  nodes.length=0;ctx.move(w.id);position={lat:39,lng:-122};nodes.find(n=>n.tag==="input").checked=true;await nodes.find(n=>n.textContent==="Save").onclick();assert.equal(saves.length,1);assert.equal(saves[0][2].lat,39);assert.equal(saves[0][3],true);assert.equal(removed,2);

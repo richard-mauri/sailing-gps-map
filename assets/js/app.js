@@ -1880,12 +1880,20 @@ function hideLoader() {
   document.getElementById("progress-bar").style.display = "none";
 }
 
+// Online save preference is local and never stores credentials.
+function readDefaultOnlineSave(){try{return localStorage.getItem('gpsDefaultOnlineSave')==='true';}catch(_){return false;}}
+function writeDefaultOnlineSave(enabled){try{localStorage.setItem('gpsDefaultOnlineSave',enabled?'true':'false');return true;}catch(_){return false;}}
+function defaultOnlineSave(){return !!globalThis.NavigationLibrary?.hasToken() && readDefaultOnlineSave();}
+
 // Online Library credentials are independent of all local navigation data.
 function bindOnlineLibrarySettings() {
   const api=globalThis.NavigationLibrary;
   const set=document.getElementById("online-token-set");
   const clear=document.getElementById("online-token-clear");
   const status=document.getElementById("online-token-status");
+  const preference=document.getElementById("default-online-save");
+  preference.checked=readDefaultOnlineSave();
+  preference.addEventListener("change",()=>{if(!writeDefaultOnlineSave(preference.checked)){preference.checked=readDefaultOnlineSave();status.textContent="Could not save online preference";}});
   const redraw=()=>{
     status.textContent=api.hasToken()?"Access token set for this session":"No access token set";
     set.disabled=api.isPending(); clear.disabled=!api.hasToken() || api.isPending();
@@ -2077,14 +2085,14 @@ function bindInfoSavedViews() {
   const exportSelectedOnline=async(savedView=null)=>{
     const savedLocally=!!savedView;
     if(online.isPending()){
-      if(savedLocally){await onlineNotice("Saved locally","Online Library is busy. Use Export to online to save this view online later.","info");showInfo();}
+      if(savedLocally){await onlineNotice("Saved locally","Online Library is busy. Use Export to save this view online later.","info");showInfo();}
       return;
     }
     const snapshot=readNamedViewsForTransfer();
     const selected=savedView || snapshot?.views[Number(select.value)];
     if(!selected)return;
     if(!online.hasToken()){
-      if(savedLocally){await onlineNotice("Saved locally","Set your Online Library access token in Settings, then use Export to online.","info");showInfo();return;}
+      if(savedLocally){await onlineNotice("Saved locally","Set your Online Library access token in Settings, then use Export.","info");showInfo();return;}
       result.textContent="Set your Online Library access token in Settings first.";
       const settings=el("info-section-settings"); if(settings)settings.open=true;
       return;
@@ -2171,13 +2179,13 @@ function bindInfoSavedViews() {
       response=await gpsDialog({title:"Save current map view",
         html:`<label class="save-view-name-label" for="save-view-name">Name</label><input id="save-view-name" class="swal2-input save-view-name" maxlength="40" autocomplete="off"><label class="save-view-online"><input type="checkbox" id="save-view-online"> Save online also</label>`,
         showCancelButton:true,confirmButtonText:"Save",
-        didOpen:()=>{const field=document.getElementById("save-view-name");field.value="View "+(snapshot.views.length+1);field.focus();field.select();},
+        didOpen:()=>{document.getElementById("save-view-online").checked=defaultOnlineSave();const field=document.getElementById("save-view-name");field.value="View "+(snapshot.views.length+1);field.focus();field.select();},
         preConfirm:()=>{const name=document.getElementById("save-view-name").value.trim();if(!name || duplicateViewName(snapshot.views,name)){Swal.showValidationMessage(!name?"Enter a view name":"A saved view with this name already exists.");return false;}return {name,online:document.getElementById("save-view-online").checked};}});
     } else if(value==="delete") {
       await deleteLocalWithOnline(viewDeletionAdapter(index),selected,{ok:true,raw:snapshot.raw,records:snapshot.views},{title:"Delete saved view?",text:"Delete "+selected.name+"? The map is unchanged."});
       showInfo();const section=document.getElementById("info-section-views");if(section)section.open=true;return;
     } else if (value==="replace") {
-      response=await gpsDialog({title:"Replace saved view?",text:"Overwrite "+selected.name+" with the current map center and zoom?",showCancelButton:true,confirmButtonText:"Replace"});
+      response=await gpsDialog({title:"Update saved view?",text:"Update "+selected.name+" with the current map center and zoom?",input:"checkbox",inputValue:defaultOnlineSave()?1:0,inputPlaceholder:"Save online also",showCancelButton:true,confirmButtonText:"Update"});
     } else return;
     let ok=true;
     if (response.isConfirmed) {
@@ -2188,7 +2196,7 @@ function bindInfoSavedViews() {
           ok=saveNamedView(response.value.name);
           if(ok && response.value.online){const saved=readNamedViewsForTransfer()?.views[savedViewsCursor];if(saved){await exportSelectedOnline(saved);return;}await onlineNotice("Saved locally","Unable to read the saved view for online export.","warning");}
         }
-        else if(value==="replace") ok=saveNamedView(selected.name,index);
+        else if(value==="replace"){ok=saveNamedView(selected.name,index);if(ok && response.value===1){const saved=readNamedViewsForTransfer()?.views[index];if(saved){await exportSelectedOnline(saved);return;}await onlineNotice("Saved locally","Unable to read the updated view for online export.","warning");}}
       }
     }
     showInfo();
@@ -2361,9 +2369,9 @@ function showInfo() {
               <div id="track-selected-summary" role="status"></div>
               <select id="saved-track-action" aria-label="Saved track actions">
                 <option value="">Saved track actions</option>
-                <option id="track-show" value="show">Show track</option>
-                <option id="track-export-online" value="export-online">Export to online</option>
-                <option id="track-delete" value="delete">Delete saved track</option>
+                <option id="track-show" value="show">Show</option>
+                <option id="track-export-online" value="export-online">Export</option>
+                <option id="track-delete" value="delete">Delete</option>
               </select>
               <div class="gpx-picker">
               <button type="button" id="track-online-manage">Manage Online Tracks</button>
@@ -2380,8 +2388,8 @@ function showInfo() {
               <option value="">Waypoint actions</option>
               <option value="mark">Create at current position</option>
               <option value="inspect">Inspect / edit / delete</option>
-              <option value="move">Move waypoint</option>
-              <option value="export-online">Export to online</option>
+              <option value="move">Move</option>
+              <option value="export-online">Export</option>
             </select>
             <div class="gpx-picker">
               <button type="button" id="waypoint-online-manage">Manage Online Waypoints</button>
@@ -2393,17 +2401,19 @@ function showInfo() {
             <label for="info-view-select">Local views</label>
             <select id="info-view-select"></select>
             <select id="info-view-action" aria-label="Saved view actions">
-              <option value="">Saved view actions</option><option value="go">Go to view</option>
-              <option value="save">Save current view</option><option value="replace">Replace</option>
+              <option value="">Saved view actions</option><option value="go">Show</option>
+              <option value="save">Save current view</option><option value="replace">Update</option>
+              <option value="export-online">Export</option>
               <option value="delete">Delete</option>
-              <option value="export-online">Export to online</option>
             </select>
             <button type="button" class="info-view-export" id="info-views-online-manage">Manage Online Views</button>
             <div class="gpx-import-result" id="info-views-result" role="status" aria-live="polite"></div>
           </div></details>
           <details class="info-section" id="info-section-settings"><summary>Settings</summary><div class="info-section-body">
           <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}> Keep Screen Awake</label>
-          <label class="wake-row" for="waypoint-auto-show"><input type="checkbox" id="waypoint-auto-show" checked> Automatically show new waypoint types</label>
+          <label class="wake-row" for="waypoint-auto-show"><input type="checkbox" id="waypoint-auto-show" checked> Automatically show newly created waypoints</label>
+          <label class="wake-row" for="default-online-save"><input type="checkbox" id="default-online-save"> Default to saving online</label>
+          <small>Preselect online saving when an access token is set. Deletion remains opt-in.</small>
           <button type="button" id="reset-instrument-position" class="info-view-export">Reset Instrument Position</button>
           <div id="online-token-status" role="status" aria-live="polite"></div>
           <button type="button" id="online-token-set" class="info-view-export">Set Online Library Access Token</button>
@@ -2493,7 +2503,7 @@ function showInfo() {
         document.getElementById("track-export-online").disabled = !hasSaved || globalThis.NavigationLibrary.isPending();
         showSaved.disabled = !hasSaved || trackState !== "idle";
         showSaved.textContent = hasSaved && isSavedTrackDisplayed(savedSelect.value) ?
-          "Hide track" : "Show track";
+          "Hide" : "Show";
         selectedSummary.textContent = selectedTrackSummary(savedSelect.value);
       };
       const actionHandlers = new Map();
@@ -2540,7 +2550,7 @@ function showInfo() {
           title: "Save Track",
           html: '<label class="save-view-name-label" for="save-track-name">Track name</label><input id="save-track-name" class="swal2-input save-view-name" maxlength="60"><label class="save-view-online"><input type="checkbox" id="save-track-online"> Save online also</label>',
           showCancelButton: true, showCloseButton: true, confirmButtonText:"Save",
-          didOpen:()=>{const field=document.getElementById("save-track-name");field.value=suggested;field.focus();field.select();},
+          didOpen:()=>{document.getElementById("save-track-online").checked=defaultOnlineSave();const field=document.getElementById("save-track-name");field.value=suggested;field.focus();field.select();},
           preConfirm:()=>{const name=document.getElementById("save-track-name").value.trim();if(!name){Swal.showValidationMessage("Enter a track name");return false;}return {name,online:document.getElementById("save-track-online").checked};}
         });
         if(result.isConfirmed){

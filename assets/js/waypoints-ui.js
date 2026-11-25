@@ -64,6 +64,7 @@
       showCancelButton: true, showCloseButton: true, confirmButtonText: "Save",
       didOpen: () => {
         const popup = Swal.getPopup();
+        popup.querySelector("#wp-save-online").checked=defaultOnlineSave();
         popup.querySelector("#wp-coordinates").textContent = lat.toFixed(6) + ", " + lon.toFixed(6);
         if(existing){popup.querySelector("#wp-lat").value=String(lat);popup.querySelector("#wp-lon").value=String(lon);}
         const nameInput = popup.querySelector("#wp-name");
@@ -113,7 +114,7 @@
     const result = await gpsDialog({
       titleText: w.name,
       html: '<div class="waypoint-editor"><p id="wp-detail"></p><p id="wp-created"></p><p id="wp-description"></p>' +
-        '<button type="button" id="wp-move">Move waypoint</button></div>',
+        '<button type="button" id="wp-move">Move</button></div>',
       showCancelButton: true, showDenyButton: true, showCloseButton: true,
       confirmButtonText: "Edit", denyButtonText: "Delete", cancelButtonText: "Close",
       didOpen: () => {
@@ -156,7 +157,7 @@
     const instruction=document.createElement("span");instruction.textContent="Drag waypoint to new position";
     const coords=document.createElement("span");coords.className="waypoint-move-coordinates";coords.setAttribute("aria-live","polite");
     const onlineLabel=document.createElement("label");onlineLabel.className="waypoint-move-online";
-    const online=document.createElement("input");online.type="checkbox";online.checked=false;
+    const online=document.createElement("input");online.type="checkbox";online.checked=defaultOnlineSave();
     onlineLabel.append(online,document.createTextNode("Save online also"));
     const buttons=document.createElement("div");
     const save=document.createElement("button"),cancel=document.createElement("button");save.type=cancel.type="button";save.textContent="Save";cancel.textContent="Cancel";
