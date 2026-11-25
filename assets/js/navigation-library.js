@@ -16,34 +16,62 @@
   function signOut(){if(pending)return false; token="";return true;}
   function hasToken(){return !!token;}
   function isPending(){return pending;}
-  async function exportRecord(type,payload,fetcher=globalThis.fetch){
-    if(!TYPES.has(type)) throw Error("Unsupported navigation type");
-    if(!token) throw Error("Set an Online Library access token in Settings first");
-    if(pending) throw Error("An online export is already in progress");
-    if(typeof payload!=="string" || new TextEncoder().encode(payload).byteLength>65536) throw Error("Invalid or oversized export");
+  const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const checksum=/^[0-9a-f]{64}$/;
+  function validRecord(r,type){return r && r.type===type && UUID.test(r.id) && typeof r.name==="string" && checksum.test(r.checksum);}
+  async function request(type,method,path,payload,fetcher,expected,decode){
+    if(!TYPES.has(type))throw Error("Unsupported navigation type");
+    if(!token)throw Error("Set an Online Library access token in Settings first");
+    if(pending)throw Error("An online operation is already in progress");
+    if(payload!==undefined && (typeof payload!=="string" || new TextEncoder().encode(payload).byteLength>65536))throw Error("Invalid or oversized export");
     pending=true;
-    const credential=token;
+    const writing=method!=="GET";
     try{
       let response;
-      try{
-        response=await fetcher(ORIGIN+"/navigation/v1/"+type,{
-          method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",
-          headers:{"Content-Type":"application/json","Authorization":"Bearer "+credential},body:payload
-        });
-      }catch(_){throw Error("No confirmation received. Export may have succeeded; do not retry blindly.");}
+      try{response=await fetcher(ORIGIN+"/navigation/v1/"+type+path,{method,mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",headers:{"Authorization":"Bearer "+token,...(payload!==undefined?{"Content-Type":"application/json"}:{})},...(payload!==undefined?{body:payload}:{})});}
+      catch(_){throw Error(writing?"No confirmation received. Export or change may have succeeded; do not retry blindly.":"Could not reach Online Library.");}
       if(response.status===401){token="";throw Error("Access token rejected. Enter it again in Settings.");}
-      if(response.status!==201){
-        if(response.status>=500) throw Error("Server could not confirm export. Check online records before retrying.");
-        throw Error("Online export rejected (HTTP "+response.status+").");
+      if(response.status===409){
+        const data=await response.json();
+        const messages={identical:"This view is already saved online.",name_conflict:"This name already exists online.",duplicate_names:"Multiple records use this name. Delete unwanted duplicates before replacing.",record_changed:"The online record changed. Reload before replacing."};
+        const error=Error(messages[data.error]||"Online record conflict.");
+        error.code=data.error;
+        error.records=Array.isArray(data.records)?data.records.filter(r=>validRecord(r,type)):[];
+        throw error;
       }
-      let record;
-      try{record=JSON.parse(await response.text());}catch(_){throw Error("Export acknowledged, but record details could not be read. Do not retry blindly.");}
-      if(!record || record.type!==type || typeof record.id!=="string" ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(record.id) ||
-        typeof record.name!=="string" || !/^[0-9a-f]{64}$/.test(record.checksum))
-        throw Error("Export acknowledged, but record details were invalid. Do not retry blindly.");
-      return record;
+      if(response.status!==expected)throw Error(response.status>=500 && writing?"Server could not confirm change. Check online records before retrying.":"Online operation rejected (HTTP "+response.status+").");
+      return await decode(response);
     }finally{pending=false;}
   }
-  return {ORIGIN,setToken,signOut,hasToken,isPending,exportRecord};
+  async function recordResponse(response,type){
+    let r;
+    try{r=JSON.parse(await response.text());}catch(_){throw Error("Change acknowledged, but record details could not be read. Do not retry blindly.");}
+    if(!validRecord(r,type))throw Error("Change acknowledged, but record details were invalid. Do not retry blindly.");
+    return r;
+  }
+  function exportRecord(type,payload,fetcher=globalThis.fetch){return request(type,"POST","",payload,fetcher,201,r=>recordResponse(r,type));}
+  function listRecords(type,fetcher=globalThis.fetch){return request(type,"GET","",undefined,fetcher,200,async r=>{
+    const data=await r.json();
+    if(!Array.isArray(data.records)||data.records.length>2000||!data.records.every(x=>validRecord(x,type)&&typeof x.createdAt==="string"))throw Error("Invalid online list");
+    return data.records;
+  });}
+  async function getRecord(type,record,fetcher=globalThis.fetch){
+    if(!validRecord(record,type))throw Error("Invalid online record");
+    return request(type,"GET","/"+record.id,undefined,fetcher,200,async r=>{
+      const bytes=await r.arrayBuffer();
+      if(bytes.byteLength>65536)throw Error("Online view too large");
+      const hash=Array.from(new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
+      if(hash!==record.checksum)throw Error("Online view changed. Reload the list.");
+      return new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+    });
+  }
+  async function replaceRecord(type,record,payload,fetcher=globalThis.fetch){
+    if(!validRecord(record,type))throw Error("Invalid online record");
+    return request(type,"PUT","/"+record.id+"?checksum="+record.checksum,payload,fetcher,200,r=>recordResponse(r,type));
+  }
+  async function deleteRecord(type,id,fetcher=globalThis.fetch){
+    if(!UUID.test(id))throw Error("Invalid online record ID");
+    return request(type,"DELETE","/"+id,undefined,fetcher,204,()=>true);
+  }
+  return {ORIGIN,setToken,signOut,hasToken,isPending,exportRecord,listRecords,getRecord,replaceRecord,deleteRecord};
 });

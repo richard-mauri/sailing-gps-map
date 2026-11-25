@@ -319,6 +319,7 @@ test('circular named-view cursor wraps and navigation restores selected map zoom
 test('saved views can be explicitly replaced, renamed and deleted', () => {
   const {api, map} = harness();
   assert.equal(api.saveNamedView('Old'), true);
+  assert.equal(api.saveNamedView(' old '), false);
   map.zoom = 19;
   assert.equal(api.saveNamedView('New', 0), true);
   assert.equal(api.readNamedViews()[0].zoom, 19);

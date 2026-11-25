@@ -808,10 +808,14 @@ function captureNamedView(name) {
   return validSavedView(view) ? view : null;
 }
 
+function duplicateViewName(views,name,except=null) {
+  return views.some((v,i)=>i!==except && v.name.trim().toLowerCase()===name.trim().toLowerCase());
+}
+
 function saveNamedView(name, replaceIndex = null) {
   const views = readNamedViews();
   const view = captureNamedView(name);
-  if (!view) return false;
+  if (!view || (replaceIndex===null && duplicateViewName(views,view.name))) return false;
   if (replaceIndex === null) {
     if (views.length === SAVED_VIEWS_LIMIT) return false;
     views.push(view);
@@ -830,7 +834,7 @@ function saveNamedView(name, replaceIndex = null) {
 function renameNamedView(index, name) {
   const views = readNamedViews();
   const label = typeof name === "string" ? name.trim().slice(0, 40) : "";
-  if (!views[index] || !label) return false;
+  if (!views[index] || !label || duplicateViewName(views,label,index)) return false;
   views[index].name = label;
   return writeNamedViews(views);
 }
@@ -1866,6 +1870,13 @@ function bindOnlineLibrarySettings() {
 }
 
 // Info is the sole Saved Views interface; existing storage and navigation functions remain.
+async function onlineProgress(title,operation){
+  gpsDialog({title,showConfirmButton:false,allowOutsideClick:false,allowEscapeKey:false,didOpen:()=>Swal.showLoading()});
+  return operation();
+}
+function onlineNotice(title,text,icon){
+  return gpsDialog({title,text,icon,allowOutsideClick:false,allowEscapeKey:false,confirmButtonText:"OK"});
+}
 function bindInfoSavedViews() {
   const el = id => document.getElementById(id);
   const select=el("info-view-select"), action=el("info-view-action"), result=el("info-views-result");
@@ -1908,16 +1919,50 @@ function bindInfoSavedViews() {
     const response=await gpsDialog({title:"Export saved view online?",
       text:"Export "+selected.name+" to your Online Navigation Library? Local data is unchanged.",
       showCancelButton:true,confirmButtonText:"Export"});
-    let notice="Export cancelled";
-    if(response.isConfirmed){
-      try{
-        const record=await online.exportRecord("views",payload);
-        notice="Exported online: "+record.name;
-      }catch(error){notice=error.message;}
+    if(!response.isConfirmed){showInfo();return;}
+    try{
+      const record=await onlineProgress("Exporting view…",()=>online.exportRecord("views",payload));
+      await onlineNotice("View exported",record.name+" is saved online.","success");
+    }catch(error){
+      if(error.code==="name_conflict" && error.records.length===1){
+        const existing=error.records[0];
+        const confirm=await gpsDialog({title:"Replace online view?",text:existing.name+" already exists online. Replace it with the selected local view?",showCancelButton:true,confirmButtonText:"Replace"});
+        if(confirm.isConfirmed){
+          try{
+            const record=await onlineProgress("Replacing view…",()=>online.replaceRecord("views",existing,payload));
+            await onlineNotice("Online view replaced",record.name,"success");
+          }catch(e){await onlineNotice("Replacement not confirmed",e.message,"error");}
+        }
+      }else await onlineNotice("View not exported",error.message,error.code==="identical"?"info":"error");
     }
     showInfo();
-    const section=el("info-section-views"); if(section)section.open=true;
-    const message=el("info-views-result"); if(message)message.textContent=notice;
+  });
+  el("info-views-online-manage").addEventListener("click",async()=>{
+    if(online.isPending())return;
+    if(!online.hasToken()){await onlineNotice("Access token required","Set your Online Library access token in Settings first.","info");showInfo();return;}
+    try{
+      const records=await onlineProgress("Loading online views…",()=>online.listRecords("views"));
+      if(!records.length){await onlineNotice("Online Saved Views","No saved views online.","info");showInfo();return;}
+      const choices=Object.fromEntries(records.map(r=>[r.id,r.name+" — "+r.createdAt.slice(0,10)+" — "+r.id.slice(0,8)]));
+      const picked=await gpsDialog({title:"Online Saved Views",input:"select",inputOptions:choices,showCancelButton:true,confirmButtonText:"Select"});
+      if(!picked.isConfirmed){showInfo();return;}
+      const selectedRecord=records.find(r=>r.id===picked.value);
+      if(!selectedRecord)throw Error("Invalid selection");
+      const operation=await gpsDialog({title:"Manage online view",text:selectedRecord.name,showCancelButton:true,showDenyButton:true,confirmButtonText:"Import",denyButtonText:"Delete Online"});
+      if(operation.isConfirmed){
+        const payload=await onlineProgress("Importing view…",()=>online.getRecord("views",selectedRecord));
+        const imported=importNamedViewsJson(payload);
+        if(!imported.ok)throw Error(imported.error);
+        await onlineNotice(imported.imported?"View imported":"View not imported",imported.imported?selectedRecord.name+" saved locally. Online record unchanged.":imported.skipped?"A matching local view already exists.": "Local collection is full or the view is invalid.",imported.imported?"success":"info");
+      }else if(operation.isDenied){
+        const confirm=await gpsDialog({title:"Delete online view?",text:"Delete "+selectedRecord.name+" from the Online Navigation Library? Local views are unchanged.",showCancelButton:true,confirmButtonText:"Delete"});
+        if(confirm.isConfirmed){
+          await onlineProgress("Deleting online view…",()=>online.deleteRecord("views",selectedRecord.id));
+          await onlineNotice("Online deletion acknowledged","Local views are unchanged. Online listings may take time to update.","success");
+        }
+      }
+    }catch(error){await onlineNotice("Online operation not completed",error.message,"error");}
+    showInfo();
   });
   fileInput.addEventListener("change",async()=>{
     const file=fileInput.files?.[0]; fileInput.value="";
@@ -1942,7 +1987,7 @@ function bindInfoSavedViews() {
       response=await gpsDialog({title:value==="save"?"Save current map view":"Rename saved view",input:"text",
         inputValue:value==="save"?"View "+(snapshot.views.length+1):selected.name,
         inputAttributes:{maxlength:"40"},showCancelButton:true,
-        inputValidator:v=>!v.trim()?"Enter a view name":undefined});
+        inputValidator:v=>!v.trim()?"Enter a view name":duplicateViewName(snapshot.views,v,value==="rename"?index:null)?"A saved view with this name already exists. Choose another name or use Replace.":undefined});
     } else if (value==="replace" || value==="delete") {
       response=await gpsDialog({title:value==="replace"?"Replace saved view?":"Delete saved view?",
         text:value==="replace"?"Overwrite "+selected.name+" with the current map center and zoom?":"Delete "+selected.name+"? The map is unchanged.",
@@ -2167,9 +2212,10 @@ function showInfo() {
               <option value="save">Save current view</option><option value="replace">Replace</option>
               <option value="rename">Rename</option><option value="delete">Delete</option>
             </select>
-            <button type="button" class="info-view-export" id="info-views-export">Export Views JSON</button>
-            <button type="button" class="info-view-export" id="info-views-online-export">Export Online</button>
-            <div class="gpx-picker"><label class="gpx-picker-button" for="info-views-import"><span>Import Views JSON</span><input type="file" id="info-views-import" aria-label="Import Views JSON" aria-describedby="info-views-result"></label></div>
+            <button type="button" class="info-view-export" id="info-views-export">Export All Views to File</button>
+            <button type="button" class="info-view-export" id="info-views-online-export">Export Selected View Online</button>
+            <button type="button" class="info-view-export" id="info-views-online-manage">Manage Online Views</button>
+            <div class="gpx-picker"><label class="gpx-picker-button" for="info-views-import"><span>Import Views from File</span><input type="file" id="info-views-import" aria-label="Import Views from File" aria-describedby="info-views-result"></label></div>
             <div class="gpx-import-result" id="info-views-result" role="status" aria-live="polite"></div>
           </div></details>
           <details class="info-section" id="info-section-settings"><summary>Settings</summary><div class="info-section-body">

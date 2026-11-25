@@ -39,3 +39,14 @@ test('new script is loaded before app and cached; controls present',()=>{
   const app=read('assets/js/app.js');for(const id of ['online-token-set','online-token-clear','info-views-online-export'])assert.ok(app.includes('id="'+id+'"'));
   assert.match(app,/views:\[selected\]/);
 });
+
+test('online list, replacement, conflict and delete use explicit scoped requests',async()=>{
+ api.setToken(token);
+ const m={...record,createdAt:'2026-11-25T00:00:00Z'};
+ const response=(data,status)=>new Response(JSON.stringify(data),{status});
+ assert.deepEqual(await api.listRecords('views',async(url,o)=>{assert.equal(o.method,'GET');return response({records:[m]},200);}),[m]);
+ await assert.rejects(api.exportRecord('views',payload,async()=>response({error:'name_conflict',records:[m]},409)),e=>e.code==='name_conflict'&&e.records[0].id===m.id);
+ assert.deepEqual(await api.replaceRecord('views',m,payload,async(url,o)=>{assert.equal(o.method,'PUT');assert.ok(url.endsWith(m.id+'?checksum='+m.checksum));return response(m,200);}),m);
+ assert.equal(await api.deleteRecord('views',m.id,async(url,o)=>{assert.equal(o.method,'DELETE');return new Response(null,{status:204});}),true);
+ api.signOut();
+});
