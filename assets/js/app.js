@@ -1279,7 +1279,7 @@ function bindGpsInstrumentPosition(instrument, chart, storage, viewport) {
     event.preventDefault();event.stopPropagation();
     const p=instrument.getBoundingClientRect();
     drag={id:event.pointerId,x:event.clientX,y:event.clientY,left:p.left,top:p.top,moved:false};
-    handle.setPointerCapture(event.pointerId);
+    try { handle.setPointerCapture(event.pointerId); } catch (_) { drag=null;return; }
     instrument.classList.add("gps-instrument-dragging");
   });
   handle.addEventListener("pointermove",event=>{
@@ -1309,7 +1309,8 @@ function bindGpsInstrumentPosition(instrument, chart, storage, viewport) {
   }
   reflow();
   return {reflow,reset(){
-    drag=null;position=null;dx=dy=0;
+    const id=drag?.id;drag=null;position=null;dx=dy=0;
+    if(id!==undefined && handle.hasPointerCapture?.(id))handle.releasePointerCapture(id);
     instrument.classList.remove("gps-instrument-dragging");
     instrument.style.transform="";
     try{storage().removeItem(key);}catch(_){}
