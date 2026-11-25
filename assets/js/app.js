@@ -1781,6 +1781,65 @@ function bindInfoSavedViews() {
   redraw();
 }
 
+let mapLibraryOperation=null;
+function cancelMapLibrary() {
+  mapLibraryOperation?.abort();
+  mapLibraryOperation=null;
+}
+function bindInfoMapLibrary() {
+  const library=globalThis.GpsMapLibrary;
+  const el=id=>document.getElementById(id);
+  const load=el("map-library-load"), select=el("map-library-select"), download=el("map-library-download");
+  const cancel=el("map-library-cancel"), status=el("map-library-status"), progress=el("map-library-progress");
+  let entries=[];
+  const ready=()=>{load.disabled=false;select.disabled=!entries.length;download.disabled=!entries.length;cancel.hidden=true;};
+  const start=()=>{
+    cancelMapLibrary();
+    const controller=new AbortController();
+    mapLibraryOperation=controller;
+    load.disabled=select.disabled=download.disabled=true;cancel.hidden=false;
+    return controller;
+  };
+  const active=controller=>mapLibraryOperation===controller && !controller.signal.aborted;
+  const finish=controller=>{if(mapLibraryOperation===controller){mapLibraryOperation=null;ready();}};
+  cancel.onclick=()=>{cancelMapLibrary();progress.hidden=true;status.textContent="Cancelled — no map installed";ready();};
+  load.onclick=async()=>{
+    const controller=start();entries=[];select.replaceChildren();progress.hidden=true;
+    status.textContent="Loading online maps…";
+    try{
+      entries=await library.loadCatalog(controller.signal);
+      if(!active(controller)) return;
+      for(const entry of entries) select.add(new Option(entry.name+" · "+formatSize(entry.size),entry.id));
+      status.textContent="Select a map to download for offline use.";
+    }catch(error){if(active(controller))status.textContent="Map library unavailable. Check connection and retry.";}
+    finally{finish(controller);}
+  };
+  download.onclick=async()=>{
+    const entry=entries.find(item=>item.id===select.value);
+    if(!entry || mapLibraryOperation) return;
+    const controller=start();
+    progress.max=entry.size;progress.value=0;progress.hidden=false;
+    status.textContent="Downloading "+entry.name+"…";
+    try{
+      const file=await library.download(entry,{
+        signal:controller.signal,
+        onProgress:bytes=>{if(active(controller)){progress.value=bytes;status.textContent="Downloading "+Math.floor(bytes/entry.size*100)+"% ("+formatSize(bytes)+" of "+formatSize(entry.size)+")";}},
+        onVerify:()=>{if(active(controller))status.textContent="Verifying SHA-256 checksum…";}
+      });
+      if(!active(controller)) return;
+      // Installation is a separate non-cancellable local storage operation.
+      mapLibraryOperation=null;
+      Swal.close();showLoader();
+      await saveMap(file,entry.name);
+    }catch(error){
+      if(active(controller)){
+        progress.hidden=true;
+        status.textContent=(error?.message || "Map download failed")+" — no map installed; retry when connected.";
+      }
+    }finally{finish(controller);}
+  };
+  ready();
+}
 function showInfo() {
   Swal.fire({
     customClass: {
@@ -1796,6 +1855,15 @@ function showInfo() {
           <div class="info-setting-row"><label for="info-map-action">Map actions</label><select id="info-map-action"><option value="">Map actions</option><option value="delete">Delete selected map</option></select></div>
           <div id="info-overlays" hidden></div>
           <div class="gpx-picker"><label class="gpx-picker-button" for="info-map-import-file"><span>Import Map</span><input type="file" id="info-map-import-file" aria-label="Import Map"></label></div>
+          <div class="track-saved-manager">
+            <label for="map-library-select">Online Map Library</label>
+            <button type="button" id="map-library-load">Load online maps</button>
+            <select id="map-library-select" disabled aria-label="Select online map"></select>
+            <button type="button" id="map-library-download" disabled>Download &amp; Install</button>
+            <progress id="map-library-progress" hidden aria-label="Map download progress"></progress>
+            <button type="button" id="map-library-cancel" hidden>Cancel download</button>
+            <div id="map-library-status" role="status" aria-live="polite">Internet required for download only.</div>
+          </div>
           </div></details>
           <details class="info-section" id="info-section-gps"><summary>GPS &amp; Orientation</summary><div class="info-section-body">
           <div class="info-setting-row"><label for="gpsFollowMode">GPS Follow</label>
@@ -1876,7 +1944,9 @@ function showInfo() {
           </div></details>
         </form>
     `,
+    willClose: cancelMapLibrary,
     didOpen: () => {
+      bindInfoMapLibrary();
       const mapImport = document.getElementById("info-map-import-file");
       mapImport.addEventListener("change", () => {
         const file = mapImport.files?.[0];
