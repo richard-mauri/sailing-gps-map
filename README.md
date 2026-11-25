@@ -1,5 +1,7 @@
-# gpsmap.app
-[https://gpsmap.app](https://gpsmap.app)
+# Sailing GPS Map
+[Open the application](https://gps.themauris.org/) · [User guide](guide.html) · [Administrator guide](ADMIN_GUIDE.md)
+
+Forked from [gpsmap.app](https://gpsmap.app).
 
 A Progressive Web App (PWA) that leverages modern browser technology for viewing custom maps, even when offline.
 
@@ -34,7 +36,7 @@ The 'Add to Home Screen' banner is displayed in Chrome, which allows you to give
 Tapping on the app icon will launch the app in standalone mode, running in its own window, separate from the browser, and hiding standard browser UI elements like the URL bar, etc.
 
 ### Loading Custom Maps & Vector Files
-To load maps, open Info → Maps → Search for saved maps, select a map and choose Import. The manual file picker is no longer offered. Existing map formats and the underlying decoder remain supported.
+To load maps, open Info → Maps → Search for saved maps, select a map and choose Load. The manual file picker is no longer offered. Existing map formats and the underlying decoder remain supported.
 
 - [**PMTiles**](https://docs.protomaps.com/pmtiles/) - a modern single-file archive format for pyramids of tiled data. A pmtiles archive can be hosted on a storage platform like S3, and enables low-cost, zero-maintenance map applications. PMTiles readers use HTTP Range Requests to fetch only the relevant tile or metadata inside a PMTiles archive on-demand. When saved in browser IndexedDB the FileAPISource slice method is used to efficiently load only the relevant data needed without having to load the entire file into memory. The [PMTiles CLI](https://github.com/protomaps/go-pmtiles) can be used to convert [MBTiles](https://github.com/mapbox/mbtiles-spec) into PMTiles archives. There is plenty of open source tooling for generating raster MBTiles ([GDAL](https://gdal.org/drivers/raster/mbtiles.html), [QGIS](https://qgis.org/en/site/forusers/visualchangelog38/index.html#feature-generate-raster-xyz-tiles), [TileMill](https://tilemill-project.github.io/tilemill/)) plus an excellent standalone freemium tool - [MapTiler Desktop](https://www.maptiler.com/desktop/).
 
@@ -71,7 +73,7 @@ Pre-rendered image tiles are still one of the absolute best mapping formats avai
 ### Offline waypoints
 Right-click the chart on Mac or hold it on iPhone to add a named pin. Info → Waypoints offers Create at current position, visibility/category filters, inspection, editing, confirmed deletion and online transfer. Waypoints remain in the current browser origin independently of charts and recorded tracks. Use the Online Navigation Library for backup or transfer; no automatic synchronization.
 
-Manual navigation file import/export controls have been removed. Use Export and Manage saved tracks/waypoints/Views to transfer records. Map file imports remain available.
+Manual navigation file import/export controls have been removed. Use Save and Browse saved tracks/waypoints/views to transfer private records. Map loading uses the public catalog; desktop drag/drop remains supported.
 
 The Info saved-track distance and duration appear directly beneath the selected track.
 
@@ -97,7 +99,7 @@ The circular gauge button in the right-edge map controls shows or hides the enti
 Drag the small grip at the top of the navigation instrument to reposition it. The position is remembered locally, and Settings → Reset Instrument Position restores the original lower-left location. The focused grip also accepts arrow keys.
 
 ### Navigation storage (v1.7.0)
-In Info → Settings, set your individual access token. It remains in page memory only; reload or sign out clears it. Info → Views offers Manage saved views. Choose Export in Saved view actions, or check Save also when saving a new view. Local save completes first; online failure does not remove the local copy. Manage saved views queries the Worker each time; recent additions or deletions may take a minute or longer to appear. Select an online record to import or delete it. Local and online deletion are independent by default. Import is disabled when the selected online view cannot be added locally. When exactly one matching local copy exists, the online deletion confirmation offers an unchecked Also remove loaded copy option. Names are checked without case or surrounding spaces; online export eligibility is checked before confirmation; identical exports are disabled, changed views require explicit replacement. Existing duplicates are not automatically removed. No automatic sync or startup request. Saved Views development checkpoint: v1.7.0-views-complete (not a production release). Waypoint and saved-track online GPX support is included in the development candidate. Select Export or Manage Tracks/Waypoints, or opt into Save also when saving. Local data remains independent and no unsaved recording is uploaded. Combined Worker deployment and Safari acceptance are required.
+In Info → Settings, select Set Access Token for your private saved collection. A token is required for remote Browse, Load, Save and Delete of tracks, waypoints and views; guests can use all loaded records without a token. Public maps can be browsed and loaded by anyone; only the owner publishes or deletes public catalog assets administratively. The token identifies a stable user ID; remote access is owner-scoped and no admin-wide app token exists. Reload or Sign Out clears the token without removing loaded records. Use Save or Save also and Browse saved in each section; changed same-name saves require explicit Replace. No automatic synchronization; recent changes may take a minute or longer to appear. See [user guide](guide.html) and [administrator guide](ADMIN_GUIDE.md).
 
 Local deletion offers an unchecked Also delete saved copy option only when a unique matching online record has been verified. If selected, online deletion is acknowledged before the local copy is removed; local-only deletion remains available offline.
 
@@ -111,7 +113,3 @@ Settings → Save by default is off initially and persists per browser. With a s
 
 Current UI vocabulary (supersedes earlier terminology): Load creates or updates a browser record; Save creates or updates a remote record; Show/Hide affect visibility only; Remove affects loaded records; Delete affects saved records. Loaded collections have Loaded … actions and Browse saved … opens the separate saved collection with Load and Delete. Save also and Save by default retain their existing semantics. Routine UI avoids online/browser/library and Import/Export. Replacement remains explicitly confirmed with Replace. Public saved maps offer Load, never Delete or Save. Internal identifiers, formats and storage keys are unchanged.
 
-
-### Load/Save terminology (current candidate)
-
-Current UI vocabulary (supersedes earlier terminology): Load creates or updates a browser record; Save creates or updates a remote record; Show/Hide affect visibility only; Remove affects loaded records; Delete affects saved records. Loaded collections have Loaded … actions and Browse saved … opens the separate saved collection with Load and Delete. Save also and Save by default retain their existing semantics. Routine UI avoids online/browser/library and Import/Export. Replacement remains explicitly confirmed with Replace. Public saved maps offer Load, never Delete or Save. Internal identifiers, formats and storage keys are unchanged.

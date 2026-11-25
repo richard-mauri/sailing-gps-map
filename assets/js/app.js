@@ -2574,7 +2574,7 @@ function showInfo() {
     showCloseButton: true,
     showConfirmButton: false,
     showCancelButton: false,
-    footer: `<div class="info-learn-footer"><a class="gps-dialog-button info-learn-more" href="https://github.com/richard-mauri/sailing-gps-map" target="_blank" rel="noopener noreferrer">Learn More</a><span style='font-size:smaller;'><i>Maps made available through this app are provided for informational and planning purposes only. Not responsible for the misuse or misrepresentation of any maps or this app.</i></span></div>`
+    footer: `<div class="info-learn-footer"><a class="gps-dialog-button info-learn-more" href="./guide.html" target="_blank" rel="noopener noreferrer">Learn More</a><span style='font-size:smaller;'><i>Maps made available through this app are provided for informational and planning purposes only. Not responsible for the misuse or misrepresentation of any maps or this app.</i></span></div>`
   });
 }
 

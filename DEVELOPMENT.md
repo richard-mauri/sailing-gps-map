@@ -343,3 +343,7 @@ Safari acceptance: inspect each loaded selector and action menu; Browse saved tr
 ### v1.7.0 FINISH — Issue #42 / PR #43
 
 Owner FINISH authorizes MINOR 1.6.0 → 1.7.0 for authenticated navigation storage and waypoint relocation. Pre-version exact head c26ce766895591ec41c012666079e32d701a6ece passed push CI 45714883787 and PR CI 45714894927. Synchronize app.version, version assertion and app.js cache revision 11.25.26.19. Final CI and merge evidence recorded in PR #43. Final Safari acceptance not separately reported; owner authorized FINISH. Existing Worker 229812ba and configuration unchanged. No tag, release or separate deployment authorized.
+
+## User guide and access policy — Issue #44
+
+Verify Info → Learn More opens guide.html in a new tab without closing Info or stopping GPS/recording; check section links, application and GitHub links, responsive appearance and offline reopening after service-worker installation. Run existing CI and check public map/guest local access and authenticated owner isolation using existing tests. New preview origins may not permit private API access; do not modify CORS for guide review. Use production or separately authorized synthetic testing for live authentication; no Worker deployment for this change. See [ADMIN_GUIDE.md](ADMIN_GUIDE.md) for credential provisioning and rotation. Expected PATCH 1.7.0 → 1.7.1 at FINISH; development cache app 11.25.26.20, guide 11.25.26.1. No credentials or private records committed.

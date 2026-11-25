@@ -1318,3 +1318,16 @@ test('Saved Views accepts imports beyond eight and enforces 100 without eviction
 test("navigation collection selectors explicitly identify local records",()=>{
  for(const [id,label] of [["track-saved-select","Loaded tracks"],["waypoint-select","Loaded waypoints"],["info-view-select","Loaded views"]])assert.ok(appSource.includes('<label for="'+id+'">'+label+'</label>'));
 });
+
+
+test('Learn More opens the self-contained offline guide without replacing the app', () => {
+  const fs = require('node:fs');
+  const guide = fs.readFileSync('guide.html', 'utf8');
+  const sw = fs.readFileSync('service-worker.js', 'utf8');
+  assert.match(appSource, /href="\.\/guide\.html" target="_blank" rel="noopener noreferrer">Learn More/);
+  assert.match(sw, /url: 'guide\.html', revision:/);
+  assert.match(guide, /https:\/\/github\.com\/richard-mauri\/sailing-gps-map/);
+  assert.match(guide, /href="\.\/index\.html"/);
+  const ids = new Set([...guide.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
+  for (const m of guide.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.has(m[1]), 'missing anchor '+m[1]);
+});
