@@ -6,7 +6,8 @@
 })(globalThis,function(){
   "use strict";
   const ORIGIN="https://sailing-map-library.richard-ernest-mauri.workers.dev";
-  const TYPES=new Set(["views"]);
+  const TYPES=new Set(["views","waypoints","tracks"]);
+  const limit=type=>type==="tracks"?2000000:65536;
   let token="", pending=false;
   function setToken(value){
     if(typeof value!=="string" || !/^[a-f0-9]{64}$/.test(value.trim())) return false;
@@ -23,17 +24,17 @@
     if(!TYPES.has(type))throw Error("Unsupported navigation type");
     if(!token)throw Error("Set an Online Library access token in Settings first");
     if(pending)throw Error("An online operation is already in progress");
-    if(payload!==undefined && (typeof payload!=="string" || new TextEncoder().encode(payload).byteLength>65536))throw Error("Invalid or oversized export");
+    if(payload!==undefined && (typeof payload!=="string" || new TextEncoder().encode(payload).byteLength>limit(type)))throw Error("Invalid or oversized export");
     pending=true;
     const writing=method!=="GET";
     try{
       let response;
-      try{response=await fetcher(ORIGIN+"/navigation/v1/"+type+path,{method,mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",headers:{"Authorization":"Bearer "+token,...(payload!==undefined?{"Content-Type":"application/json"}:{})},...(payload!==undefined?{body:payload}:{})});}
+      try{response=await fetcher(ORIGIN+"/navigation/v1/"+type+path,{method,mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",headers:{"Authorization":"Bearer "+token,...(payload!==undefined?{"Content-Type":type==="views"?"application/json":"application/gpx+xml"}:{})},...(payload!==undefined?{body:payload}:{})});}
       catch(_){throw Error(writing?"No confirmation received. Export or change may have succeeded; do not retry blindly.":"Could not reach Online Library.");}
       if(response.status===401){token="";throw Error("Access token rejected. Enter it again in Settings.");}
       if(response.status===409){
         const data=await response.json();
-        const messages={identical:"This view is already saved online.",name_conflict:"This name already exists online.",duplicate_names:"Multiple records use this name. Delete unwanted duplicates before replacing.",record_changed:"The online record changed. Reload before replacing."};
+        const messages={identical:"This record is already saved online.",name_conflict:"This name already exists online.",duplicate_names:"Multiple records use this name. Delete unwanted duplicates before replacing.",record_changed:"The online record changed. Reload before replacing."};
         const error=Error(messages[data.error]||"Online record conflict.");
         error.code=data.error;
         error.records=Array.isArray(data.records)?data.records.filter(r=>validRecord(r,type)):[];
@@ -59,9 +60,9 @@
     if(!validRecord(record,type))throw Error("Invalid online record");
     return request(type,"GET","/"+record.id,undefined,fetcher,200,async r=>{
       const bytes=await r.arrayBuffer();
-      if(bytes.byteLength>65536)throw Error("Online view too large");
+      if(bytes.byteLength>65536)throw Error("Online record too large");
       const hash=Array.from(new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
-      if(hash!==record.checksum)throw Error("Online view changed. Reload the list.");
+      if(hash!==record.checksum)throw Error("Online record changed. Reload the list.");
       return new TextDecoder("utf-8",{fatal:true}).decode(bytes);
     });
   }

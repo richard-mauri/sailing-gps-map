@@ -32,7 +32,7 @@ test('rejects unauthorized, unsupported and malformed requests without writes',a
   for(const [opts,status] of [
     [{auth:null},401],[{auth:'c'.repeat(64)},401],
     [{headers:{Origin:'https://evil.example'}},403],
-    [{path:'/navigation/v1/tracks'},404],[{path:'/navigation/v1/waypoints'},404],
+    [{path:'/navigation/v1/unknown'},404],[{path:'/navigation/v1/waypoints'},415],
     [{path:'/navigation/views'},404],[{path:'/navigation/v1/views/abc'},404],
     [{method:'PATCH'},405],[{method:'DELETE'},405],
     [{headers:{'Content-Type':'text/plain'}},415],
@@ -110,4 +110,31 @@ test('list, duplicate, replace, retrieve and delete are owner scoped',async()=>{
  assert.equal((await (await post(env,{method:'GET'})).json()).records.length,1);
  assert.equal((await post(env,{path,method:'DELETE'})).status,204);
  assert.equal((await post(env,{path,method:'GET'})).status,404);
+});
+
+const gpxRoot='<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="Sailing GPS Map">';
+const time='<time>2026-01-01T00:00:00.000Z</time>';
+const trk=gpxRoot+'<trk><name>Track A</name><trkseg><trkpt lat="38" lon="-122">'+time+'</trkpt></trkseg></trk></gpx>';
+const wpt=gpxRoot.replace('<gpx ','<gpx xmlns:sgm="urn:sailing-gps-map:waypoints:1" ')+'<wpt lat="38" lon="-122">'+time+'<name>Pin &amp; A</name><desc>Note</desc><sym>Anchor</sym><type>Anchorage</type><extensions><sgm:id>test-id</sgm:id></extensions></wpt></gpx>';
+test('both GPX types round trip, reject duplicates, replace and isolate owners',async()=>{
+ for(const [type,body] of [['tracks',trk],['waypoints',wpt]]){
+  const {env}=setup(),base='/navigation/v1/'+type,headers={'Content-Type':'application/gpx+xml'};
+  const req=(opts={})=>post(env,{path:base,body,headers,...opts});
+  const created=await req();assert.equal(created.status,201);const m=await created.json();
+  assert.equal(m.format,'gpx');assert.equal(m.checksum,hash(body));
+  const path=base+'/'+m.id;assert.equal(await (await req({path,method:'GET'})).text(),body);
+  assert.equal((await req({path,method:'GET',auth:other})).status,404);
+  assert.equal((await (await req()).json()).error,'identical');
+  const changed=body.replace('lat="38"','lat="39"');
+  assert.equal((await req({body:changed})).status,409);
+  assert.equal((await req({path:path+'?checksum='+m.checksum,method:'PUT',body:changed})).status,200);
+  assert.equal((await req({path,method:'DELETE'})).status,204);
+ }
+});
+test('GPX rejects wrong type, DTD, malformed XML, mixed objects and invalid coordinates',async()=>{
+ const {env,writes}=setup();
+ for(const body of [wpt,'<!DOCTYPE gpx>'+trk,trk.replace('</trk>','</wpt>'),trk.replace('lat="38"','lat="91"'),trk.replace('</gpx>','<wpt/></gpx>'),trk.replace('Track A','&unknown;')]){
+  assert.equal((await post(env,{path:'/navigation/v1/tracks',headers:{'Content-Type':'application/gpx+xml'},body})).status,400);
+ }
+ assert.equal(writes.length,0);
 });

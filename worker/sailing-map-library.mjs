@@ -14,15 +14,93 @@ const MAPS = {
   }
 };
 
-// Navigation API: export-first; only the views adapter is enabled.
+// Navigation API: shared authenticated dispatcher and native record adapters.
 const encoder = new TextEncoder();
 const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 async function digest(bytes) {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
 }
+
+// Bounded, deliberately narrow XML parser for our native single-record GPX.
+// No DTD, external entities, processing instructions or arbitrary extensions.
+function parseNativeGpx(bytes,type) {
+  let xml=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  xml=xml.replace(/^\s*<\?xml version="1\.0" encoding="UTF-8"\?>/,'');
+  const fail=()=>{throw Error('Invalid GPX');};
+  const decode=s=>s.replace(/&(?:amp|lt|gt|quot|apos|#13);|&/g,m=>{
+    const entities={'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&apos;':"'",'&#13;':'\r'};
+    if(!Object.hasOwn(entities,m))fail();return entities[m];
+  });
+  if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/u.test(xml))fail();
+  const stack=[], roots=[];
+  let pos=0,count=0;
+  while(pos<xml.length){
+    if(xml[pos]!=='<'){
+      let end=xml.indexOf('<',pos);if(end<0)end=xml.length;
+      const t=decode(xml.slice(pos,end));
+      if(stack.length)stack.at(-1).text+=t;else if(t.trim())fail();
+      pos=end;continue;
+    }
+    const end=xml.indexOf('>',pos);if(end<0)fail();
+    const tag=xml.slice(pos+1,end);pos=end+1;
+    if(tag.startsWith('/')){
+      if(!stack.length||stack.pop().name!==tag.slice(1))fail();continue;
+    }
+    const head=/^([a-zA-Z][\w:-]*)([\s\S]*)$/.exec(tag);if(!head||++count>10020||stack.length>=6)fail();
+    const attrs=Object.create(null);let rest=head[2];const self=rest.endsWith('/');if(self)rest=rest.slice(0,-1);
+    while(rest.trim()){
+      const a=/^\s+([a-zA-Z][\w:-]*)="([^"<]*)"/.exec(rest);
+      if(!a||Object.hasOwn(attrs,a[1]))fail();attrs[a[1]]=decode(a[2]);rest=rest.slice(a[0].length);
+    }
+    const node={name:head[1],attrs,children:[],text:''};
+    (stack.length?stack.at(-1).children:roots).push(node);if(!self)stack.push(node);
+  }
+  if(stack.length||roots.length!==1)fail();
+  const root=roots[0], ns='http://www.topografix.com/GPX/1/1';
+  const structure=(n,name,attrs,children)=>{
+    if(!n||n.name!==name||Object.keys(n.attrs).some(k=>!attrs.includes(k))||n.text.trim()||
+      n.children.some(c=>!children.includes(c.name)))fail();
+  };
+  const leaf=(n,name,max,required=true)=>{
+    if(!n||n.name!==name||Object.keys(n.attrs).length||n.children.length||n.text.length>max||(required&&!n.text.trim()))fail();return n.text;
+  };
+  const coords=n=>{
+    const num=s=>typeof s==='string'&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)?Number(s):NaN;
+    const lat=num(n.attrs.lat),lon=num(n.attrs.lon);if(!Number.isFinite(lat)||Math.abs(lat)>90||!Number.isFinite(lon)||Math.abs(lon)>180)fail();return [lat,lon];
+  };
+  const time=n=>{const s=leaf(n,'time',30);const t=Date.parse(s);if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(s)||!Number.isFinite(t)||new Date(t).toISOString().replace(/\.000Z$/,'Z')!==s.replace(/(?:\.0{1,3})?Z$/,'Z').replace(/\.(\d{1,2})Z$/,(_,n)=>'.'+n.padEnd(3,'0')+'Z'))fail();return t;};
+  structure(root,'gpx',['xmlns','xmlns:sgm','version','creator'],[type==='waypoints'?'wpt':'trk']);
+  if(root.attrs.xmlns!==ns||root.attrs.version!=='1.1'||root.attrs.creator!=='Sailing GPS Map'||root.children.length!==1)fail();
+  const item=root.children[0];
+  if(type==='waypoints'){
+    if(root.attrs['xmlns:sgm']!=='urn:sailing-gps-map:waypoints:1')fail();
+    structure(item,'wpt',['lat','lon'],['time','name','desc','sym','type','extensions']);
+    const [t,n,d,s,c,e]=item.children;if(item.children.length!==6)fail();
+    structure(e,'extensions',[],['sgm:id']);if(e.children.length!==1)fail();
+    const id=leaf(e.children[0],'sgm:id',80);if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id))fail();
+    const category=leaf(c,'type',80);if(!['Anchorage','Fishing spot','Hazard','Marina','General waypoint'].includes(category))fail();
+    return {name:leaf(n,'name',80),coords:coords(item),time:time(t),notes:leaf(d,'desc',1000,false),symbol:leaf(s,'sym',80),category};
+  }
+  structure(item,'trk',[],['name','trkseg']);if(item.children.length!==2)fail();
+  const name=leaf(item.children[0],'name',60),seg=item.children[1];
+  structure(seg,'trkseg',[],['trkpt']);if(!seg.children.length||seg.children.length>5000)fail();
+  let previous=0;const points=seg.children.map(p=>{
+    structure(p,'trkpt',['lat','lon'],['time']);if(p.children.length!==1)fail();
+    const t=time(p.children[0]);if(t<=0||t<previous)fail();previous=t;return [...coords(p),t];
+  });
+  return {name,points};
+}
+function sameGpx(a,b,type){
+  const x=parseNativeGpx(a,type),y=parseNativeGpx(b,type);
+  x.name=normalizedName(x.name);y.name=normalizedName(y.name);
+  return JSON.stringify(x)===JSON.stringify(y);
+}
+
 const adapters = Object.freeze({
+  waypoints:{contentType:'application/gpx+xml',format:'gpx',version:1,limit:65536,validate:bytes=>parseNativeGpx(bytes,'waypoints').name.trim(),same:(a,b)=>sameGpx(a,b,'waypoints')},
+  tracks:{contentType:'application/gpx+xml',format:'gpx',version:1,limit:2000000,validate:bytes=>parseNativeGpx(bytes,'tracks').name.trim(),same:(a,b)=>sameGpx(a,b,'tracks')},
   views: {
-    contentType: 'application/json', format: 'json', version: 1, limit: 65536,
+    contentType: 'application/json', format: 'json', version: 1, limit: 65536, same:sameView,
     validate(bytes) {
       const data = JSON.parse(new TextDecoder('utf-8', {fatal: true, ignoreBOM: false}).decode(bytes));
       if (!data || data.format !== 'sailing-gps-map-saved-views' || data.version !== 1 ||
@@ -187,7 +265,7 @@ async function navigation(request, env, url) {
     const matches=(await ownedRecords(kv,prefix,type)).filter(m=>normalizedName(m.name)===normalizedName(name));
     if(request.method==='POST' && matches.length){
       const existing=matches.length===1?await verifiedRecord(kv,prefix+matches[0].id,adapter,type,matches[0].id):null;
-      return reply({error:matches.length>1?'duplicate_names':existing && sameView(existing.value,bytes)?'identical':'name_conflict',records:matches},409);
+      return reply({error:matches.length>1?'duplicate_names':existing && adapter.same(existing.value,bytes)?'identical':'name_conflict',records:matches},409);
     }
     if(request.method==='PUT'){
       const previous=await verifiedRecord(kv,key,adapter,type,id);
@@ -195,7 +273,7 @@ async function navigation(request, env, url) {
       if(normalizedName(previous.m.name)!==normalizedName(name) || matches.some(m=>m.id!==id))
         return reply({error:'duplicate_names',records:matches},409);
       if(url.searchParams.get('checksum')!==previous.m.checksum)return reply({error:'record_changed'},409);
-      if(sameView(previous.value,bytes))return reply({error:'identical',records:[previous.m]},409);
+      if(adapter.same(previous.value,bytes))return reply({error:'identical',records:[previous.m]},409);
     }
     const recordId=id||crypto.randomUUID();
     const metadata = {id:recordId,type,name,format:adapter.format,version:adapter.version,createdAt:new Date().toISOString(),size:bytes.byteLength,checksum:await digest(bytes)};
