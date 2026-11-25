@@ -58,16 +58,19 @@ test("library UI only installs after verified download; cancellation and failure
   const start=source.indexOf("let mapLibraryOperation=null;"),end=source.indexOf("function showInfo()",start);
   const elements={};
   const element=id=>elements[id]??=( {value:"noaa",replaceChildren(){},add(){}} );
-  let saved=0,mode="success",resolve,matched=false;
+  let saved=0,mode="success",resolve,downloadStarted,matched=false;
   const context={AbortController,mapStore:{},document:{getElementById:element},Option:function(){},formatSize:String,Swal:{close(){}},showLoader(){},
     saveMap:async(file,name,url)=>{assert.equal(url,undefined);saved++;},
-    GpsMapLibrary:{findInstalled:async()=>new Set(matched?["noaa"]:[]),loadCatalog:async()=>[entry("noaa")],download:async()=>{if(mode==="error")throw Error("network");if(mode==="pending")return new Promise(r=>{resolve=r;});return {name:"map.pmtiles"};}}};
+    GpsMapLibrary:{findInstalled:async()=>new Set(matched?["noaa"]:[]),loadCatalog:async()=>[entry("noaa")],download:async()=>{if(mode==="error")throw Error("network");if(mode==="pending")return new Promise(r=>{resolve=r;downloadStarted();});return {name:"map.pmtiles"};}}};
   vm.runInNewContext(source.slice(start,end)+";bindInfoMapLibrary();",context);
   await element("map-library-load").onclick();
   await element("map-library-download").onclick();assert.equal(saved,1);
   mode="error";await element("map-library-download").onclick();assert.equal(saved,1);
-  mode="pending";const p=element("map-library-download").onclick();
-  await Promise.resolve();
+  mode="pending";
+  const started=new Promise(r=>{downloadStarted=r;});
+  const p=element("map-library-download").onclick();
+  await started;
+  assert.equal(typeof resolve,"function");
   element("map-library-cancel").onclick();resolve({name:"map.pmtiles"});await p;assert.equal(saved,1);
   matched=true;await element("map-library-load").onclick();assert.equal(element("map-library-download").disabled,true);
   await element("map-library-download").onclick();assert.equal(saved,1);
