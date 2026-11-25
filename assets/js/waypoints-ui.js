@@ -113,7 +113,7 @@
     const result = await gpsDialog({
       titleText: w.name,
       html: '<div class="waypoint-editor"><p id="wp-detail"></p><p id="wp-created"></p><p id="wp-description"></p>' +
-        '<button type="button" id="wp-export">Export to local</button><button type="button" id="wp-move">Move waypoint</button></div>',
+        '<button type="button" id="wp-move">Move waypoint</button></div>',
       showCancelButton: true, showDenyButton: true, showCloseButton: true,
       confirmButtonText: "Edit", denyButtonText: "Delete", cancelButtonText: "Close",
       didOpen: () => {
@@ -122,9 +122,6 @@
         popup.querySelector("#wp-created").textContent = "Created: " + w.created;
         popup.querySelector("#wp-description").textContent = w.notes;
         popup.querySelector("#wp-move").onclick = () => {Swal.close();moveWaypoint(w.id);};
-        popup.querySelector("#wp-export").onclick = () => {
-          if (!download([w], w.name)) Swal.showValidationMessage("GPX export unavailable");
-        };
       }
     });
     if (result.isConfirmed) return edit(null, id);
@@ -177,28 +174,11 @@
     map.panTo([w.lat,w.lon],{animate:false});
   }
 
-  function download(records, name) {
-    const xml = W.toGpx(records);
-    if (!xml) return false;
-    let url;
-    try {
-      const blob = new Blob([xml], {type: "application/gpx+xml"});
-      url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url; link.download = filenameForSavedTrack(name);
-      link.style.display = "none"; document.body.appendChild(link);
-      link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      return true;
-    } catch (_) { if (url) URL.revokeObjectURL(url); return false; }
-  }
   function bindInfo() {
     reload();
     const select = document.getElementById("waypoint-select");
     const visibility = document.getElementById("waypoint-filter");
     const action = document.getElementById("waypoint-action");
-    const fileInput = document.getElementById("waypoint-import-file");
-    const importResult = document.getElementById("waypoint-import-result");
     const status = document.getElementById("waypoint-status");
     const autoShow = document.getElementById("waypoint-auto-show");
     if (autoShow) {
@@ -217,9 +197,8 @@
       if (state.records.some(w => w.id === chosen)) select.value = chosen;
       select.disabled = !state.records.length;
       for (const option of action.options) {
-        option.disabled = !state.ok || (["inspect", "move", "export-one", "export-all", "export-online"].includes(option.value) && !state.records.length);
+        option.disabled = !state.ok || (["inspect", "move", "export-online"].includes(option.value) && !state.records.length);
       }
-      fileInput.disabled = !state.ok;
       status.textContent = state.ok ? state.records.length + (state.records.length===1?" locally saved waypoint":" locally saved waypoints") : state.error;
     };
     for (const [key, cat] of Object.entries(W.categories)) visibility.add(new Option(cat.label, key));
@@ -238,29 +217,8 @@
       } else if (value === "inspect") inspect(select.value);
       else if(value==="move") moveWaypoint(select.value);
       else if(value==="export-online"){const r=W.read(localStorage).records.find(w=>w.id===select.value);if(r)exportGpxOnline(onlineAdapter(),r);}
-      else if (value === "export-all" || value === "export-one") {
-        const latest = W.read(localStorage);
-        const records = value === "export-all" ? latest.records : latest.records.filter(w => w.id === select.value);
-        if (!latest.ok || !download(records, value === "export-all" ? "waypoints" : records[0]?.name)) status.textContent = "GPX export unavailable";
-      }
     };
     document.getElementById("waypoint-online-manage").onclick=()=>manageGpxOnline(onlineAdapter());
-    fileInput.onchange = async () => {
-      const file = fileInput.files?.[0]; fileInput.value = "";
-      if (!file) return;
-      importResult.textContent = "Importing GPX…";
-      if (file.size > W.MAX_BYTES || !/\.gpx$/i.test(file.name)) {
-        importResult.textContent = "Choose a GPX file no larger than 2 MB"; return;
-      }
-      try {
-        const parsed = W.parseGpx(await file.text());
-        if (parsed.error) { importResult.textContent = parsed.error; return; }
-        const result = W.merge(localStorage, W.read(localStorage), parsed.records, parsed.rejected);
-        if (result.ok) { state = {ok: true, records: result.records}; refresh(); update(); }
-        importResult.textContent = (result.ok ? "" : result.error + " · ") +
-          "Imported " + result.imported + ", skipped " + result.skipped + ", rejected " + result.rejected;
-      } catch (_) { importResult.textContent = "Could not import GPX; existing waypoints preserved"; }
-    };
     update();
   }
   // Leaflet contextmenu is used only for mouse input. Touch holds are tracked

@@ -119,10 +119,10 @@ test("mark requires a live in-range GPS fix, not center", () => {
   assert.equal(W.currentPosition(true,fix,1000,62000,60000),null);
   assert.equal(W.currentPosition(true,{latlng:{lat:91,lng:0}},1000,2000,60000),null);
 });
-test("UI and offline wiring preserve track import and separate waypoint controls", () => {
+test("UI and offline wiring preserve separate online navigation controls", () => {
   const read=p=>fs.readFileSync(path.join(__dirname,"..",p),"utf8");
   const app=read("assets/js/app.js"),ui=read("assets/js/waypoints-ui.js"),html=read("index.html"),sw=read("service-worker.js");
-  for(const id of ["waypoint-select","waypoint-filter","waypoint-action","waypoint-import-file","track-import-file"]) assert.ok(app.includes('id="'+id+'"'));
+  for(const id of ["waypoint-select","waypoint-filter","waypoint-action","waypoint-online-manage","track-online-manage"]) assert.ok(app.includes('id="'+id+'"'));
   assert.match(app,/globalThis\.bindWaypointInfo\?\.\(\)/);
   assert.match(ui,/L\.layerGroup\(\)\.addTo\(map\)/);
   assert.match(ui,/bubblingMouseEvents: false/);
@@ -141,36 +141,14 @@ test('GPX decimal coordinates never use scientific notation', () => {
 });
 
 
-test("waypoint GPX picker is native, independent and retains validation and retry", async () => {
+test("waypoint manual file transfer controls are removed but online GPX adapters remain", () => {
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
-  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
-  const vm=require("node:vm");
-  const input=app.match(/<input\b[^>]*id="waypoint-import-file"[^>]*>/)?.[0];
-  assert.ok(input);
-  assert.match(input,/type="file"/);
-  assert.doesNotMatch(input,/\bhidden\b|display\s*:\s*none/);
-  assert.match(app,/<label class="gpx-picker-button" id="waypoint-import" for="waypoint-import-file"><span>Import waypoint GPX<\/span><input/);
-  assert.doesNotMatch(ui,/fileInput\.click\(/);
-  assert.match(ui,/fileInput.disabled = !state.ok/);
-  assert.match(css,/\.gpx-picker input\[type="file"\].*min-height: 44px/);
-  const start=ui.indexOf("fileInput.onchange = async");
-  const end=ui.indexOf("\n    update();",start);
-  assert.ok(start>=0 && end>start);
-  const calls=[], fileInput={files:[],value:""}, importResult={textContent:""};
-  const context={fileInput,importResult,localStorage:{},state:{},refresh(){},update(){},
-    W:{MAX_BYTES:2000000,parseGpx(xml){calls.push(xml);return {records:[],rejected:0};},read(){return {ok:true,records:[]};},merge(){return {ok:true,records:[],imported:0,skipped:1,rejected:0};}}};
-  vm.runInNewContext(ui.slice(start,end),context);
-  await fileInput.onchange();
-  assert.equal(calls.length,0);
-  const file={name:"pins.gpx",size:12,text:async()=>"<gpx/>"};
-  for(let i=0;i<2;i++){fileInput.files=[file];fileInput.value="pins.gpx";await fileInput.onchange();assert.equal(fileInput.value,"");}
-  assert.deepEqual(calls,["<gpx/>","<gpx/>"]);
-  assert.match(importResult.textContent,/Imported 0, skipped 1, rejected 0/);
-  fileInput.files=[{name:"big.gpx",size:2000001}];
-  await fileInput.onchange();
-  assert.match(importResult.textContent,/no larger than 2 MB/);
-  assert.equal(calls.length,2);
+  assert.doesNotMatch(app,/id="waypoint-import(?:-file|-result)?"|value="export-one"|value="export-all"/);
+  assert.doesNotMatch(ui,/wp-export|fileInput.onchange|function download\(/);
+  assert.match(ui,/W\.parseGpx\(xml\)/);
+  assert.match(ui,/W\.toGpx\(\[r\]\)/);
+  assert.match(ui,/manageGpxOnline\(onlineAdapter\(\)\)/);
 });
 
 
@@ -308,7 +286,7 @@ test("waypoint relocation saves directly with valid coordinates and retains iden
 });
 test("waypoint relocation controls use temporary draggable marker and guarded chart gestures",()=>{
  const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8"),app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
- for(const label of ["Create at current position","Move waypoint","Export to local","Export all to local","Export to online"])assert.ok(app.includes(label));
+ for(const label of ["Create at current position","Move waypoint","Export to online"])assert.ok(app.includes(label));
  assert.match(ui,/draggable:true/);assert.match(ui,/map.removeLayer\(marker\)/);assert.match(ui,/cancel.onclick=cleanup/);assert.match(ui,/Create online also/);
 });
 
@@ -318,7 +296,7 @@ test("single relocation panel supports direct save and cancel without another co
  const nodes=[];let marker,removed=0,saves=[],position={lat:w.lat,lng:w.lon};
  const make=tag=>({tag,children:[],append(...args){this.children.push(...args);},setAttribute(){},remove(){this.removed=true;}});
  const ctx={W,localStorage:s,state:W.read(s),moving:null,gpsFollowSuspended:false,updateGpsBullseye(){},reload(){ctx.state=W.read(s);},refresh(){},cancelHold(){},report(){},Swal:{close(){}},document:{createElement(tag){const n=make(tag);nodes.push(n);return n;},createTextNode(s){return s;},addEventListener(){},removeEventListener(){}},L:{divIcon(){},marker(){marker={addTo(){return this;},on(){},getLatLng(){return position;}};return marker;},DomEvent:{disableClickPropagation(){},disableScrollPropagation(){}}},map:{wrapLatLng(p){return p;},removeLayer(){removed++;},getContainer(){return {appendChild(){}};},panTo(){}},saveWaypointMove:async(...args)=>saves.push(args)};
- vm.runInNewContext(ui.slice(ui.indexOf("  function moveWaypoint("),ui.indexOf("  function download("))+";globalThis.move=moveWaypoint;",ctx);
+ vm.runInNewContext(ui.slice(ui.indexOf("  function moveWaypoint("),ui.indexOf("  function bindInfo("))+";globalThis.move=moveWaypoint;",ctx);
  ctx.move(w.id);assert.equal(nodes.find(n=>n.tag==="input").checked,false);nodes.find(n=>n.textContent==="Cancel").onclick();assert.equal(saves.length,0);assert.equal(removed,1);
  nodes.length=0;ctx.move(w.id);position={lat:39,lng:-122};nodes.find(n=>n.tag==="input").checked=true;await nodes.find(n=>n.textContent==="Save").onclick();assert.equal(saves.length,1);assert.equal(saves[0][2].lat,39);assert.equal(saves[0][3],true);assert.equal(removed,2);
  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");assert.equal((css.match(/#save-map-button, \.waypoint-move-panel \{/g)||[]).length,2);

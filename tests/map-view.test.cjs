@@ -357,8 +357,8 @@ test("Info is the sole Saved Views interface and retains all actions", () => {
   assert.match(appSource,/function bindInfoSavedViews\(/);
   for (const action of ["go","save","replace","delete"]) assert.ok(appSource.includes('value="'+action+'"'));
   assert.doesNotMatch(appSource,/value="rename"|function renameNamedView\(/);
-  assert.match(appSource,/id="info-views-export"/);
-  assert.match(appSource,/id="info-views-import"/);
+  assert.doesNotMatch(appSource,/id="info-views-export"/);
+  assert.doesNotMatch(appSource,/id="info-views-import"/);
   const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
   assert.doesNotMatch(css,/\.saved-views-toggle|\.saved-views-dialog/);
 });
@@ -826,9 +826,9 @@ test('GPX download uses a Blob and does not change saved data', () => {
   assert.match(appSource, /URL\.createObjectURL\(file\)/);
   assert.match(appSource, /URL\.revokeObjectURL\(url\)/);
   assert.match(appSource, /id="track-show"/);
-  assert.match(appSource, /id="track-export"/);
+  assert.doesNotMatch(appSource, /id="track-export"/);
   assert.match(appSource, /showSaved\.disabled = !hasSaved \|\| trackState !== "idle"/);
-  assert.match(appSource, /exportSaved\.disabled = !hasSaved/);
+  assert.match(appSource, /document.getElementById\("track-export-online"\).disabled = !hasSaved/);
   assert.match(appSource, /isSavedTrackDisplayed\(savedSelect\.value\)/);
 });
 
@@ -901,11 +901,10 @@ test('import GPX parser rejects XML entities and checks original GPX track point
   assert.equal(env.importAPI.importGpxText(valid, 'different').ok, false);
 });
 
-test('GPX import UI and mph SOG are wired to the saved track interface', () => {
-  assert.match(appSource, /id="track-import"/);
-  assert.match(appSource, /id="track-import-file"/);
-  assert.match(appSource, /importFile\.addEventListener\("change"/);
-  assert.match(appSource, /file\.text\(\)/);
+test('online track import UI and mph SOG are wired to the saved track interface', () => {
+  assert.match(appSource, /id="track-online-manage"/);
+  assert.doesNotMatch(appSource, /id="track-import(?:-file)?"/);
+  assert.match(appSource, /manageGpxOnline\(trackOnlineAdapter\(\)\)/);
   assert.match(appSource, /SOG <strong class="gps-panel-speed">—<\/strong> mph/);
   assert.match(appSource, /const GPS_MPH_PER_MPS = 2\.2369362921;/);
 });
@@ -1051,42 +1050,12 @@ test("successful PMTiles import retains existing map and hides loader", async ()
 });
 
 
-test("track GPX picker is a directly accessible native input, not a dropdown action", () => {
-  const input = appSource.match(/<input\b[^>]*id="track-import-file"[^>]*>/)?.[0];
-  assert.ok(input);
-  assert.match(input, /type="file"/);
-  assert.doesNotMatch(input, /\bhidden\b|display\s*:\s*none|\bdisabled\b/);
-  assert.match(appSource, /<label class="gpx-picker-button" id="track-import" for="track-import-file"><span>Import track GPX<\/span><input/);
-  assert.doesNotMatch(appSource, /importFile\.click\(|id="track-import" value="import"/);
-  const handler = appSource.slice(appSource.indexOf('importFile.addEventListener("change"'), appSource.indexOf('savedSelect.addEventListener("change"'));
-  assert.match(handler, /const file = importFile\.files\?\.\[0\]/);
-  assert.match(handler, /importFile\.value = ""/);
-  assert.match(handler, /if \(!file\) return/);
-  assert.match(handler, /importGpxText\(xml, fallback\)/);
-  // The actual handler is exercised for cancellation, a repeated selection,
-  // valid and rejected files, without any saved-track selection requirement.
-  const calls = [], listeners = {};
-  const importFile = {files: [], value: "", addEventListener(name, fn) {listeners[name] = fn;}};
-  const importResult = {textContent: ""}, savedSelect = {value:""};
-  const ctx = {importFile, importResult, savedSelect, importGpxText(xml,name) {calls.push([xml,name]); return {ok:true,name};}, redrawTrack() {calls.push("redraw");}};
-  vm.runInNewContext(handler, ctx);
-  return (async () => {
-    await listeners.change();
-    assert.equal(calls.length, 0);
-    const file = {name:"test.gpx",size:12,text:async()=>"<gpx/>"};
-    for(let i=0;i<2;i++) {
-      importFile.files=[file]; importFile.value="test.gpx";
-      await listeners.change();
-      assert.equal(importFile.value,"");
-    }
-    assert.deepEqual(calls,[["<gpx/>","test"],"redraw","redraw",["<gpx/>","test"],"redraw","redraw"]);
-    assert.equal(importResult.textContent,"Imported track: test");
-    assert.equal(savedSelect.value,"test");
-    importFile.files=[{name:"bad.txt",size:10,text:async()=>{throw Error("must not read");}}];
-    await listeners.change();
-    assert.match(importResult.textContent,/Choose a GPX file/);
-    assert.equal(calls.length,6);
-  })();
+test("track transfers are online-only and map native picker remains available", () => {
+  assert.doesNotMatch(appSource,/id="track-import(?:-file|-result)?"|id="track-export"|bindAction\(exportSaved/);
+  assert.match(appSource,/id="track-online-manage"/);
+  assert.match(appSource,/id="track-export-online"/);
+  assert.match(appSource,/<input\b[^>]*id="info-map-import-file"[^>]*>/);
+  assert.match(appSource,/parseImportedGpx\(xml\)/);
 });
 
 
@@ -1107,7 +1076,7 @@ test("Info selected-track summary is adjacent to selector and independent of dis
   assert.equal(ctx.selected("missing"),"");
   assert.match(appSource, /id="track-saved-select"[^>]*><\/select>\s*<div id="track-selected-summary"/);
   assert.match(appSource, /selectedSummary.textContent = selectedTrackSummary\(savedSelect.value\)/);
-  assert.match(appSource, /id="track-import-result" role="status" aria-live="polite"/);
+  assert.match(appSource, /id="track-online-manage"/);
 });
 
 
@@ -1115,7 +1084,7 @@ test("Info has seven independent initially collapsed sections with all original 
   const info=appSource.slice(appSource.indexOf("function showInfo()"),appSource.indexOf("function showCredits()"));
   const sections=[...info.matchAll(/<details class="info-section" id="info-section-([^"]+)"([^>]*)><summary>([^<]+)<\/summary>([\s\S]*?)<\/details>/g)];
   assert.deepEqual(sections.map(m=>m[1]),["maps","gps","recording","tracks","waypoints","views","settings"]);
-  const expected=[["info-map-select","info-map-action","info-overlays","info-map-import-file"],["gpsFollowMode","map-orientation"],["track-status","recording-action","track-start","track-stop","track-save","track-discard"],["track-saved-select","track-selected-summary","saved-track-action","track-import-file","track-import-result"],["waypoint-filter","waypoint-select","waypoint-action","waypoint-import-file","waypoint-import-result"],["info-view-select","info-view-action","info-views-export","info-views-import","info-views-result"],["wakelockCheckbox","waypoint-auto-show"]];
+  const expected=[["info-map-select","info-map-action","info-overlays","info-map-import-file"],["gpsFollowMode","map-orientation"],["track-status","recording-action","track-start","track-stop","track-save","track-discard"],["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],["waypoint-filter","waypoint-select","waypoint-action","waypoint-online-manage"],["info-view-select","info-view-action","info-views-online-manage","info-views-result"],["wakelockCheckbox","waypoint-auto-show"]];
   for(let i=0;i<sections.length;i++){
     assert.equal(sections[i][2],"","native details has neither open nor mutually exclusive name attribute");
     for(const id of expected[i]) assert.ok(sections[i][4].includes('id="'+id+'"'),id);

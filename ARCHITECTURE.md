@@ -183,3 +183,5 @@ Waypoint relocation uses a temporary draggable Leaflet marker and explicit confi
 Relocation uses one non-modal panel with explicit suite color tokens in both themes, live coordinates, unchecked Save online also, Save and Cancel. Save is the sole relocation confirmation and commits through the unchanged snapshot guard; online replacement confirmation still applies to remote changes. Local collection labels identify browser-only records; no additional online queries.
 
 The relocation surface shares the final dialog ambient gradient rule, both theme-specific glow token declarations, and the dialog border/radius/shadow rule; its own layout rule does not override the shared surface. No relocation behavior changes.
+
+Owner-directed UI simplification: manual navigation file pickers and download actions removed from all three Info sections and waypoint inspection, including their UI event handlers. Native GPX/JSON serialization and validation remain for online export/import. Map archive file input and installation remain unchanged. Local storage remains offline-capable and independent of online storage; online transfer requires network and authentication.

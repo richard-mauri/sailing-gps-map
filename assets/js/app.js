@@ -2053,7 +2053,6 @@ async function manageGpxOnline(adapter){
 function bindInfoSavedViews() {
   const el = id => document.getElementById(id);
   const select=el("info-view-select"), action=el("info-view-action"), result=el("info-views-result");
-  const fileInput=el("info-views-import"), exportButton=el("info-views-export");
   const online=globalThis.NavigationLibrary;
   const redraw = () => {
     const snapshot=readNamedViewsForTransfer();
@@ -2070,13 +2069,11 @@ function bindInfoSavedViews() {
       option.disabled=!snapshot || (option.value==="save" ? entries.length>=SAVED_VIEWS_LIMIT :
         option.value!=="" && (!entries.length || (option.value==="export-online" && online.isPending())));
     }
-    fileInput.disabled=!snapshot; exportButton.disabled=!snapshot || !entries.length;
     const capacity=el("info-views-capacity");
     capacity.hidden=!!snapshot && entries.length<SAVED_VIEWS_LIMIT;
     capacity.textContent=!snapshot ? "Saved Views storage unreadable" : entries.length>=SAVED_VIEWS_LIMIT ? "Saved Views limit reached" : "";
   };
   select.addEventListener("change",()=>{savedViewsCursor=Number(select.value);});
-  exportButton.addEventListener("click",()=>{result.textContent=exportNamedViews() ? "Saved Views export prepared" : "Could not export Saved Views";});
   const exportSelectedOnline=async(savedView=null)=>{
     const savedLocally=!!savedView;
     if(online.isPending()){
@@ -2159,16 +2156,6 @@ function bindInfoSavedViews() {
       }
     }catch(error){await onlineNotice("Online operation not completed",error.message,"error");}
     showInfo();
-  });
-  fileInput.addEventListener("change",async()=>{
-    const file=fileInput.files?.[0]; fileInput.value="";
-    if (!file) return;
-    if (!/\.json$/i.test(file.name) || file.size>65536) {result.textContent="Choose a JSON file no larger than 64 KB";return;}
-    try {
-      const imported=importNamedViewsJson(await file.text());
-      redraw();
-      result.textContent=imported.ok ? "Imported "+imported.imported+", skipped "+imported.skipped+", rejected "+imported.rejected : imported.error;
-    } catch (_) {result.textContent="Could not read Saved Views file";}
   });
   action.addEventListener("change",async()=>{
     const value=action.value; action.value="";
@@ -2375,13 +2362,10 @@ function showInfo() {
               <select id="saved-track-action" aria-label="Saved track actions">
                 <option value="">Saved track actions</option>
                 <option id="track-show" value="show">Show track</option>
-                <option id="track-export" value="export">Export to local</option>
                 <option id="track-export-online" value="export-online">Export to online</option>
                 <option id="track-delete" value="delete">Delete saved track</option>
               </select>
               <div class="gpx-picker">
-              <label class="gpx-picker-button" id="track-import" for="track-import-file"><span>Import track GPX</span><input type="file" id="track-import-file" aria-label="Import track GPX" aria-describedby="track-import-result"></label>
-              <div class="gpx-import-result" id="track-import-result" role="status" aria-live="polite"></div>
               <button type="button" id="track-online-manage">Manage Online Tracks</button>
             </div>
             </div>
@@ -2397,16 +2381,12 @@ function showInfo() {
               <option value="mark">Create at current position</option>
               <option value="inspect">Inspect / edit / delete</option>
               <option value="move">Move waypoint</option>
-              <option value="export-one">Export to local</option>
-              <option value="export-all">Export all to local</option>
               <option value="export-online">Export to online</option>
             </select>
             <div class="gpx-picker">
-              <label class="gpx-picker-button" id="waypoint-import" for="waypoint-import-file"><span>Import waypoint GPX</span><input type="file" id="waypoint-import-file" aria-label="Import waypoint GPX" aria-describedby="waypoint-import-result"></label>
-              <div class="gpx-import-result" id="waypoint-import-result" role="status" aria-live="polite"></div>
               <button type="button" id="waypoint-online-manage">Manage Online Waypoints</button>
             </div>
-            <small>Right-click or hold the chart to add a pin. GPX transfers waypoints between browsers; tracks are separate.</small>
+            <small>Right-click or hold the chart to add a pin. Online waypoints can be imported through Manage Online Waypoints.</small>
           </div></details>
           <details class="info-section" id="info-section-views"><summary>Saved Views</summary><div class="info-section-body">
             <div id="info-views-capacity" role="status"></div>
@@ -2418,9 +2398,7 @@ function showInfo() {
               <option value="delete">Delete</option>
               <option value="export-online">Export to online</option>
             </select>
-            <button type="button" class="info-view-export" id="info-views-export">Export all to local</button>
             <button type="button" class="info-view-export" id="info-views-online-manage">Manage Online Views</button>
-            <div class="gpx-picker"><label class="gpx-picker-button" for="info-views-import"><span>Import Views from File</span><input type="file" id="info-views-import" aria-label="Import Views from File" aria-describedby="info-views-result"></label></div>
             <div class="gpx-import-result" id="info-views-result" role="status" aria-live="polite"></div>
           </div></details>
           <details class="info-section" id="info-section-settings"><summary>Settings</summary><div class="info-section-body">
@@ -2490,10 +2468,7 @@ function showInfo() {
       const discard = document.getElementById("track-discard");
       const deleteSaved = document.getElementById("track-delete");
       const showSaved = document.getElementById("track-show");
-      const exportSaved = document.getElementById("track-export");
       const savedSelect = document.getElementById("track-saved-select");
-      const importFile = document.getElementById("track-import-file");
-      const importResult = document.getElementById("track-import-result");
       const selectedSummary = document.getElementById("track-selected-summary");
       const redrawTrack = () => {
         trackStatus.textContent = trackStatusText();
@@ -2515,7 +2490,6 @@ function showInfo() {
         const hasSaved = savedSelect.options.length > 0;
         savedSelect.disabled = !hasSaved;
         deleteSaved.disabled = !hasSaved;
-        exportSaved.disabled = !hasSaved;
         document.getElementById("track-export-online").disabled = !hasSaved || globalThis.NavigationLibrary.isPending();
         showSaved.disabled = !hasSaved || trackState !== "idle";
         showSaved.textContent = hasSaved && isSavedTrackDisplayed(savedSelect.value) ?
@@ -2532,37 +2506,12 @@ function showInfo() {
           if (option && !option.disabled) actionHandlers.get(option)?.();
         });
       }
-      importFile.addEventListener("change", async () => {
-        const file = importFile.files?.[0];
-        importFile.value = "";
-        if (!file) return;
-        importResult.textContent = "Importing GPX…";
-        if (!/\.gpx$/i.test(file.name) || file.size > 2000000) {
-          importResult.textContent = "Choose a GPX file smaller than 2 MB";
-          return;
-        }
-        try {
-          const xml = await file.text();
-          const fallback = file.name.replace(/\.gpx$/i, "") || "Imported track";
-          const result = importGpxText(xml, fallback);
-          if (!result.ok) importResult.textContent = result.error;
-          else { redrawTrack(); savedSelect.value = result.name; redrawTrack(); importResult.textContent = "Imported track: " + result.name; }
-        } catch (error) {
-          importResult.textContent = "Could not read GPX file; saved tracks unchanged";
-        }
-      });
       savedSelect.addEventListener("change", redrawTrack);
       bindAction(showSaved, () => {
         const name = savedSelect.value;
         if (isSavedTrackDisplayed(name)) hideGpsTrack();
         else showSavedGpsTrack(name);
         redrawTrack();
-      });
-      bindAction(exportSaved, () => {
-        const name = savedSelect.value;
-        if (!exportSavedGpsTrack(name)) {
-          trackStatus.textContent = "GPX export unavailable — recording preserved";
-        }
       });
       bindAction(document.getElementById("track-export-online"),()=>{const r=readOnlineTracks().records.find(t=>t.name===savedSelect.value);if(r)exportGpxOnline(trackOnlineAdapter(),r);});
       document.getElementById("track-online-manage").onclick=()=>manageGpxOnline(trackOnlineAdapter());
