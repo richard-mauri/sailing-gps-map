@@ -344,7 +344,7 @@ test('saved-view storage validation rejects malformed records and blocked writes
     {name: 'Bad zoom', lat: 38, lng: -122, zoom: 44}
   ]));
   assert.equal(api.readNamedViews().length, 1);
-  const tooMany = Array.from({length: 9}, (_, i) =>
+  const tooMany = Array.from({length: 101}, (_, i) =>
     ({name: 'x'+i, lat: 38, lng: -122, zoom: 15}));
   assert.equal(api.writeNamedViews(tooMany), false);
   localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
