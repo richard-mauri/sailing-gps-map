@@ -12,7 +12,7 @@ function gpsDialog(options) {
   }});
 }
 const app = {
-  version: "1.7.0"
+  version: "1.7.1"
 }
 
 const mapStore = localforage.createInstance({

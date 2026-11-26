@@ -98,7 +98,7 @@ The circular gauge button in the right-edge map controls shows or hides the enti
 
 Drag the small grip at the top of the navigation instrument to reposition it. The position is remembered locally, and Settings → Reset Instrument Position restores the original lower-left location. The focused grip also accepts arrow keys.
 
-### Navigation storage (v1.7.0)
+### Navigation storage (v1.7.1)
 In Info → Settings, select Set Access Token for your private saved collection. A token is required for remote Browse, Load, Save and Delete of tracks, waypoints and views; guests can use all loaded records without a token. Public maps can be browsed and loaded by anyone; only the owner publishes or deletes public catalog assets administratively. The token identifies a stable user ID; remote access is owner-scoped and no admin-wide app token exists. Reload or Sign Out clears the token without removing loaded records. Use Save or Save also and Browse saved in each section; changed same-name saves require explicit Replace. No automatic synchronization; recent changes may take a minute or longer to appear. See [user guide](guide.html) and [administrator guide](ADMIN_GUIDE.md).
 
 Local deletion offers an unchecked Also delete saved copy option only when a unique matching online record has been verified. If selected, online deletion is acknowledged before the local copy is removed; local-only deletion remains available offline.
