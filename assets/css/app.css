@@ -942,3 +942,6 @@ th, td {
   overflow-wrap: anywhere;
 }
 #info-street-retry[hidden] { display: none !important; }
+/* Long owner-approved chooser label above the full-width select. */
+.compact-info-popup.suite-ui .info-map-choices { display: grid; gap: 6px; margin-bottom: 4px; }
+.compact-info-popup.suite-ui #info-map-action { margin-top: 6px; }

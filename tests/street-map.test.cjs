@@ -55,6 +55,7 @@ test("fixed public XYZ URL and provider options; no inactive requests", () => {
   assert.equal(layer.options.crossOrigin,undefined);
   assert.match(api.ATTRIBUTION,/© .*openstreetmap\.org\/copyright.*OpenStreetMap contributors/);
   assert.equal(h.controller.active(),false);
+  assert.equal(h.controller.hasFailures(),false);
   assert.equal(h.timers.size,0);
   assert.equal(h.controller.retry(),false);
   h.event("online");
@@ -68,9 +69,11 @@ test("success, error, timeout, late events and recovery", () => {
   assert.equal(first.calls(),1);
   assert.equal(h.timers.size,0);
   assert.match(h.controller.status(),/loaded/);
+  assert.equal(h.controller.hasFailures(),false);
   const second=h.addTile();
   second.tile.complete(Error("image failed"),second.tile);
   assert.match(h.controller.status(),/Some street tiles unavailable/);
+  assert.equal(h.controller.hasFailures(),true);
   const third=h.addTile();
   [...h.timers.values()][0]();
   assert.equal(third.tile.src,"empty");
@@ -81,6 +84,7 @@ test("success, error, timeout, late events and recovery", () => {
   for (const entry of [first,second,third]) h.layer.fire("tileunload",{tile:entry.tile});
   const retry=h.addTile(); retry.tile.complete(null,retry.tile);
   assert.match(h.controller.status(),/loaded/);
+  assert.equal(h.controller.hasFailures(),false);
 });
 test("connectivity recovery redraws only active source; abort and removal cancel timers", () => {
   const h=harness(); h.select(); const tile=h.addTile();
@@ -141,10 +145,61 @@ test("street zoom ceiling independent of chart and global ceiling", () => {
   active=chart;context.sync();assert.equal(max,17);
   active=null;context.sync();assert.equal(max,22);
 });
+test("first-use map chooser accurately represents no selection and activates street without archives", () => {
+  const handlers={}, clicks={}, choices=[], removed=[];
+  const streetKey="street-map-online", noaa={}, active=new Set(), layers={noaa};
+  const mapSelect={value:"",replaceChildren(){choices.length=0;this.value="";},
+    appendChild(option){choices.push(option); if(choices.length===1)this.value=option.value;},
+    addEventListener(n,fn){handlers[n]=fn;}};
+  const action={disabled:false,addEventListener(n,fn){clicks[n]=fn;}};
+  const ctx={document:{createElement(){return {disabled:false};}},
+    GpsStreetMap:{KEY:streetKey},streetMap:null,savedMapDetails:new Map(),layers,
+    map:{hasLayer:l=>active.has(l)},renderMapSourceStatus(){},
+    switchBaseLayer(key){active.clear();if(key===streetKey){ctx.streetMap={active:()=>true};return true;}
+      ctx.streetMap={active:()=>false};if(!layers[key])return false;active.add(layers[key]);return true;},
+    removeLayer(...args){removed.push(args);}};
+  vm.runInNewContext(app.slice(app.indexOf("function refreshInfoMapChoices("),app.indexOf("function showInfo()"))+";globalThis.bind=bindInfoMapChoices;",ctx);
+  const refresh=ctx.bind(mapSelect,action);
+  assert.equal(mapSelect.value,"");
+  assert.equal(choices[0].disabled,false);
+  assert.equal(action.disabled,true);
+  assert.equal(ctx.streetMap,null);
+  mapSelect.value=streetKey;handlers.change();
+  assert.equal(mapSelect.value,streetKey);
+  assert.equal(action.disabled,true);
+  clicks.click();assert.equal(removed.length,0);
+  mapSelect.value="";handlers.change();assert.equal(mapSelect.value,streetKey);
+  ctx.savedMapDetails.set("noaa",{name:"NOAA",size:123});
+  refresh();
+  mapSelect.value="noaa";handlers.change();
+  assert.equal(mapSelect.value,"noaa");
+  assert.equal(action.disabled,false);
+  clicks.click();assert.deepEqual(removed,[["noaa","NOAA",123]]);
+  active.clear();refresh();
+  assert.equal(mapSelect.value,"");
+  assert.equal(action.disabled,true);
+  clicks.click();assert.equal(removed.length,1);
+});
+
+test("Retry street tiles is available only for an active failed street layer", () => {
+  const retry={hidden:false,disabled:false},info={textContent:""},badge={textContent:""};
+  let active=true,failed=false;
+  const ctx={streetMap:{active:()=>active,hasFailures:()=>failed,status:()=>failed?"Some street tiles unavailable":"Street tiles loaded"},
+    savedMapDetails:new Map(),layers:{},map:{hasLayer:()=>false},mapSourceBadge:badge,
+    navigator:{onLine:true},document:{getElementById:id=>id==="info-street-retry"?retry:info}};
+  vm.runInNewContext(app.slice(app.indexOf("function renderMapSourceStatus()"),app.indexOf("function switchBaseLayer(name)"))+";globalThis.render=renderMapSourceStatus;",ctx);
+  ctx.render();assert.equal(retry.hidden,true);
+  failed=true;ctx.render();assert.equal(retry.hidden,false);assert.equal(retry.disabled,false);
+  ctx.navigator.onLine=false;ctx.render();assert.equal(retry.disabled,true);
+  active=false;ctx.render();assert.equal(retry.hidden,true);
+});
+
 test("street is opt-in, removal stays archive-only and service worker does not cache tiles", () => {
   assert.match(app,/streetOption\.value = GpsStreetMap\.KEY/);
-  assert.match(app,/mapAction\.disabled = !savedMapDetails\.has\(mapSelect\.value\)/);
-  assert.match(app,/if \(action === "delete" && details\) removeLayer/);
+  assert.match(app,/mapAction\.disabled = !activeKey \|\| activeKey === GpsStreetMap\.KEY \|\| !savedMapDetails\.has\(activeKey\)/);
+  assert.match(app,/if \(key !== GpsStreetMap\.KEY && details && layers\[key\] && map\.hasLayer\(layers\[key\]\)\)/);
+  assert.match(app,/<button type="button" id="info-map-action" disabled>Remove<\/button>/);
+  assert.doesNotMatch(app,/Loaded map actions|Remove selected map|Internet required for download only/);
   assert.match(app,/if \(selected === GpsStreetMap\.KEY\)/);
   assert.match(app,/attributionCtrl: L\.control\.attribution/);
   assert.match(app,/map-source-badge/);

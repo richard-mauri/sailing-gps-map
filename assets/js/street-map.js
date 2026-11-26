@@ -40,11 +40,12 @@
       attribution: ATTRIBUTION, referrerPolicy: "strict-origin-when-cross-origin"
     });
     const active = () => map.hasLayer(layer);
+    const hasFailures = () => Array.from(tileState.values()).some(v => v === "error" || v === "timeout");
     function status() {
       if (!active()) return "";
       if (network.onLine === false) return "Offline — street tiles may be unavailable";
       const values = Array.from(tileState.values());
-      const failures = values.some(v => v === "error" || v === "timeout");
+      const failures = hasFailures();
       const successes = values.includes("loaded");
       if (failures) {
         const detail = values.includes("timeout") ? " (timeout)" : "";
@@ -79,7 +80,7 @@
     }
     events.addEventListener("offline", changed);
     events.addEventListener("online", () => { if (!retry()) changed(); });
-    return {layer, active, status, retry};
+    return {layer, active, status, hasFailures, retry};
   }
   root.GpsStreetMap = Object.freeze({KEY, URL, MAX_ZOOM, TIMEOUT_MS, ATTRIBUTION, create});
 })(globalThis);

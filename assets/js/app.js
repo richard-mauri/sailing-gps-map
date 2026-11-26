@@ -1439,8 +1439,8 @@ function renderMapSourceStatus() {
   if (mapSourceBadge && mapSourceBadge.textContent !== text) mapSourceBadge.textContent = text;
   const retry = document.getElementById("info-street-retry");
   if (retry) {
-    retry.hidden = !activeStreet;
-    retry.disabled = !activeStreet || navigator.onLine === false;
+    retry.hidden = !activeStreet || !streetMap.hasFailures();
+    retry.disabled = retry.hidden || navigator.onLine === false;
   }
 }
 
@@ -2348,6 +2348,48 @@ function bindInfoMapLibrary(refreshMaps=()=>{}) {
   };
   ready();
 }
+// Build the chooser from actual active-layer state, not the browser's
+// automatic first enabled option. An enabled empty placeholder stays selected
+// on first use in Safari and never activates a map.
+function refreshInfoMapChoices(mapSelect, mapAction) {
+  mapSelect.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = ""; placeholder.textContent = "Choose a map";
+  mapSelect.appendChild(placeholder);
+  const streetOption = document.createElement("option");
+  streetOption.value = GpsStreetMap.KEY; streetOption.textContent = "Street Map (online)";
+  mapSelect.appendChild(streetOption);
+  let activeKey = streetMap?.active() ? GpsStreetMap.KEY : "";
+  for (const [key, details] of [...savedMapDetails].sort((a,b) => a[1].name.localeCompare(b[1].name))) {
+    const option = document.createElement("option");
+    option.value = key; option.textContent = details.name + " (offline)";
+    mapSelect.appendChild(option);
+    if (layers[key] && map.hasLayer(layers[key])) activeKey = key;
+  }
+  mapSelect.value = activeKey;
+  mapAction.disabled = !activeKey || activeKey === GpsStreetMap.KEY || !savedMapDetails.has(activeKey);
+  renderMapSourceStatus();
+}
+
+function bindInfoMapChoices(mapSelect, mapAction) {
+  const refresh = () => refreshInfoMapChoices(mapSelect, mapAction);
+  mapSelect.addEventListener("change", () => {
+    if (mapSelect.value) switchBaseLayer(mapSelect.value);
+    // Restore the real active choice if the empty placeholder was selected,
+    // or if the selected layer could not be activated.
+    refresh();
+  });
+  mapAction.addEventListener("click", () => {
+    const key = mapSelect.value;
+    const details = savedMapDetails.get(key);
+    if (key !== GpsStreetMap.KEY && details && layers[key] && map.hasLayer(layers[key])) {
+      removeLayer(key, details.name, details.size);
+    }
+  });
+  refresh();
+  return refresh;
+}
+
 function showInfo() {
   gpsDialog({
     customClass: {
@@ -2359,10 +2401,10 @@ function showInfo() {
       <div class="compact-info-header"><img class="info-boat-photo" src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAASABIAAD/2wBDAAsICAoIBwsKCQoNDAsNERwSEQ8PESIZGhQcKSQrKigkJyctMkA3LTA9MCcnOEw5PUNFSElIKzZPVU5GVEBHSEX/2wBDAQwNDREPESESEiFFLicuRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUX/wAARCACQAHMDASIAAhEBAxEB/8QAGwAAAgMBAQEAAAAAAAAAAAAAAwQAAQIFBgf/xAA5EAACAQMCBAQDBgUDBQAAAAABAgMABBESIQUTMUEiUWFxBjKRFFKBobHBI0Ji0eEzkvAVU3Ki8f/EABkBAAMBAQEAAAAAAAAAAAAAAAABAgMEBf/EAB8RAQEAAwEAAgMBAAAAAAAAAAABAhESIQNBEyIxBP/aAAwDAQACEQMRAD8AlVV1MV7bgVUq6lAZIqtq1VYpBml5pik8MQXPMJyc/LgZzTOKSkIe7tiOh5hH4DFTldHDPaqreNqyRVkxWaJprOmgM4qsVvSarFAYxUrVSgj1VV4q8Z6UBnFTFaxtUCknAGT5UgyBk7VRGDW8bVaKzuFQEsegFIwXIRGdzhVGSaHNbIl7ZqkqN/BclRnw40jFVxwrDFBCsin7TMqAjrpDDO3vinOJ2L2fHVicEaYXbfsNQ3wKxyz3lpcmpsvpq9G5AYbDPvXSfhVx9nilcosTYCkAk4Pc7etL8mKO4UPKroH8Rweg9PWtZlL/ABOiRFUVxTtyiuxe3iKwrtkLjPrjNSe1024njdDFnGOjD3FPotEtJxnG1ZxRWjZDgjtnY1AfAVI9aZBYqUYRMRkISKlPYOCBdGoyAb/KQckedZZYwDpZie2RijxytGeiuPuuMimYoo7jXIo0OB/pBdiPQ+tRbr+nC8EVty5RdGSOQISm2xPbbFF4bDI7xiLDOW3RiMH96ZjMdwSsqxQcs+LUxJb09auMo3EWPMjjdPDG8YCoB3OPOs7b6qQpxHhzWcqAqNJAOFzv9e9duJbRraQM7xTooDxsQpTfpn8qQNzFHcP9oxcMMrv4dXkc/wDDWTfC0thLNHHKzKevVU3OM+faoy3Z6qaleJ+IpSnFoFiGkwuABnPiDA/rXa4/PcR/Elt9pl1ywxePl74yxyPU4rzHFCxaGY/9zJPrsa9VePHefE1w7OiLyVIC7DcnpmsLbrbST6ehvApU2XD2LIqq5llkA9iD360BeEQ3lo0loZH0+DdMZfPU+mK50c0BMYWR25X86PkgdgM7DFFhvJVjEBnZbffA+737VvhLcZcaztkuqbtVltGYzSsjsAmkpqLp/SfU1zpIi91KiRphm0koSwTzI86JPeyXBYT6XBAXIUA4HTHlQVuJYw4ikdQxznO/l1rSY2eotgQSFZWDNqRT4Tj5vT0ocgVnJRNC9AK2RnrUwSMb4HatEsKqY3Jz7f5qVrTUoBvTVkEjBJOPOj6Kmj0pbBcgkYztVaSO9MaarRRsAhQDkDFK8VkVbbCKQ0hwQOgHvXQCVyr8G4vkgXzCfiay+XLWK8JuuXx+3MHw/YuUw0kzsTkfd2/IV1DEtxxWcMWObeMajgYznNT44jC8JtFT5VkwP9hH7UXh8kQ4hM8jAZgh8J3zlfKuTf6uj7MxNHNw+FoDrRRgNqB26Gq0V0IzCkGhEbQB0WM/2pZF1DowxthlwfpW/wDnz85ZfNPdwvoqtFNcupy999q6tsCuiq0U4sIPUn8BRYrTWR4GPQE42FK5SHI52ipXXPCpNRwjEZ6jpUqfyYq5qtHpU5dN8uq5VZ9jkpy6rl+lOcqq5dHY5JsojRnbooya5XB4TdcUMrdEBc+52H610eMycixK95CF/DvV/D9vptXmIOZDsQOw2/vWHy5bbfHjpzfjWEf9HQqOkynPuCKrgRMnMcZ/0YOnogqvi2/tJLVbYXEbzBgSinOPfHShfCU0U1rMzyMrDSmnJHQY7e1Y78afbsc4faAizTHEpUjGR0Bx16b+377hjflpzNZbdSXxkkEjNMBoQMa5G/30G6uIIVD6Zc5yPAx9+tPDLnLZ5zrHTXL9KrR6UxoyKrl12dOPQOpwAAxGOmKhkkOf4jbnJ360Xl1nl0bh+hiSQDAdvrUomipRuD0KPjtpIMgkb47GtHjdgDhpwv8A5CvNjgdhoQrZxkZ38Z39smijgHDt82cWon5VkPT61x910cx35OOcMjUs97CoBwSW7+VBj+JOEyzCKO+iaRugGd/yrkn4f4YdIFpC2fulzj86xJwDhsSSSNa2oRB8zq50n136fpR3T4hX4u45ouIIrYq4CZyemSf8Vxo5+OcWiSDnOluBpAZxEmP3/OvSwcH4RcRxu9rbEMBjUjZQHfG59aZX4e4Q2V+wwZH9B6/Wl0cxcvhnwfZr4r++WU43jhbQv4nqfypiwv7Xg/FbtBG0dosxCiLt4R0puTgXBYygks7ddZwPB1NK2/AbCaO+YcOSXkzMo1YUKBjCgk4pW7OTTup8TcGlxi4kGBvmJtqR41xLhs9swjuWBUZyYmCke+K5UnD+CwzEScOhVMquFljJydsnxdPassvAglwZbGLlxsANBL8xcdcfUfhSN07D4t4T9hjae8COgCyBlbqNsg474rp23HuF3cQkhvodJ+++k/Q4r538NrYXUnEZOI2o5WoGKIodKqM/ptXoBwLg7Q8z7DbjuMrjI9qvuouEeqTiFlNIscd1A7sMhVkBJ9t6McDrtXjE4Lwx5EMdlChHRhvp+lXJY2OoYWOTf7xP4/4p/kpcR7Hw+Y+tSvHNwu1Bx9jU+uT/AHqUfko4hhLqI5VGclsHSoPh/KjG7gnURiVCVXBR1yfw9aUjdpW5wBGdvAO3T2rTc/Vy9LJDvucY+nas1HlngjhDc3QT9zYD8sUG7ZJrWVWlmaOdCuR4tIIIzml+XGoUkN56dXbz9fKjCeMIqYRe51f5NAebPH+K2EzQyNE5TwlZIyPboR/w1u1+Lb23n5jWlpKcDAbVgYz039anxXJbclZ4irXWrB0uGDL646EfpXmLeS6upBHDBlifXb1Pp61W4PXt7v4+vbxFRrVYAARm2lKk/UGvP3fEri5diZbgKwAZC4Ktjpn61IeEkFje39tCoyAEbUx/Talp7YRyMIL62lUAkEhlz6dOtOcj1lXlA2uLnON9lxnzpzh1+9nI7Sc64DDGmQjA+mK50sPE4VDfZNaEZDRnWMee1ZV5iN5oEPlpY0fqPXZTiHLXTFA6ofmBkxqrsw3yfYVLpqmwNIJ2A7jNeRWF5WAa+QD+hCP1r1PD5kFlyZTFqAP8RgSxz3Bqbr6CLcBgMEhjnJUYwffvUWfvIquM52BGfxrQtpBky5mAjO0XhIPYnzoD6CvzSISARvkE0eEjPKzEkk57hDUoWJOzFh5hwKlPwemZ7iSVlLNqCjA8GkAeXWp9pkUrkK6gdGXI/WucGjyf4bn0AxRkkVMlIXAHfUKfhDrORKGlYoOnhXBA9Kksts8xkVpiQPnbAOfwoDTO6hgkoGfmOcflUYvpAHiz2brml4ZW5LSNgy6c7kq/X3oPImztcM2Rj5vwpvEJcnl4GMbHvRIYY26krnOMHqak3LXh0jBir5wOwobWU2sANGD3yDtXYCKzEE6QBnJzURdAJDgZ2OR2o6GiltDeW50pMAmdwpwDXTnitpYf4/D8vpwJdZHSgJBIxIQasdcHH61u4imgIEqOnYb0jKpwledmLl6dOQJG0nOfenIIGjiyUcBSTkD/AO1ScQdhodFdDjKt0+o3oxkstWeQQCvy80gZx1+tPdLxneQF+ayDPn0xWH1SbsXJPr+wo9sLVVkZ4tQZvDlz4R7Y33qrtrVdSKNTY8JU6VBx5ft+dALc4rssRwP6P8VKNHYXLxq0cchVhkESJg/+1SgektYOc6vdlrOdLA6cjrkgftRTlgCIsgjqwBPvmhvMoLaVbT7VWy0tpWaMKsQCDzY/3xRbeaHU/wBoiDA/KqNjf1oRKlC2X3OQoGw+tbDpGoALE9fP60jHRrfkamVmfIJUAYA+uabjeAQ6hazsQP5Bpx6kkmloJ25bHSug7fyjBPvSzTu5OpuncdNvapN0IjY5fXbSPoGQHkP6Ck5RBIQYQ6dcjr7YqoTLJIHjfUwIwuvLfnS7o8UjI5aN+hA2xSAqgMATzc7ggDatvIgJijlkdSMfLpH45oKOQgRmZlG4BoiThUIOrc/ewM0BbJIV/wBRABsGBzqFYRBJlXcAjqW2JrBGrGXJz61QDgbeInqM1UJYSHSWGQCcai3ehkwjJCknt0qHWN2iXOfesBmH8hGPKgjYunAwiNp7YbAqUIXboApWI42yVBNSg3//2Q==" alt="Sailboat under sail">Version: <b>${app.version}</b> · <a href='javascript: showCredits();'>Open Source Credits</a></div>
         <form class="compact-info-form" onsubmit="return false;">
           <details class="info-section" id="info-section-maps"><summary>Maps</summary><div class="info-section-body">
-          <div class="info-setting-row"><label for="info-map-select">Map source</label><select id="info-map-select" aria-label="Choose map source"></select></div>
+          <div class="info-map-choices"><label for="info-map-select">Maps available for loading</label><select id="info-map-select"></select></div>
           <div id="info-map-source-status" role="status" aria-live="polite"></div>
           <button type="button" id="info-street-retry" hidden>Retry street tiles</button>
-          <div class="info-setting-row"><label for="info-map-action">Loaded map actions</label><select id="info-map-action"><option value="">Loaded map actions</option><option value="delete">Remove selected map</option></select></div>
+          <button type="button" id="info-map-action" disabled>Remove</button>
           <div id="info-overlays" hidden></div>
           <div class="track-saved-manager">
             <label class="library-heading" for="map-library-select">Saved maps</label>
@@ -2371,7 +2413,7 @@ function showInfo() {
             <button type="button" id="map-library-download" disabled>Load</button>
             <progress id="map-library-progress" hidden aria-label="Map download progress"></progress>
             <button type="button" id="map-library-cancel" hidden>Cancel download</button>
-            <div id="map-library-status" role="status" aria-live="polite">Internet required for download only.</div>
+            <div id="map-library-status" role="status" aria-live="polite">Internet required to search and download saved maps and retrieve new street tiles.</div>
           </div>
           </div></details>
           <details class="info-section" id="info-section-gps"><summary>GPS &amp; Orientation</summary><div class="info-section-body">
@@ -2463,37 +2505,9 @@ function showInfo() {
     didOpen: () => {
       const mapSelect = document.getElementById("info-map-select");
       const mapAction = document.getElementById("info-map-action");
-      const refreshMaps=()=>{
-      mapSelect.replaceChildren();
-      const placeholder = document.createElement("option");
-      placeholder.value = ""; placeholder.textContent = "Choose map source";
-      mapSelect.appendChild(placeholder);
-      const streetOption = document.createElement("option");
-      streetOption.value = GpsStreetMap.KEY; streetOption.textContent = "Street Map (online)";
-      mapSelect.appendChild(streetOption);
-      if (streetMap?.active()) mapSelect.value = GpsStreetMap.KEY;
-      for (const [key, details] of [...savedMapDetails].sort((a,b) => a[1].name.localeCompare(b[1].name))) {
-        const option = document.createElement("option");
-        option.value = key; option.textContent = details.name + " (offline)";
-        mapSelect.appendChild(option);
-        if (map.hasLayer(layers[key])) mapSelect.value = key;
-      }
-      placeholder.disabled = true;
-      mapAction.disabled = !savedMapDetails.has(mapSelect.value);
-      renderMapSourceStatus();
-      };
-      refreshMaps();
+      const refreshMaps = bindInfoMapChoices(mapSelect, mapAction);
       bindInfoMapLibrary(refreshMaps);
       document.getElementById("info-street-retry").addEventListener("click", () => streetMap?.retry());
-      mapSelect.addEventListener("change", () => {
-        switchBaseLayer(mapSelect.value);
-        mapAction.disabled = !savedMapDetails.has(mapSelect.value);
-      });
-      mapAction.addEventListener("change", () => {
-        const action = mapAction.value; mapAction.value = "";
-        const key = mapSelect.value; const details = savedMapDetails.get(key);
-        if (action === "delete" && details) removeLayer(key, details.name, details.size);
-      });
       const overlayBox = document.getElementById("info-overlays");
       if (importedOverlays.length) {
         overlayBox.hidden = false;
