@@ -52,12 +52,12 @@ test('online list, replacement, conflict and delete use explicit scoped requests
  api.signOut();
 });
 
-test('selected export is an action and Learn More links to the fork',()=>{
+test('selected export is an action and Learn More links to the user guide',()=>{
  const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
  assert.match(app,/<option value="export-online">Save<\/option>/);
  assert.doesNotMatch(app,/id="info-views-online-export"/);
- assert.match(app,/if \(value==="export-online"\) \{if\(selected\)await exportSelectedOnline\(\);return;\}/);
- assert.match(app,/class="gps-dialog-button info-learn-more" href="https:\/\/github.com\/richard-mauri\/sailing-gps-map" target="_blank" rel="noopener noreferrer"/);
+ assert.match(app,/if \(value==="export-online"\) \{if\(selected && canUseSavedRecords\(\)\)await exportSelectedOnline\(\);return;\}/);
+ assert.match(app,/class="gps-dialog-button info-learn-more" href="\.\/guide\.html" target="_blank" rel="noopener noreferrer"/);
  assert.match(app,/https:\/\/github.com\/bmcbride\/gps-map/);
 });
 
@@ -133,11 +133,11 @@ test("default online save persists only a boolean preference and requires a sess
  hasToken=true;assert.equal(p.defaultOnlineSave(),true);hasToken=false;assert.equal(p.defaultOnlineSave(),false);assert.equal(p.readDefaultOnlineSave(),true);
  hasToken=true;assert.equal(p.writeDefaultOnlineSave(false),true);assert.equal(p.defaultOnlineSave(),false);
  assert.deepEqual([...values],[["gpsDefaultOnlineSave","false"]]);blocked=true;assert.equal(p.writeDefaultOnlineSave(true),false);assert.equal(p.defaultOnlineSave(),false);
- assert.match(app,/save-view-online"\).checked=defaultOnlineSave\(\)/);assert.match(app,/save-track-online"\).checked=defaultOnlineSave\(\)/);
+ assert.match(app,/configureSaveAlso\(document.getElementById\("save-view-online"\)\)/);assert.match(app,/configureSaveAlso\(document.getElementById\("save-track-online"\)\)/);
  assert.match(app,/inputValue:defaultOnlineSave\(\)\?1:0,inputPlaceholder:"Save also"/);
- assert.match(app,/else if\(value==="replace"\)\{ok=saveNamedView\(selected.name,index\);if\(ok && response.value===1\)/);
+ assert.match(app,/else if\(value==="replace"\)\{ok=saveNamedView\(selected.name,index\);if\(ok && canUseSavedRecords\(\) && response.value===1\)/);
  const wp=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
- assert.match(wp,/wp-save-online"\).checked=defaultOnlineSave\(\)/);assert.match(wp,/online.checked=defaultOnlineSave\(\)/);
+ assert.match(wp,/configureSaveAlso\(popup.querySelector\("#wp-save-online"\)\)/);assert.match(wp,/configureSaveAlso\(online\)/);
  assert.doesNotMatch(app,/inputValue:defaultOnlineSave\(\)[^;]{0,60}Also delete/);
 });
 
@@ -146,4 +146,30 @@ test('loaded and saved collections use distinct actions',()=>{
  for(const label of ['Loaded track actions','Loaded waypoint actions','Loaded view actions','Browse saved tracks','Browse saved waypoints','Browse saved views']) assert.ok(app.includes(label),label);
  assert.doesNotMatch(app, />(?:Import|Export|Saved track actions|Saved view actions)<\/option>/);
  assert.match(app,/confirmButtonText:"Load",denyButtonText:"Delete"/);
+});
+
+
+test('guest controls and optional saves follow token presence without clearing preferences',()=>{
+ const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
+ const vm=require('node:vm');let hasToken=false,pending=false;
+ const values=new Map([['gpsDefaultOnlineSave','true']]);
+ const elements={};for(const id of ['track-online-manage','waypoint-online-manage','info-views-online-manage','default-online-save'])elements[id]={};
+ for(const [action,select] of [['saved-track-action','track-saved-select'],['waypoint-action','waypoint-select'],['info-view-action','info-view-select']]){elements[action]={options:[{value:'export-online'},{value:'delete',disabled:false}]};elements[select]={disabled:false,options:[{}]};}
+ const moving={checked:true};const ctx={NavigationLibrary:{hasToken:()=>hasToken,isPending:()=>pending},localStorage:{getItem:k=>values.get(k)},document:{getElementById:id=>elements[id],querySelector:()=>moving}};
+ vm.runInNewContext(app.slice(app.indexOf('function readDefaultOnlineSave('),app.indexOf('// Library credentials are independent'))+';globalThis.controls={canUseSavedRecords,configureSaveAlso,refreshSavedRecordControls};',ctx);
+ const c=ctx.controls;const checkbox={};
+ for(const mode of ['guest','token','busy','signed out']){hasToken=mode==='token'||mode==='busy';pending=mode==='busy';const enabled=mode==='token';c.refreshSavedRecordControls();c.configureSaveAlso(checkbox);for(const id of ['track-online-manage','waypoint-online-manage','info-views-online-manage','default-online-save'])assert.equal(elements[id].disabled,!enabled);for(const id of ['saved-track-action','waypoint-action','info-view-action']){assert.equal(elements[id].options[0].disabled,!enabled);assert.equal(elements[id].options[1].disabled,false);}assert.equal(checkbox.disabled,!enabled);assert.equal(checkbox.checked,enabled);assert.equal(elements['default-online-save'].checked,true);}
+ assert.equal(values.get('gpsDefaultOnlineSave'),'true');assert.equal(moving.checked,false);
+});
+
+test('guest transport rejects every private operation locally and rejected tokens clear across types',async()=>{
+ const fetcher=async()=>{throw Error('unexpected network request');};
+ for(const type of ['views','waypoints','tracks']){
+  api.signOut();
+  const m={...record,type};
+  for(const op of [()=>api.listRecords(type,fetcher),()=>api.getRecord(type,m,fetcher),()=>api.exportRecord(type,payload,fetcher),()=>api.replaceRecord(type,m,payload,fetcher),()=>api.deleteRecord(type,m.id,fetcher)])await assert.rejects(op(),/token/i);
+  api.setToken(token);
+  await assert.rejects(api.listRecords(type,async()=>new Response('',{status:401})),/rejected/);
+  assert.equal(api.hasToken(),false);assert.equal(api.isPending(),false);
+ }
 });

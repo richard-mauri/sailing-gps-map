@@ -197,7 +197,7 @@ test("new waypoint editor reveals category only after successful create, not can
   const inputs={"#wp-category":{value:"anchorage"},"#wp-name":{value:"New anchor"},"#wp-notes":{value:""},"#wp-save-online":{checked:false},"#wp-lat":{value:"38"},"#wp-lon":{value:"-121"}};
   let cancel=true,id=0;
   const actualW={...W,create(fields,key,created){return W.create(fields,key||"id"+(++id),created||time);}};
-  const context={W:actualW,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){context.state=W.read(s);},
+  const context={W:actualW,canUseSavedRecords:()=>false,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){context.state=W.read(s);},
     Swal:{getPopup(){return {querySelector:k=>inputs[k]};},showValidationMessage(){},async fire(opts){if(cancel)return {isConfirmed:false};const value=opts.preConfirm();return {isConfirmed:!!value,value};}}};
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   const dialogSource=app.slice(app.indexOf("function gpsDialog("),app.indexOf("const app ="));
@@ -242,7 +242,7 @@ test("waypoint names are editable only at creation and preserved during edits",a
   const name={value:"",addEventListener(event,fn){assert.equal(event,"input");listener=fn;}};
   const inputs={"#wp-name":name,"#wp-coordinates":{},"#wp-category":{add(){}},"#wp-notes":{},"#wp-save-online":{checked:false},"#wp-lat":{},"#wp-lon":{}};
   let editing=false;
-  const ctx={W,defaultOnlineSave:()=>false,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){ctx.state=W.read(s);},Option:function(){},
+  const ctx={W,defaultOnlineSave:()=>false,canUseSavedRecords:()=>false,configureSaveAlso(input){input.checked=false;input.disabled=true;},localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){ctx.state=W.read(s);},Option:function(){},
     Swal:{getPopup(){return {querySelector:k=>inputs[k]};},showValidationMessage(){},getConfirmButton(){return button;},async fire(opts){
       opts.didOpen();assert.equal(button.disabled,!editing);assert.equal(name.readOnly,editing);
       if(!editing){for(const [value,disabled] of [["  ",true],["Anchor",false],["",true],["Renamed",false]]){name.value=value;listener();assert.equal(button.disabled,disabled);}return {isConfirmed:false};}
@@ -295,10 +295,12 @@ test("single relocation panel supports direct save and cancel without another co
  const s=storage(),w=record("move");W.save(s,W.read(s),w);
  const nodes=[];let marker,removed=0,saves=[],position={lat:w.lat,lng:w.lon};
  const make=tag=>({tag,children:[],append(...args){this.children.push(...args);},setAttribute(){},remove(){this.removed=true;}});
- const ctx={W,defaultOnlineSave:()=>false,localStorage:s,state:W.read(s),moving:null,gpsFollowSuspended:false,updateGpsBullseye(){},reload(){ctx.state=W.read(s);},refresh(){},cancelHold(){},report(){},Swal:{close(){}},document:{createElement(tag){const n=make(tag);nodes.push(n);return n;},createTextNode(s){return s;},addEventListener(){},removeEventListener(){}},L:{divIcon(){},marker(){marker={addTo(){return this;},on(){},getLatLng(){return position;}};return marker;},DomEvent:{disableClickPropagation(){},disableScrollPropagation(){}}},map:{wrapLatLng(p){return p;},removeLayer(){removed++;},getContainer(){return {appendChild(){}};},panTo(){}},saveWaypointMove:async(...args)=>saves.push(args)};
+ let tokenPresent=false;
+ const ctx={W,defaultOnlineSave:()=>false,canUseSavedRecords:()=>tokenPresent,configureSaveAlso(input){input.checked=false;input.disabled=!tokenPresent;},localStorage:s,state:W.read(s),moving:null,gpsFollowSuspended:false,updateGpsBullseye(){},reload(){ctx.state=W.read(s);},refresh(){},cancelHold(){},report(){},Swal:{close(){}},document:{createElement(tag){const n=make(tag);nodes.push(n);return n;},createTextNode(s){return s;},addEventListener(){},removeEventListener(){}},L:{divIcon(){},marker(){marker={addTo(){return this;},on(){},getLatLng(){return position;}};return marker;},DomEvent:{disableClickPropagation(){},disableScrollPropagation(){}}},map:{wrapLatLng(p){return p;},removeLayer(){removed++;},getContainer(){return {appendChild(){}};},panTo(){}},saveWaypointMove:async(...args)=>saves.push(args)};
  vm.runInNewContext(ui.slice(ui.indexOf("  function moveWaypoint("),ui.indexOf("  function bindInfo("))+";globalThis.move=moveWaypoint;",ctx);
  ctx.move(w.id);assert.equal(nodes.find(n=>n.tag==="input").checked,false);nodes.find(n=>n.textContent==="Cancel").onclick();assert.equal(saves.length,0);assert.equal(removed,1);
- nodes.length=0;ctx.move(w.id);position={lat:39,lng:-122};nodes.find(n=>n.tag==="input").checked=true;await nodes.find(n=>n.textContent==="Load").onclick();assert.equal(saves.length,1);assert.equal(saves[0][2].lat,39);assert.equal(saves[0][3],true);assert.equal(removed,2);
+ nodes.length=0;ctx.move(w.id);assert.equal(nodes.find(n=>n.tag==="input").disabled,true);position={lat:39,lng:-122};nodes.find(n=>n.tag==="input").checked=true;await nodes.find(n=>n.textContent==="Load").onclick();assert.equal(saves.length,1);assert.equal(saves[0][2].lat,39);assert.equal(saves[0][3],false);assert.equal(removed,2);
+ tokenPresent=true;nodes.length=0;ctx.move(w.id);assert.equal(nodes.find(n=>n.tag==="input").disabled,false);nodes.find(n=>n.tag==="input").checked=true;await nodes.find(n=>n.textContent==="Load").onclick();assert.equal(saves.length,2);assert.equal(saves[1][3],true);assert.equal(removed,3);
  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");assert.equal((css.match(/#save-map-button, \.waypoint-move-panel \{/g)||[]).length,2);
  assert.match(ui,/loaded waypoints/);assert.doesNotMatch(ui,/confirmWaypointMove|Confirm position/);
 });

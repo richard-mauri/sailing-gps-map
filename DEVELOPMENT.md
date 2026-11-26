@@ -343,3 +343,28 @@ Safari acceptance: inspect each loaded selector and action menu; Browse saved tr
 ### v1.7.0 FINISH — Issue #42 / PR #43
 
 Owner FINISH authorizes MINOR 1.6.0 → 1.7.0 for authenticated navigation storage and waypoint relocation. Pre-version exact head c26ce766895591ec41c012666079e32d701a6ece passed push CI 45714883787 and PR CI 45714894927. Synchronize app.version, version assertion and app.js cache revision 11.25.26.19. Final CI and merge evidence recorded in PR #43. Final Safari acceptance not separately reported; owner authorized FINISH. Existing Worker 229812ba and configuration unchanged. No tag, release or separate deployment authorized.
+
+## User guide and access policy — Issue #44
+
+Verify Info → Learn More opens guide.html in a new tab without closing Info or stopping GPS/recording; check section links and GitHub link, no in-guide app launch links, responsive appearance and offline reopening after service-worker installation. Run existing CI and check public map/guest local access and authenticated owner isolation using existing tests. New preview origins may not permit private API access; do not modify CORS for guide review. Use production or separately authorized synthetic testing for live authentication; no Worker deployment for this change. See [ADMIN_GUIDE.md](ADMIN_GUIDE.md) for credential provisioning and rotation. Expected PATCH 1.7.0 → 1.7.1 at FINISH; development cache app 11.25.26.20, guide 11.25.26.1. No credentials or private records committed.
+
+
+### Authentication-aware controls (Issue #44)
+
+Guest UI: Browse saved and Save are disabled without a session token; Save also and Save by default are unavailable. The saved default preference is retained on sign-out. Local actions and public maps are unchanged. A token entered is not proof of authentication; the Worker verifies every private request.
+
+### Phase 5 authorization regression (Issue #44)
+
+Synthetic tests exercise two owners across views, waypoints and tracks; unauthorized list/read/create/replace/delete, cross-owner read/replace/delete, owner replacement, token rotation under stable userId, revocation and retained records. Transport rejects guest requests and clears rejected tokens. No real credentials, Worker changes or live deployment. Phase 4 fixture corrections retain authenticated relocation and add guest no-write checks. Run existing CI; owner Safari/live two-user acceptance remains separate.
+
+### Phase 6 guide refinement (Issue #44)
+
+Guide is reference-only: Learn More opens a separate tab; close it to return to the original app. No app-launch buttons or app hyperlinks remain in guide.html. Retain source repository link, section anchors and offline precaching. Check secondary header text contrast and verify the original app tab remains open; guide cache revision 11.25.26.3. No Worker or app.js changes.
+
+### Phase 6A/B live authorization acceptance (Issue #44)
+
+Owner updated the existing Worker's plain-text NAVIGATION_ALLOWED_ORIGINS to the stable Issue #44 HTTPS branch alias, replacing the obsolete Issue #42 preview origin. Owner-supplied terminal preflight returned HTTP 204, exact Access-Control-Allow-Origin, Authorization allowed. Existing owner registry identity retained during encrypted secret replacement with a second individual credential. Owner reported all prescribed two-user UI checks passed, including private collection isolation, disposable view save/browse/load/delete, independent loaded copy, owner record preservation and guest controls on sign-out. No credential values recorded; no Worker source change. Automated tests cover all navigation types; actual live GPX writes, iPhone/offline tests and active Worker version ID were not separately reported. At FINISH review removal of obsolete preview origins and disposable test credential revocation as separately authorized Cloudflare operations. Screenshots deferred until authentication UI stable; use actual current UI and demonstration data only.
+
+### v1.7.1 FINISH — Issue #44 / PR #45
+
+Owner explicitly authorizes FINISH and defers actual UI screenshot collection/integration to a separate follow-up PR. Prior exact-head 6337fdd passed push CI 45732570388 and PR CI 45732574494. PATCH 1.7.0 → 1.7.1 for guide and authentication-aware controls; app.js precache revision 11.25.26.22 and version assertion synchronized. Final exact-head CI and merge evidence in PR #45. Owner accepted two-user UI tests; live GPX write, iPhone and offline checks not separately reported. No new Worker source, credential, KV, tag, release or separate configuration change authorized. Follow-up agent starts from merged gh-pages, reads shared policy and all project MD files; see CURRENT_WORK.md.

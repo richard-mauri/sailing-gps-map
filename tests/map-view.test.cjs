@@ -693,7 +693,7 @@ test('Info sample wording and zero-fix Discard visibility reflect the idle state
 });
 
 test('Info displays a semantic version rather than an upstream calendar build', () => {
-  assert.match(appSource, /version: "1\.7\.0"/);
+  assert.match(appSource, /version: "1\.7\.1"/);
   assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
   assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
 });
@@ -1317,4 +1317,20 @@ test('Saved Views accepts imports beyond eight and enforces 100 without eviction
 
 test("navigation collection selectors explicitly identify local records",()=>{
  for(const [id,label] of [["track-saved-select","Loaded tracks"],["waypoint-select","Loaded waypoints"],["info-view-select","Loaded views"]])assert.ok(appSource.includes('<label for="'+id+'">'+label+'</label>'));
+});
+
+
+test('Learn More opens the self-contained offline guide without replacing the app', () => {
+  const fs = require('node:fs');
+  const guide = fs.readFileSync('guide.html', 'utf8');
+  const sw = fs.readFileSync('service-worker.js', 'utf8');
+  assert.match(appSource, /href="\.\/guide\.html" target="_blank" rel="noopener noreferrer">Learn More/);
+  assert.match(sw, /url: 'guide\.html', revision:/);
+  assert.match(guide, /https:\/\/github\.com\/richard-mauri\/sailing-gps-map/);
+  assert.doesNotMatch(guide, /href=["\'](?:\.\/index\.html|https:\/\/gps\.themauris\.org\/?)/);
+  assert.doesNotMatch(guide, /Open Sailing GPS Map|class="launch"/);
+  assert.match(guide, /header \.sub\{color:#cce1e4\}/);
+  assert.match(guide, /Close this guide tab to return to your open map/);
+  const ids = new Set([...guide.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
+  for (const m of guide.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.has(m[1]), 'missing anchor '+m[1]);
 });

@@ -138,3 +138,58 @@ test('GPX rejects wrong type, DTD, malformed XML, mixed objects and invalid coor
  }
  assert.equal(writes.length,0);
 });
+
+test('all private navigation types enforce guest rejection, ownership, rotation and revocation',async()=>{
+ const {env,writes}=setup();
+ const rotated='d'.repeat(64);
+ const fixtures=[['views',payload,payload.replace('"zoom":14','"zoom":15'),'application/json'],['tracks',trk,trk.replace('lat="38"','lat="39"'),'application/gpx+xml'],['waypoints',wpt,wpt.replace('lat="38"','lat="39"'),'application/gpx+xml']];
+ const records=[];
+ for(const [type,body,changed,media] of fixtures){
+  const base='/navigation/v1/'+type,headers={'Content-Type':media};
+  const req=(opts={})=>post(env,{path:base,headers,body,...opts});
+  const a=await req(),b=await req({auth:other});
+  assert.equal(a.status,201);assert.equal(b.status,201);
+  const owner=await a.json(),friend=await b.json(),item=base+'/'+owner.id;
+  assert.notEqual(owner.id,friend.id);
+  for(const auth of [null,'c'.repeat(64)]){
+   for(const [method,path] of [['GET',base],['POST',base],['GET',item],['PUT',item+'?checksum='+owner.checksum],['DELETE',item]]){
+    assert.equal((await req({auth,method,path})).status,401,type+' '+method);
+   }
+  }
+  const list=async auth=>(await (await req({auth,method:'GET'})).json()).records.map(m=>m.id);
+  assert.deepEqual(await list(token),[owner.id]);assert.deepEqual(await list(other),[friend.id]);
+  assert.equal((await req({auth:other,path:item,method:'GET'})).status,404);
+  assert.equal((await req({auth:other,path:item+'?checksum='+owner.checksum,method:'PUT',body:changed})).status,404);
+  assert.equal((await req({auth:other,path:item,method:'DELETE'})).status,204);
+  assert.equal(await (await req({path:item,method:'GET'})).text(),body);
+  assert.deepEqual(await list(other),[friend.id]);
+  const updated=await req({path:item+'?checksum='+owner.checksum,method:'PUT',body:changed});assert.equal(updated.status,200);
+  const metadata=await updated.json();assert.equal(metadata.id,owner.id);
+  records.push({base,item,headers,body:changed,owner,friend});
+ }
+ assert.equal(writes.length,9);
+ env.NAVIGATION_USERS=JSON.stringify([{userId:'u1',sha256:hash(rotated)},{userId:'u2',sha256:hash(other)}]);
+ for(const {base,item,headers,body,owner,friend} of records){
+  const req=opts=>post(env,{path:base,headers,body,...opts});
+  assert.equal((await req({method:'GET',auth:token})).status,401);
+  assert.deepEqual((await (await req({method:'GET',auth:rotated})).json()).records.map(m=>m.id),[owner.id]);
+  assert.equal(await (await req({method:'GET',auth:rotated,path:item})).text(),body);
+  assert.deepEqual((await (await req({method:'GET',auth:other})).json()).records.map(m=>m.id),[friend.id]);
+ }
+ env.NAVIGATION_USERS=JSON.stringify([{userId:'u1',sha256:hash(rotated)}]);
+ for(const {base,item,headers,body,friend} of records){
+  const req=opts=>post(env,{path:base,headers,body,...opts});
+  assert.equal((await req({method:'GET',auth:other})).status,401);
+  assert.equal((await req({method:'DELETE',auth:other,path:base+'/'+friend.id})).status,401);
+  assert.equal(await (await req({method:'GET',auth:rotated,path:item})).text(),body);
+ }
+ env.NAVIGATION_USERS=JSON.stringify([{userId:'u1',sha256:hash(rotated)},{userId:'u2',sha256:hash(other)}]);
+ for(const {base,item,headers,body,friend} of records){
+  const req=opts=>post(env,{path:base,headers,body,...opts});
+  assert.equal((await req({method:'GET',auth:other,path:base+'/'+friend.id})).status,200);
+  assert.equal((await req({method:'DELETE',auth:rotated,path:item})).status,204);
+  assert.equal((await req({method:'GET',auth:rotated,path:item})).status,404);
+  assert.equal((await req({method:'GET',auth:other,path:base+'/'+friend.id})).status,200);
+ }
+ assert.equal(writes.length,9);
+});

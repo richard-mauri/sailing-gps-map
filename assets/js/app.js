@@ -12,7 +12,7 @@ function gpsDialog(options) {
   }});
 }
 const app = {
-  version: "1.7.0"
+  version: "1.7.1"
 }
 
 const mapStore = localforage.createInstance({
@@ -1884,6 +1884,9 @@ function hideLoader() {
 function readDefaultOnlineSave(){try{return localStorage.getItem('gpsDefaultOnlineSave')==='true';}catch(_){return false;}}
 function writeDefaultOnlineSave(enabled){try{localStorage.setItem('gpsDefaultOnlineSave',enabled?'true':'false');return true;}catch(_){return false;}}
 function defaultOnlineSave(){return !!globalThis.NavigationLibrary?.hasToken() && readDefaultOnlineSave();}
+function canUseSavedRecords(){const api=globalThis.NavigationLibrary;return !!api?.hasToken() && !api.isPending();}
+function configureSaveAlso(input){input.disabled=!canUseSavedRecords();input.checked=!input.disabled && defaultOnlineSave();input.title=input.disabled?"Set an access token in Settings to save.":"";}
+function refreshSavedRecordControls(){const enabled=canUseSavedRecords();for(const id of ["track-online-manage","waypoint-online-manage","info-views-online-manage"]){const button=document.getElementById(id);if(button){button.disabled=!enabled;button.title=enabled?"":"Set an access token in Settings to browse saved records.";}}for(const id of ["saved-track-action","waypoint-action","info-view-action"]){const action=document.getElementById(id);if(!action)continue;const option=Array.from(action.options).find(o=>o.value==="export-online");const select=document.getElementById({"saved-track-action":"track-saved-select","waypoint-action":"waypoint-select","info-view-action":"info-view-select"}[id]);if(option){option.disabled=!enabled||!select||select.disabled||!select.options.length;option.title=enabled?"":"Set an access token in Settings to save.";}}const preference=document.getElementById("default-online-save");if(preference){preference.disabled=!enabled;preference.checked=readDefaultOnlineSave();}const moving=document.querySelector(".waypoint-move-online input");if(moving){moving.disabled=!enabled;if(!enabled)moving.checked=false;}}
 
 // Library credentials are independent of all local navigation data.
 function bindOnlineLibrarySettings() {
@@ -1893,10 +1896,11 @@ function bindOnlineLibrarySettings() {
   const status=document.getElementById("online-token-status");
   const preference=document.getElementById("default-online-save");
   preference.checked=readDefaultOnlineSave();
-  preference.addEventListener("change",()=>{if(!writeDefaultOnlineSave(preference.checked)){preference.checked=readDefaultOnlineSave();status.textContent="Could not retain Save by default preference";}});
+  preference.addEventListener("change",()=>{if(!canUseSavedRecords()){preference.checked=readDefaultOnlineSave();return;}if(!writeDefaultOnlineSave(preference.checked)){preference.checked=readDefaultOnlineSave();status.textContent="Could not retain Save by default preference";}});
   const redraw=()=>{
     status.textContent=api.hasToken()?"Access token set for this session":"No access token set";
     set.disabled=api.isPending(); clear.disabled=!api.hasToken() || api.isPending();
+    refreshSavedRecordControls();
   };
   set.addEventListener("click",async()=>{
     if(api.isPending())return;
@@ -2072,10 +2076,10 @@ function bindInfoSavedViews() {
     });
     savedViewsCursor=entries.length ? Math.min(savedViewsCursor,entries.length-1) : 0;
     if (entries.length) select.value=String(savedViewsCursor);
-    select.disabled=!entries.length;
+    select.disabled=!snapshot || !entries.length;
     for (const option of action.options) {
       option.disabled=!snapshot || (option.value==="save" ? entries.length>=SAVED_VIEWS_LIMIT :
-        option.value!=="" && (!entries.length || (option.value==="export-online" && online.isPending())));
+        option.value!=="" && (!entries.length || (option.value==="export-online" && !canUseSavedRecords())));
     }
     const capacity=el("info-views-capacity");
     capacity.hidden=!!snapshot && entries.length<SAVED_VIEWS_LIMIT;
@@ -2170,7 +2174,7 @@ function bindInfoSavedViews() {
     const snapshot=readNamedViewsForTransfer();
     if (!snapshot) return;
     const index=Number(select.value), selected=snapshot.views[index];
-    if (value==="export-online") {if(selected)await exportSelectedOnline();return;}
+    if (value==="export-online") {if(selected && canUseSavedRecords())await exportSelectedOnline();return;}
     if (value==="go") {if(selected && goToNamedView(index)) Swal.close();return;}
     if (value==="save" && snapshot.views.length>=SAVED_VIEWS_LIMIT) return;
     if (value!=="save" && !selected) return;
@@ -2179,13 +2183,13 @@ function bindInfoSavedViews() {
       response=await gpsDialog({title:"Load current map view",
         html:`<label class="save-view-name-label" for="save-view-name">Name</label><input id="save-view-name" class="swal2-input save-view-name" maxlength="40" autocomplete="off"><label class="save-view-online"><input type="checkbox" id="save-view-online"> Save also</label>`,
         showCancelButton:true,confirmButtonText:"Load",
-        didOpen:()=>{document.getElementById("save-view-online").checked=defaultOnlineSave();const field=document.getElementById("save-view-name");field.value="View "+(snapshot.views.length+1);field.focus();field.select();},
-        preConfirm:()=>{const name=document.getElementById("save-view-name").value.trim();if(!name || duplicateViewName(snapshot.views,name)){Swal.showValidationMessage(!name?"Enter a view name":"A loaded view with this name already exists.");return false;}return {name,online:document.getElementById("save-view-online").checked};}});
+        didOpen:()=>{configureSaveAlso(document.getElementById("save-view-online"));const field=document.getElementById("save-view-name");field.value="View "+(snapshot.views.length+1);field.focus();field.select();},
+        preConfirm:()=>{const name=document.getElementById("save-view-name").value.trim();if(!name || duplicateViewName(snapshot.views,name)){Swal.showValidationMessage(!name?"Enter a view name":"A loaded view with this name already exists.");return false;}return {name,online:canUseSavedRecords() && document.getElementById("save-view-online").checked};}});
     } else if(value==="delete") {
       await deleteLocalWithOnline(viewDeletionAdapter(index),selected,{ok:true,raw:snapshot.raw,records:snapshot.views},{title:"Remove loaded view?",text:"Remove "+selected.name+"? The map is unchanged."});
       showInfo();const section=document.getElementById("info-section-views");if(section)section.open=true;return;
     } else if (value==="replace") {
-      response=await gpsDialog({title:"Load updated view?",text:"Update "+selected.name+" with the current map center and zoom?",input:"checkbox",inputValue:defaultOnlineSave()?1:0,inputPlaceholder:"Save also",showCancelButton:true,confirmButtonText:"Load"});
+      response=await gpsDialog({title:"Load updated view?",text:"Update "+selected.name+" with the current map center and zoom?",...(canUseSavedRecords()?{input:"checkbox",inputValue:defaultOnlineSave()?1:0,inputPlaceholder:"Save also"}:{}),showCancelButton:true,confirmButtonText:"Load"});
     } else return;
     let ok=true;
     if (response.isConfirmed) {
@@ -2196,7 +2200,7 @@ function bindInfoSavedViews() {
           ok=saveNamedView(response.value.name);
           if(ok && response.value.online){const saved=readNamedViewsForTransfer()?.views[savedViewsCursor];if(saved){await exportSelectedOnline(saved);return;}await onlineNotice("Loaded","Unable to read the loaded view for saving.","warning");}
         }
-        else if(value==="replace"){ok=saveNamedView(selected.name,index);if(ok && response.value===1){const saved=readNamedViewsForTransfer()?.views[index];if(saved){await exportSelectedOnline(saved);return;}await onlineNotice("Loaded","Unable to read the updated view for saving.","warning");}}
+        else if(value==="replace"){ok=saveNamedView(selected.name,index);if(ok && canUseSavedRecords() && response.value===1){const saved=readNamedViewsForTransfer()?.views[index];if(saved){await exportSelectedOnline(saved);return;}await onlineNotice("Loaded","Unable to read the updated view for saving.","warning");}}
       }
     }
     showInfo();
@@ -2412,7 +2416,7 @@ function showInfo() {
           <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}> Keep Screen Awake</label>
           <label class="wake-row" for="waypoint-auto-show"><input type="checkbox" id="waypoint-auto-show" checked> Automatically show newly created waypoints</label>
           <label class="wake-row" for="default-online-save"><input type="checkbox" id="default-online-save"> Save by default</label>
-          <small>Preselect Save also when an access token is set. Deletion remains opt-in.</small>
+          <small>Set an access token to enable Browse saved, Save and Save also. Loaded records and public maps need no token. Save by default is retained when signed out.</small>
           <button type="button" id="reset-instrument-position" class="info-view-export">Reset Instrument Position</button>
           <div id="online-token-status" role="status" aria-live="polite"></div>
           <button type="button" id="online-token-set" class="info-view-export">Set Access Token</button>
@@ -2491,7 +2495,7 @@ function showInfo() {
         const hasSaved = savedSelect.options.length > 0;
         savedSelect.disabled = !hasSaved;
         deleteSaved.disabled = !hasSaved;
-        document.getElementById("track-export-online").disabled = !hasSaved || globalThis.NavigationLibrary.isPending();
+        document.getElementById("track-export-online").disabled = !hasSaved || !canUseSavedRecords();
         showSaved.disabled = !hasSaved || trackState !== "idle";
         showSaved.textContent = hasSaved && isSavedTrackDisplayed(savedSelect.value) ?
           "Hide" : "Show";
@@ -2541,8 +2545,8 @@ function showInfo() {
           title: "Load track",
           html: '<label class="save-view-name-label" for="save-track-name">Track name</label><input id="save-track-name" class="swal2-input save-view-name" maxlength="60"><label class="save-view-online"><input type="checkbox" id="save-track-online"> Save also</label>',
           showCancelButton: true, showCloseButton: true, confirmButtonText:"Load",
-          didOpen:()=>{document.getElementById("save-track-online").checked=defaultOnlineSave();const field=document.getElementById("save-track-name");field.value=suggested;field.focus();field.select();},
-          preConfirm:()=>{const name=document.getElementById("save-track-name").value.trim();if(!name){Swal.showValidationMessage("Enter a track name");return false;}return {name,online:document.getElementById("save-track-online").checked};}
+          didOpen:()=>{configureSaveAlso(document.getElementById("save-track-online"));const field=document.getElementById("save-track-name");field.value=suggested;field.focus();field.select();},
+          preConfirm:()=>{const name=document.getElementById("save-track-name").value.trim();if(!name){Swal.showValidationMessage("Enter a track name");return false;}return {name,online:canUseSavedRecords() && document.getElementById("save-track-online").checked};}
         });
         if(result.isConfirmed){
           if(!saveGpsTrack(result.value.name))await gpsDialog({icon:"warning",text:trackStatusText()});
@@ -2574,7 +2578,7 @@ function showInfo() {
     showCloseButton: true,
     showConfirmButton: false,
     showCancelButton: false,
-    footer: `<div class="info-learn-footer"><a class="gps-dialog-button info-learn-more" href="https://github.com/richard-mauri/sailing-gps-map" target="_blank" rel="noopener noreferrer">Learn More</a><span style='font-size:smaller;'><i>Maps made available through this app are provided for informational and planning purposes only. Not responsible for the misuse or misrepresentation of any maps or this app.</i></span></div>`
+    footer: `<div class="info-learn-footer"><a class="gps-dialog-button info-learn-more" href="./guide.html" target="_blank" rel="noopener noreferrer">Learn More</a><span style='font-size:smaller;'><i>Maps made available through this app are provided for informational and planning purposes only. Not responsible for the misuse or misrepresentation of any maps or this app.</i></span></div>`
   });
 }
 

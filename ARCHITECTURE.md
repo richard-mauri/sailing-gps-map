@@ -2,13 +2,13 @@
 
 **Repository:** https://github.com/richard-mauri/sailing-gps-map  
 **Upstream:** https://github.com/bmcbride/gps-map  
-**Status:** v1.7.0 FINISH candidate (PR #43), based on merged v1.6.0 (PR #35). Static browser mapping app on `gh-pages` with GPS follow, Saved Views, recorded tracks, GPX export/import, saved-track distance/duration, and mph SOG merged through PRs #11, #16, #18 and #21. The owner reports Cloudflare Pages at `gps.themauris.org`; do not infer live deployment status solely from merged Git commits.
+**Status:** v1.7.1 FINISH candidate (PR #45), following merged v1.7.0 (PR #43). Static browser mapping app on `gh-pages` with GPS follow, Saved Views, recorded tracks, GPX export/import, saved-track distance/duration, and mph SOG merged through PRs #11, #16, #18 and #21. The owner reports Cloudflare Pages at `gps.themauris.org`; do not infer live deployment status solely from merged Git commits.
 
 ## Components and data flow
 
 `index.html` loads vendor JavaScript/CSS assets and `assets/js/app.js`; it also registers `service-worker.js`.
 
-`assets/js/app.js` initializes a Leaflet map, a Leaflet Locate Control for browser geolocation, a layer selector, map import and deletion controls, and optional screen wake lock. The application does not have a server-side API or account system.
+`assets/js/app.js` initializes a Leaflet map, a Leaflet Locate Control for browser geolocation, a layer selector, map import and deletion controls, and optional screen wake lock. The static app uses a separate Worker API for public map retrieval and authenticated private navigation storage.
 
 Raster **PMTiles** are loaded from selected local files or URLs. The PMTiles library exposes them as Leaflet raster tile layers. Local imports are persisted by **localForage** in the `maps` database / `saved_maps` store (browser IndexedDB-backed storage); the chosen base-map key is stored in browser **localStorage** under `map`. GeoJSON imports become in-memory Leaflet overlays. Neither an application database server nor cloud synchronization is used.
 
@@ -27,7 +27,7 @@ Raster **PMTiles** are loaded from selected local files or URLs. The PMTiles lib
 
 ## Chart zoom limits and semantic application version (Issue #15 merged)
 
-The Info popup reads `app.version` from `assets/js/app.js`. The FINISH candidate runtime is **1.7.0**; the historical Issue #22 / PR #23 viewport correction targeted **1.2.1** (SemVer MAJOR.MINOR.PATCH); the inherited calendar-format string was replaced in PR #16. Apply the appropriate semantic increment at FINISH for runtime changes under the shared policy; documentation-only PRs do not increment the app version. Version updates are part of the scoped PR/FINISH, **not** an automatic GitHub post-merge write, CI side effect, or unapproved deployment; the browser reports the value in the shipped JavaScript.
+The Info popup reads `app.version` from `assets/js/app.js`. The FINISH candidate runtime is **1.7.1**; the historical Issue #22 / PR #23 viewport correction targeted **1.2.1** (SemVer MAJOR.MINOR.PATCH); the inherited calendar-format string was replaced in PR #16. Apply the appropriate semantic increment at FINISH for runtime changes under the shared policy; documentation-only PRs do not increment the app version. Version updates are part of the scoped PR/FINISH, **not** an automatic GitHub post-merge write, CI side effect, or unapproved deployment; the browser reports the value in the shipped JavaScript.
 
 For a loaded raster chart, the maximum allowable Leaflet zoom is derived from Web Mercator ground resolution at the *current map center latitude*: `metersPerPixel = 40075016.68557849 × cos(|latitude|) / (256 × 2^zoom)`. It is capped so **300 feet (91.44 m) fit within the existing 100-pixel Leaflet imperial distance-scale width**, with the maximum rounded down to an integer zoom for consistent +/− behavior and desktop zoom snapping. The map's actual `setMaxZoom` is changed when raster layers are added/removed or when pan/zoom changes latitude, enforcing the same ceiling for zoom buttons, wheel/pinch and programmatic zoom; with no raster chart, the original global ceiling of z22 applies. The minimum is the active archive's native `chartMinZoom` (NOAA z14), so the minus button is disabled rather than silently ignored at its floor. The plus button is disabled at the computed ceiling. Both are native disabled buttons with `aria-disabled`, visible disabled styling, and updates after map events.
 
@@ -194,3 +194,12 @@ Owner-approved terminology separates Loaded (browser) from Saved (library). UI l
 ### Load/Save terminology (current candidate)
 
 Current UI vocabulary (supersedes earlier terminology): Load creates or updates a browser record; Save creates or updates a remote record; Show/Hide affect visibility only; Remove affects loaded records; Delete affects saved records. Loaded collections have Loaded … actions and Browse saved … opens the separate saved collection with Load and Delete. Save also and Save by default retain their existing semantics. Routine UI avoids online/browser/library and Import/Export. Replacement remains explicitly confirmed with Replace. Public saved maps offer Load, never Delete or Save. Internal identifiers, formats and storage keys are unchanged.
+
+## Current access policy and user guide — Issue #44
+
+Public maps are browse/load accessible without a token; only the owner publishes/removes public archives administratively. Loaded navigation data is available without authentication, scoped to browser origin/profile. Remote Browse/Load/Save/Delete for tracks, waypoints and views require individual tokens and are owner-scoped; no public sharing or privileged admin app token. SHA-256 of the literal token resolves to stable userId; KV keys use owner/type/UUID. Administrator dashboard access is separate. See [ADMIN_GUIDE.md](ADMIN_GUIDE.md). Learn More opens [guide.html](guide.html) in a new tab; Workbox precaches the self-contained guide. No Worker, registry, schema or storage changes.
+
+
+### Authentication-aware controls (Issue #44)
+
+Guest UI: Browse saved and Save are disabled without a session token; Save also and Save by default are unavailable. The saved default preference is retained on sign-out. Local actions and public maps are unchanged. A token entered is not proof of authentication; the Worker verifies every private request.
