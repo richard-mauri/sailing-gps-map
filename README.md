@@ -3,10 +3,10 @@
 
 Forked from [gpsmap.app](https://gpsmap.app).
 
-A Progressive Web App (PWA) that leverages modern browser technology for viewing custom maps, even when offline.
+A browser-based recreational mapping application for live GPS, interactive online street maps, downloadable offline charts, track recording, waypoints and favorite map views. With Wi-Fi or cellular internet, select Street Map directly; for offline use download the available NOAA nautical or USGS topographic archives covering selected San Francisco Bay Area locations at native zooms 14–15. No token is required for public maps or local navigation. An individual access token enables private remote navigation records.
 
 ## Features
-- **Simple** - 100% client-side, distributed via the web, hosted free on GitHub Pages
+- **Simple** - Static browser application served through Cloudflare Pages, with public map services and optional private remote navigation storage
 - **Cross Platform** - PWA support across all modern browsers, including iOS Safari and Android Chrome
 - **Works Offline** - Service workers used to pre-cache all application assets, maps saved to IndexedDB
 
@@ -29,7 +29,7 @@ The [service worker script](https://github.com/bmcbride/gps-map/blob/gh-pages/se
 The web app [manifest file](https://github.com/bmcbride/gps-map/blob/gh-pages/manifest.json) includes all the required elements for how the app should behave when 'installed' (name, display, colors, app icon). This is the file used by Chrome to display the 'Add to Home Screen' prompt.
 
 ## How It Works
-When you point your browser to https://gpsmap.app for the first time, the service worker file is registered and the *install* listener downloads all the application assets to your browser's cache storage, making future offline access possible.
+When you open https://gps.themauris.org/ for the first time, the service worker file is registered and the *install* listener downloads all the application assets to your browser's cache storage, making future offline access possible.
 
 The 'Add to Home Screen' banner is displayed in Chrome, which allows you to give the app first class access to you home screen and app drawer on Android. Unfortunately iOS/Safari doesn't automatically prompt users, but it can still be accomplished by tapping the share button and swiping over to the 'Add to Home Screen' button.
 
