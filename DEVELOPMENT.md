@@ -395,3 +395,11 @@ On Mac and normal iPhone Safari verify five top-level collapsed sections (Maps, 
 ### v1.9.0 FINISH — Issue #50 / PR #51
 
 Owner explicitly authorized FINISH; MINOR 1.8.1 → 1.9.0 for backward-compatible gap-aware recording, Pocket Mode, wake-lock status, tri-state instrument and five-section Info. Pre-FINISH head 01ba568851e28922b6fabf989884e4c18bc8cc1c passed PR CI 45898352903 and push CI 45898345933. Synchronize app.version, version assertion and guide footer; app.js/guide cache revisions 11.26.26.10/11.26.26.9, CSS unchanged 11.26.26.6. Final exact-head and integration checks, merge and publishing evidence in PR #51. Owner tested intermediate Mac builds; final physical Mac/iPhone acceptance not separately reported. No Worker/config/data change, tag, release or separate deployment action.
+
+### Issue #52 — iPhone instrument touch and attribution acceptance
+
+On normal iPhone Safari and Mac, move Detail and Large Speed repeatedly, including touching the upper Large Speed panel rather than precisely the visible grip. Verify no unintended map panning or footprint increase. Drag toward bottom-right with full and compact attribution, switch maps, rotate, resize, reload and reset; verify both readings and credits visible (where physically possible), no spontaneous preference rewrite, no extra GPS watch, recording and existing data retained. Confirm the owner-observed USGS label is compact, full original credit opens offline, unknown and OSM credits remain. Use disposable tracks; preview origin storage is separate, no data clearing or Worker/CORS changes. Exact-head CI and preview in linked Issue/PR, device acceptance owner-side.
+
+### v1.9.1 FINISH — Issue #52 / PR #53
+
+Owner explicitly authorized FINISH; PATCH 1.9.0 → 1.9.1 for Large Speed touch target, attribution collision avoidance and exact observed USGS credit recognition. Pre-FINISH head 6c591b522fbe1bd2c6e995ce6d421cb578e3af86 passed PR CI 45902155617 and push CI 45902148803. Synchronize app.version, version assertion and guide footer; app.js/guide cache revisions 11.26.26.12/11.26.26.11, CSS unchanged 11.26.26.7. Final exact-head CI, merge and publication evidence in PR #53. Post-fix physical Mac/iPhone acceptance not separately reported. No Worker/config/data change, release tag or separate deployment action.

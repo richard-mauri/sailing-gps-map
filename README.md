@@ -122,3 +122,5 @@ Current UI vocabulary (supersedes earlier terminology): Load creates or updates 
 ### Authentication-aware controls (Issue #44)
 
 Guest UI: Browse saved and Save are disabled without a session token; Save also and Save by default are unavailable. The saved default preference is retained on sign-out. Local actions and public maps are unchanged. A token entered is not proof of authentication; the Worker verifies every private request.
+
+Large Speed's existing grip has a larger 44px touch target inside the panel without increasing its visual height. The movable instrument avoids bottom-right map attribution when their footprints intersect (above preferred, left fallback in short viewports). Reset restores the native anchor subject to this avoidance; no preference is written merely to avoid a credit.

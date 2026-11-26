@@ -12,7 +12,7 @@ function gpsDialog(options) {
   }});
 }
 const app = {
-  version: "1.9.0"
+  version: "1.9.1"
 }
 
 const mapStore = localforage.createInstance({
@@ -1390,7 +1390,7 @@ function bindMapControlDrawer(container, tab, panel, map) {
  // compass, scale and recording state alive even when the strip is hidden.
 // Move the existing instrument with a CSS translation from its native
 // Leaflet bottom-left position. Keep its control, scale and GPS listeners.
-function bindGpsInstrumentPosition(instrument, chart, storage, viewport) {
+function bindGpsInstrumentPosition(instrument, chart, storage, viewport, attribution=null) {
   const key = "gpsInstrumentPosition";
   const clamp = (n, lo, hi) => Math.min(Math.max(n,lo),Math.max(lo,hi));
   let position = null, dx=0, dy=0, drag=null;
@@ -1407,18 +1407,36 @@ function bindGpsInstrumentPosition(instrument, chart, storage, viewport) {
     const style=viewport.getComputedStyle(instrument);
     const inset=name=>Math.max(8,parseFloat(style.getPropertyValue(name))||0);
     const left=c.left+inset("--instrument-safe-left"), top=c.top+inset("--instrument-safe-top");
+    const credit=attribution?.textContent?.trim()?attribution.getBoundingClientRect():null;
     return {left,top,width:Math.max(0,c.right-inset("--instrument-safe-right")-left-p.width),
       height:Math.max(0,c.bottom-inset("--instrument-safe-bottom")-top-p.height),
+      panelWidth:p.width,panelHeight:p.height,credit,
       baseX:p.left-dx,baseY:p.top-dy};
   };
   const translate=(x,y,b)=>{
-    dx=clamp(x,b.left,b.left+b.width)-b.baseX;
-    dy=clamp(y,b.top,b.top+b.height)-b.baseY;
-    instrument.style.transform="translate("+dx+"px,"+dy+"px)";
+    x=clamp(x,b.left,b.left+b.width);
+    y=clamp(y,b.top,b.top+b.height);
+    const credit=b.credit, gap=4;
+    // Only reserve space when the two controls actually intersect. Prefer
+    // moving above the bottom-right credit; left is the fallback if needed.
+    if(credit && credit.width>0 && credit.height>0 &&
+      x+b.panelWidth+gap>credit.left && x-gap<credit.right &&
+      y+b.panelHeight+gap>credit.top && y-gap<credit.bottom){
+      const above=credit.top-gap-b.panelHeight, leftOf=credit.left-gap-b.panelWidth;
+      if(above>=b.top)y=above;
+      else if(leftOf>=b.left)x=leftOf;
+      else y=b.top; // physically undersized viewport: minimize overlap
+    }
+    dx=x-b.baseX;dy=y-b.baseY;
+    instrument.style.transform=dx||dy?"translate("+dx+"px,"+dy+"px)":"";
   };
   const reflow=()=>{
-    if(instrument.hidden || drag || !position)return;
-    const b=bounds();translate(b.left+position.x*b.width,b.top+position.y*b.height,b);
+    if(instrument.hidden || drag)return;
+    const b=bounds();
+    // Keep the requested normalized position; temporary credit avoidance does
+    // not overwrite the preference. With no preference use the native anchor.
+    translate(position?b.left+position.x*b.width:b.baseX,
+      position?b.top+position.y*b.height:b.baseY,b);
   };
   const persist=()=>{try{storage().setItem(key,JSON.stringify(position));}catch(_){}};
   const remember=()=>{
@@ -1466,6 +1484,7 @@ function bindGpsInstrumentPosition(instrument, chart, storage, viewport) {
   if(typeof viewport.ResizeObserver==="function"){
     const observer=new viewport.ResizeObserver(reflow);
     observer.observe(chart);observer.observe(instrument);
+    if(attribution)observer.observe(attribution);
   }
   reflow();
   return {reflow,reset(){
@@ -1474,6 +1493,7 @@ function bindGpsInstrumentPosition(instrument, chart, storage, viewport) {
     instrument.classList.remove("gps-instrument-dragging");
     instrument.style.transform="";
     try{storage().removeItem(key);}catch(_){}
+    reflow();
   }};
 }
 
@@ -1549,7 +1569,8 @@ syncChartZoomLimits();
 // Move (do not duplicate) the real scale node into the instrument strip.
 controls.gpsPanelCtrl.getContainer().querySelector(".gps-scale-slot")
   .appendChild(controls.scaleCtrl.getContainer());
-gpsInstrumentPosition=bindGpsInstrumentPosition(controls.gpsPanelCtrl.getContainer(),map.getContainer(),()=>localStorage,window);
+gpsInstrumentPosition=bindGpsInstrumentPosition(controls.gpsPanelCtrl.getContainer(),map.getContainer(),()=>localStorage,window,controls.attributionCtrl.getContainer());
+map.on("layeradd layerremove",()=>gpsInstrumentPosition.reflow());
 applyMapOrientation();
 updateGpsPanel();
 // Re-render stale status as time passes, even if GPS fixes stop arriving.
@@ -1922,7 +1943,8 @@ function compactArchiveAttribution(value) {
   const name = String(value.name || "");
   const noaa = /^(?:SailingGo )?NOAA\b/i.test(name) && /^NOAA(?: Nautical Charts?)?$/i.test(credit);
   const usgs = /^(?:SailingGo )?USGS\b/i.test(name) &&
-    /^(?:USGS The National Map(?: \(USGSTopo\))?|USGS Topo|USGS The National Map \/ USGS Topo)(?:; U\.S\. Census TIGER\/Line; USFS; Natural Earth; NOAA)?$/i.test(credit);
+    (/^(?:USGS The National Map(?: \(USGSTopo\))?|USGS Topo|USGS The National Map \/ USGS Topo)(?:; U\.S\. Census TIGER\/Line; USFS; Natural Earth; NOAA)?$/i.test(credit) ||
+      credit === "USGS The National Map; U.S. Census Bureau TIGER/Line; USFS; Natural Earth; NOAA NCEI");
   if (!noaa && !usgs) return original;
   const label = noaa ? "NOAA Nautical" : "USGS Topo";
   return '<button type="button" class="map-archive-credit" aria-label="'+label+' — full map credits" title="Full map credits">'+label+'</button>';
