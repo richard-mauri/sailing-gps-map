@@ -10,7 +10,7 @@ workbox.precaching.precacheAndRoute([
   {url: 'manifest.json', revision: '02.19.25.1'},
   {url: 'assets/js/app.js', revision: '11.26.26.3'},
   {url: 'assets/js/street-map.js', revision: '11.26.26.2'},
-  {url: 'guide.html', revision: '11.26.26.2'},
+  {url: 'guide.html', revision: '11.26.26.3'},
   {url: 'assets/js/navigation-library.js', revision: '11.25.26.6'},
   {url: 'assets/js/map-library.js', revision: '11.24.26.3'},
   {url: 'assets/js/waypoints.js', revision: '11.25.26.2'},
