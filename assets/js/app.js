@@ -29,6 +29,7 @@ const SCREEN_AWAKE_KEY = "gpsKeepScreenAwake";
 let keepScreenAwake = false;
 try { keepScreenAwake = localStorage.getItem(SCREEN_AWAKE_KEY) === "true"; } catch (_) {}
 let pocketActive = false;
+let pocketOverlay, pocketCancelHold;
 let screenWake = null;
 
 // A single sentinel, independent of the persisted preference. Async requests
@@ -2865,7 +2866,6 @@ function bindPocketHold(button, exit, visible, schedule=setTimeout, cancel=clear
   return abort;
 }
 
-let pocketOverlay, pocketCancelHold;
 function installPocketMode() {
   pocketOverlay = document.createElement("section");
   pocketOverlay.id = "gps-pocket-overlay";

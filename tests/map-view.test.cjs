@@ -1376,7 +1376,7 @@ test("wake controller distinguishes actual acquisition, release, foreground reac
   await unsupported.sync(true);assert.equal(unsupported.state(),"unsupported");
 });
 test("pocket exit requires deliberate hold, cancels on release/movement, keyboard alternative",()=>{
-  const start=appSource.indexOf("function bindPocketHold("),end=appSource.indexOf("let pocketOverlay",start);
+  const start=appSource.indexOf("function bindPocketHold("),end=appSource.indexOf("function installPocketMode()",start);
   const ctx={};vm.runInNewContext(appSource.slice(start,end),ctx);
   const events={},timers=new Map();let n=0, exits=0, captured=null;
   const button={addEventListener(k,f){events[k]=f;},setPointerCapture(id){captured=id;},hasPointerCapture:id=>id===captured,releasePointerCapture(){captured=null;},classList:{add(){},remove(){}}};
@@ -1395,4 +1395,8 @@ test("attribution is floating bottom-right and archive credits are preserved",()
   const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
   assert.match(css,/height:100dvh/);
   assert.match(css,/#map \.leaflet-control-attribution/);
+});
+
+ test("pocket overlay state is initialized before installation on application startup",()=>{
+  assert.ok(appSource.indexOf("let pocketOverlay, pocketCancelHold;") < appSource.indexOf("installPocketMode();"));
 });
