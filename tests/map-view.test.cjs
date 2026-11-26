@@ -105,7 +105,8 @@ test('GPS locate control preserves zoom without bounding-box fit', () => {
 test('map restore follows async saved-map selection and not explicit map links', () => {
   const urlHandler = appSource.slice(appSource.indexOf('function handleURLparams('),
     appSource.indexOf('// function fetchFile'));
-  assert.match(urlHandler, /switchBaseLayer\(localStorage\.getItem\("map"\)\);[\s\S]*restoreSavedMapView\(\)/);
+  assert.match(urlHandler, /if \(selected === GpsStreetMap\.KEY\) \{[\s\S]*?restoreSavedMapView\(\);[\s\S]*?switchBaseLayer\(selected\);/);
+  assert.match(urlHandler, /if \(selected\) switchBaseLayer\(selected\);[\s\S]*restoreSavedMapView\(\)/);
   assert.match(urlHandler, /if \(urlParams\.has\("map"\)\)\s*\{[\s\S]*mapViewReady = true/);
 });
 
@@ -693,7 +694,7 @@ test('Info sample wording and zero-fix Discard visibility reflect the idle state
 });
 
 test('Info displays a semantic version rather than an upstream calendar build', () => {
-  assert.match(appSource, /version: "1\.7\.1"/);
+  assert.match(appSource, /version: "1\.8\.0"/);
   assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
   assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
 });
@@ -955,7 +956,7 @@ test('Info map chooser switches registered basemaps without fitting or clearing 
   const end=appSource.indexOf('function loadSavedMaps()',start);
   const noaa={options:{key:'noaa'}}, usgs={options:{key:'usgs'}};
   const events=[], added=[];
-  const ctx={savedMapDetails:new Map([['noaa',{}],['usgs',{}]]),layers:{noaa,usgs},map:{hasLayer:()=>false,addLayer:l=>added.push(l),fire:(name,e)=>events.push([name,e.layer])}};
+  const ctx={GpsStreetMap:{KEY:'street-map-online'},streetMap:null,L:{GridLayer:class {}},savedMapDetails:new Map([['noaa',{}],['usgs',{}]]),layers:{noaa,usgs},map:{hasLayer:()=>false,eachLayer(){},addLayer:l=>added.push(l),fire:(name,e)=>events.push([name,e.layer])}};
   vm.runInNewContext(appSource.slice(start,end)+';globalThis.switchMap=switchBaseLayer;',ctx);
   assert.equal(ctx.switchMap('unknown'),false);
   assert.equal(ctx.switchMap('usgs'),true);

@@ -85,8 +85,12 @@ The right-edge tab reveals Info, GPS, instrument visibility and zoom controls. H
 
 Settings → Automatically show newly created waypoints defaults on. Successfully adding a waypoint switches the visibility selector to its category, including when Show all was selected. Disable this preference for manual visibility only. Editing, cancelling and GPX importing do not change visibility.
 
+### Hybrid map sources (v1.8.0)
+
+Info → Maps → Maps available for loading selects Street Map (online) or a loaded offline NOAA/USGS/other raster map. Street Map can be selected without downloading any archive. Remove is a direct button for the selected loaded offline map and retains deletion confirmation. The selected source is identified on the map. Street tiles use the public SailingGo XYZ API without an access token and are subject to network availability; the browser manages ordinary HTTP caching. If tiles fail or time out, Retry street tiles appears in Maps; retry when connected or explicitly select an offline map. The retry control is hidden when no tiles have failed. Reconnection refreshes only the selected street layer. No street tiles are stored as archives or acquired in bulk; online street imagery is not a nautical chart and is never substituted automatically. Existing loaded archives and private navigation records remain independent.
+
 ### Map Library (v1.6.0)
-In Info → Maps, select Search for saved maps, choose a verified NOAA or USGS archive, then Load. Sizes appear in the selector. Internet is needed only during catalog retrieval and download; cancel before installation to leave existing maps unchanged. The app checks the downloaded byte count and SHA-256 before using the normal local PMTiles import. Use normal Safari; browser storage limits apply. Downloaded maps remain local to this browser origin.
+In Info → Maps, select Search for saved maps, choose a verified NOAA or USGS archive, then Load. Sizes appear in the selector. Internet is needed for catalog retrieval, archive download and new online street tiles; cancel before installation to leave existing maps unchanged. The app checks the downloaded byte count and SHA-256 before using the normal local PMTiles import. Use normal Safari; browser storage limits apply. Downloaded maps remain local to this browser origin.
 
 The online library checks existing stored map contents, including local imports, and marks identical archives Installed. Download is disabled for an exact match; existing duplicates are never removed automatically. Info follows the system light/dark appearance using locally bundled Homepage-inspired styling.
 

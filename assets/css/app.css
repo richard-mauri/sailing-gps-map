@@ -914,3 +914,34 @@ th, td {
 .waypoint-move-panel :focus-visible {outline:2px solid var(--suite-accent);outline-offset:2px;}
 .gps-waypoint-moving span {outline:3px dashed var(--suite-accent);cursor:grab;}
 .gps-suite-dialog .waypoint-editor .save-view-online input {width:20px;height:20px;min-height:20px;padding:0;}
+
+/* Source identity remains visible with the GPS instrument hidden. */
+.map-source-badge {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  max-width: 86%;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: #fff;
+  color: #182633;
+  border: 1px solid #a9bac5;
+  font: 600 12px/1.35 system-ui, sans-serif;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+@media (prefers-color-scheme: dark) {
+  .map-source-badge { background: #17232b; color: #e7f0f5; border-color: #506674; }
+}
+.compact-info-popup.suite-ui #info-map-source-status {
+  color: var(--suite-muted);
+  font: 400 13px/1.4 var(--suite-font);
+  overflow-wrap: anywhere;
+}
+#info-street-retry[hidden] { display: none !important; }
+/* Long owner-approved chooser label above the full-width select. */
+.compact-info-popup.suite-ui .info-map-choices { display: grid; gap: 6px; margin-bottom: 4px; }
+.compact-info-popup.suite-ui #info-map-action { margin-top: 6px; }

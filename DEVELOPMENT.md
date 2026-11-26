@@ -51,7 +51,10 @@ node --check assets/js/map-library.js
 node --check service-worker.js
 node --check assets/js/waypoints.js
 node --check assets/js/waypoints-ui.js
-node --test tests/map-view.test.cjs tests/waypoints.test.cjs tests/map-library.test.cjs
+node --check assets/js/navigation-library.js
+node --check assets/js/street-map.js
+node --check worker/sailing-map-library.mjs
+node --test tests/map-view.test.cjs tests/waypoints.test.cjs tests/map-library.test.cjs tests/navigation-library.test.cjs tests/navigation-worker.test.mjs tests/street-map.test.cjs
 node -e "JSON.parse(require('node:fs').readFileSync('manifest.json','utf8')); console.log('manifest.json: valid JSON')"
 ```
 
@@ -72,7 +75,7 @@ Then browse to `http://127.0.0.1:8000/` on the **Mac**; stop the foreground serv
 
 ## Cloudflare Pages preview and production safety
 
-The owner reports Cloudflare Pages now serves this repository, with a custom domain `https://gps.themauris.org`. The repository `gh-pages` branch is configured as the production branch (owner-reported). Treat a merge to `gh-pages` as **potentially triggering an automatic live deployment**; `NEXT` does not authorize such promotion. GPS follow improvements (Issue #2) are already merged; no existing feature branch or extra deployment is implied by this documentation cleanup. Cloudflare Pages preview builds, if available, may be used for isolated testing; preview URLs are different origins and do not share stored PMTiles with production.
+The owner reports Cloudflare Pages now serves this repository, with a custom domain `https://gps.themauris.org`. The repository `gh-pages` branch is configured as the production branch (owner-reported). Treat a merge to `gh-pages` as **potentially triggering an automatic live deployment**; `NEXT` does not authorize such promotion. Cloudflare Pages preview builds, if available, may be used for isolated testing; preview URLs are different origins and do not share stored PMTiles with production.
 
 ## Owner iPhone/Safari acceptance for runtime changes
 
@@ -368,3 +371,12 @@ Owner updated the existing Worker's plain-text NAVIGATION_ALLOWED_ORIGINS to the
 ### v1.7.1 FINISH — Issue #44 / PR #45
 
 Owner explicitly authorizes FINISH and defers actual UI screenshot collection/integration to a separate follow-up PR. Prior exact-head 6337fdd passed push CI 45732570388 and PR CI 45732574494. PATCH 1.7.0 → 1.7.1 for guide and authentication-aware controls; app.js precache revision 11.25.26.22 and version assertion synchronized. Final exact-head CI and merge evidence in PR #45. Owner accepted two-user UI tests; live GPX write, iPhone and offline checks not separately reported. No new Worker source, credential, KV, tag, release or separate configuration change authorized. Follow-up agent starts from merged gh-pages, reads shared policy and all project MD files; see CURRENT_WORK.md.
+
+
+## Hybrid street / offline basemap acceptance
+
+Use the current Node syntax and six CI test files (see .github/workflows/ci.yml). No Go build or new dependency. Verify the exact CI-tested GPS Map revision and running SailingGo provider version. A single normal GET without query or token, e.g. `curl --max-time 15 -sS -D - -o /dev/null 'https://weather.themauris.org/api/maps/street/14/2690/6323.png'`, should return 200 image/png with cache headers. A Cloudflare HIT may be an earlier response; a single tile does not prove interactive acceptance. Do not use HEAD, query parameters, synthetic live bursts, cache bypass or bulk requests.
+
+On Mac and iPhone Safari, use a secure HTTPS origin. Preserve loaded archives, settings, GPS/recording state and private records. With no active basemap, check Choose a map and No map selected; select Street Map (online) directly without an archive. Reopen Info and verify Maps available for loading reflects the actual active layer. Remove is disabled for street/empty and enabled for an active loaded offline archive. Cancel removal preserves the archive; test confirmation only with a disposable archive. Check visible © OpenStreetMap contributors attribution/link, online status, z0–19, viewport and selection persistence. Pan and zoom normally, including track-up. Inspect ordinary image requests for success, failures, no token/query/CORS fetch, and no runtime Cache Storage street tiles. Capture fresh failures with HTTP status, Retry-After, CF-Cache-Status, X-Sailing-Street-Source/Result/Admission-Ms without credentials.
+
+Disconnect/reconnect with street active: note offline/error/timeout status, keep GPS and recording active; Retry street tiles is hidden without failures and disabled offline. One active-layer reconnect redraw or explicit Retry restores available tiles; no automatic per-tile retry or fallback. Switch explicitly to NOAA/USGS, verify offline map native floor and chart zoom ceiling, GPS follow, tracks, waypoints, views, instruments, map library, settings and reload/offline reopen. Do not clear site data. Preview origins have separate browser storage; private API requires exact origin authorization. Production https://gps.themauris.org is explicitly authorized by the existing Worker; use production for private-record smoke checks when owner elects not to authorize a temporary preview origin. Confirm Browse saved tracks, waypoints and views with an existing individual token, without modifying real records. No Worker, KV, credential or CORS change required for this production-origin test. Use disposable records for any writes or deletion and verify isolation. Record actual results and outstanding checks, not inferred acceptance. Provider defects belong in separately authorized SailingGo work; consumer promotion follows owner-confirmed provider startup and smoke checks.
