@@ -5,14 +5,12 @@ html, body, #map {
   padding: 0px;
   position: fixed;
 }
-body {
-  padding-top: env(safe-area-inset-top);
-  padding-right: env(safe-area-inset-right);
-  padding-bottom: env(safe-area-inset-bottom);
-  padding-left: env(safe-area-inset-left);
-}
+body { overflow:hidden; }
 #map {
-  background: white;
+  inset:0;
+  height:100%;
+  height:100dvh;
+  background:white;
 }
 table, th, td {
   border: 1px solid #ddd;
@@ -945,3 +943,43 @@ th, td {
 /* Long owner-approved chooser label above the full-width select. */
 .compact-info-popup.suite-ui .info-map-choices { display: grid; gap: 6px; margin-bottom: 4px; }
 .compact-info-popup.suite-ui #info-map-action { margin-top: 6px; }
+
+/* Issue #50: modes reuse one instrument and the native scale node. */
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-position,
+.gps-status-panel[data-instrument-mode="speed"] .map-north-indicator { display:none; }
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-top { flex-wrap:wrap; }
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-reading {
+  flex-basis:100%;font-size:14px;text-align:center;
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-speed {
+  font-size:clamp(36px,9vw,56px);line-height:1.05;
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-track-summary {text-align:center;}
+.map-control-drawer .gps-instrument-toggle[data-instrument-mode="speed"] {
+  background:var(--suite-accent);color:var(--suite-surface);border-color:var(--suite-accent);
+}
+#map .leaflet-control-attribution {
+  width:max-content;max-width:min(62vw,360px);box-sizing:border-box;
+  font-size:10px;line-height:1.25;padding:1px 4px;margin:0;
+  white-space:normal;overflow-wrap:anywhere;border-radius:3px 0 0 0;
+}
+#map .leaflet-control-attribution a { text-decoration:underline; }
+#gps-pocket-overlay[hidden] {display:none!important;}
+#gps-pocket-overlay {
+  position:fixed;inset:0;z-index:20000;box-sizing:border-box;background:#080909;
+  color:#a4a4a4;display:flex;flex-direction:column;justify-content:space-between;
+  padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right))
+          max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
+  font:15px/1.5 system-ui,sans-serif;text-align:center;touch-action:none;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;
+}
+#gps-pocket-overlay .pocket-heading {font-weight:600;}
+#gps-pocket-overlay .pocket-center {display:grid;gap:8px;}
+#pocket-rec-status {color:#d87878;font-weight:600;}
+#pocket-mode-exit {
+  align-self:center;background:#121414;color:#c8c8c8;border:1px solid #505454;border-radius:12px;
+  min-height:52px;padding:10px 22px;font:inherit;touch-action:none;
+  -webkit-touch-callout:none;user-select:none;-webkit-user-select:none;
+}
+#pocket-mode-exit.holding {background:#343b3b;}
+#pocket-mode-exit:focus-visible {outline:2px solid #aaa;outline-offset:3px;}

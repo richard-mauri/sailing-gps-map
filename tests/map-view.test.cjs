@@ -50,7 +50,7 @@ function harness(raw) {
     localStorage
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
+    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -836,9 +836,10 @@ test('GPX download uses a Blob and does not change saved data', () => {
 test('shown saved track displays total statute miles and duration', () => {
   const {api, events, items} = harness();
   const t = Date.UTC(2026, 10, 23, 10);
-  const m = api.savedTrackMetrics([[0, 0, t], [0, 0.0144927, t + 3723000]]);
+  const m = api.savedTrackMetrics([[0, 0, t], [0, 0.0144927, t + 30000]]);
   assert.ok(Math.abs(m.miles - 1) < .01);
-  assert.equal(api.formatTrackElapsed(m.elapsedMs), '1h 02m');
+  assert.equal(api.formatTrackElapsed(m.elapsedMs), '30s');
+  assert.equal(api.formatTrackElapsed(3723000), '1h 02m 03s');
   events.get('locateactivate')();
   api.startGpsTrack();
   api.recordGpsTrackFix({latlng: {lat: 38, lng: -121}});
@@ -1206,17 +1207,21 @@ test("instrument visibility defaults on, persists, and never removes navigation 
   const ctx={};vm.runInNewContext(appSource.slice(start,end),ctx);
   const values=new Map([["gpsSavedTracks","unchanged"]]);
   const storage=()=>({getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)});
-  const make=()=>{const attrs={},events={},button={setAttribute(k,v){attrs[k]=v;},addEventListener(k,f){events[k]=f;}},instrument={id:"gps-navigation-instrument"};return {attrs,events,button,instrument};};
+  const make=()=>{const attrs={},events={},button={setAttribute(k,v){attrs[k]=v;},addEventListener(k,f){events[k]=f;}},instrument={id:"gps-navigation-instrument",setAttribute(k,v){this[k]=v;}};return {attrs,events,button,instrument};};
   const first=make();ctx.bindGpsPanelVisibility(first.button,first.instrument,storage);
   assert.equal(first.instrument.hidden,false);assert.equal(first.attrs["aria-pressed"],"true");
   assert.equal(first.attrs["aria-controls"],"gps-navigation-instrument");
-  first.events.click();assert.equal(first.instrument.hidden,true);assert.equal(first.attrs["aria-pressed"],"false");
-  assert.equal(values.get("gpsInstrumentVisible"),"false");assert.equal(values.get("gpsSavedTracks"),"unchanged");
+  first.events.click();assert.equal(first.instrument.hidden,false);assert.equal(first.attrs["data-instrument-mode"],"speed");
+  assert.equal(values.get("gpsInstrumentMode"),"speed");
   const second=make();ctx.bindGpsPanelVisibility(second.button,second.instrument,storage);
-  assert.equal(second.instrument.hidden,true);second.events.click();assert.equal(second.instrument.hidden,false);
-  assert.equal(values.get("gpsInstrumentVisible"),"true");
+  assert.equal(second.attrs["data-instrument-mode"],"speed");second.events.click();assert.equal(second.instrument.hidden,true);
+  assert.equal(second.attrs["aria-pressed"],"false");assert.equal(values.get("gpsInstrumentMode"),"hidden");
+  second.events.click();assert.equal(second.instrument.hidden,false);assert.equal(values.get("gpsInstrumentMode"),"detail");
+  assert.equal(values.get("gpsSavedTracks"),"unchanged");
+  values.delete("gpsInstrumentMode");values.set("gpsInstrumentVisible","false");
+  const legacy=make();ctx.bindGpsPanelVisibility(legacy.button,legacy.instrument,storage);assert.equal(legacy.instrument.hidden,true);
   const blocked=make();ctx.bindGpsPanelVisibility(blocked.button,blocked.instrument,()=>{throw Error("blocked");});
-  assert.equal(blocked.instrument.hidden,false);blocked.events.click();assert.equal(blocked.instrument.hidden,true);
+  assert.equal(blocked.instrument.hidden,false);blocked.events.click();assert.equal(blocked.attrs["data-instrument-mode"],"speed");
   assert.match(appSource,/bindGpsPanelVisibility\(toggle, controls\.gpsPanelCtrl\.getContainer\(\), \(\) => localStorage, \(\) => gpsInstrumentPosition\?\.reflow\(\)\)/);
   const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
   assert.match(css,/\.gps-status-panel\[hidden\]\s*\{\s*display: none !important/);
@@ -1334,4 +1339,60 @@ test('Learn More opens the self-contained offline guide without replacing the ap
   assert.match(guide, /Close this guide tab to return to your open map/);
   const ids = new Set([...guide.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
   for (const m of guide.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.has(m[1]), 'missing anchor '+m[1]);
+});
+
+
+test("track gaps are derived without changing records; distance excludes connectors",()=>{
+  const {api}=harness(),t=1700000000000;
+  const p=[[0,0,t],[0,.001,t+30000],[0,.1,t+90001],[0,.101,t+120001]];
+  const raw=JSON.stringify(p), m=api.savedTrackMetrics(p), split=api.splitTrackSegments(p);
+  assert.equal(m.gaps,1);assert.equal(m.elapsedMs,120001);assert.ok(m.miles>.13&&m.miles<.15);
+  assert.equal(split.solid.length,2);assert.equal(split.gaps.length,1);
+  assert.equal(JSON.stringify(p),raw);
+  assert.equal(api.savedTrackMetrics([[0,0,t],[0,.001,t+60000]]).gaps,0);
+});
+test("active and stopped draft reuse instrument summary; recovered records unchanged",()=>{
+  const {api,events,items}=harness();events.get("locateactivate")();
+  api.startGpsTrack();assert.equal(api.displayedTrackSummary(),"Waiting for first fix");
+  api.recordGpsTrackFix({latlng:{lat:38,lng:-121},accuracy:5});
+  assert.match(api.displayedTrackSummary(),/^0\.00 mi ·/);
+  api.stopGpsTrack();const frozen=api.displayedTrackSummary(),draft=items.get("gpsTrackDraft");
+  api.restoreTrackDraft();assert.equal(api.displayedTrackSummary(),frozen);
+  assert.equal(items.get("gpsTrackDraft"),draft);
+  api.discardGpsTrack();assert.equal(api.displayedTrackSummary(),"");
+});
+test("wake controller distinguishes actual acquisition, release, foreground reacquisition and unsupported",async()=>{
+  const {api}=harness();let visible=true, count=0, current;
+  function lock(){const callbacks={};return {released:false,addEventListener(k,f){callbacks[k]=f;},release(){this.released=true;callbacks.release?.();return Promise.resolve();}}}
+  const c=api.createScreenWakeController({request:async()=>{count++;current=lock();return current;},visible:()=>visible,changed:()=>{}});
+  await c.sync(true);assert.equal(c.state(),"active");assert.equal(count,1);
+  await current.release();assert.equal(c.state(),"released");
+  visible=false;await c.sync(true);assert.equal(c.state(),"suspended");
+  visible=true;await c.sync(true);assert.equal(c.state(),"active");assert.equal(count,2);
+  await c.sync(false);assert.equal(c.state(),"off");
+  const denied=api.createScreenWakeController({request:async()=>{throw Error("denied");},visible:()=>true,changed:()=>{}});
+  await denied.sync(true);assert.equal(denied.state(),"unavailable");
+  const unsupported=api.createScreenWakeController({request:null,visible:()=>true,changed:()=>{}});
+  await unsupported.sync(true);assert.equal(unsupported.state(),"unsupported");
+});
+test("pocket exit requires deliberate hold, cancels on release/movement, keyboard alternative",()=>{
+  const start=appSource.indexOf("function bindPocketHold("),end=appSource.indexOf("let pocketOverlay",start);
+  const ctx={};vm.runInNewContext(appSource.slice(start,end),ctx);
+  const events={},timers=new Map();let n=0, exits=0, captured=null;
+  const button={addEventListener(k,f){events[k]=f;},setPointerCapture(id){captured=id;},hasPointerCapture:id=>id===captured,releasePointerCapture(){captured=null;},classList:{add(){},remove(){}}};
+  const e={pointerId:1,clientX:4,clientY:4,isPrimary:true,button:0,preventDefault(){},stopPropagation(){}};
+  ctx.bindPocketHold(button,()=>exits++,()=>true,(fn,ms)=>{assert.equal(ms,1500);timers.set(++n,fn);return n;},id=>timers.delete(id));
+  events.pointerdown(e);events.pointerup(e);assert.equal(timers.size,0);assert.equal(exits,0);
+  events.pointerdown(e);events.pointermove({...e,clientX:50});assert.equal(timers.size,0);
+  events.pointerdown(e);[...timers.values()][0]();assert.equal(exits,1);
+  events.keydown({...e,key:"Enter"});assert.equal(exits,2);
+  assert.match(appSource,/map\.getContainer\(\)\.inert=true/);
+  assert.match(appSource,/map\.getContainer\(\)\.inert=false/);
+});
+test("attribution is floating bottom-right and archive credits are preserved",()=>{
+  assert.match(appSource,/attributionCtrl: L\.control\.attribution\(\{[\s\S]*?prefix: null,\s*position: "bottomright"/);
+  assert.match(appSource,/attribution: value\.attribution/);
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/height:100dvh/);
+  assert.match(css,/#map \.leaflet-control-attribution/);
 });
