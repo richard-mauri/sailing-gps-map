@@ -16,7 +16,7 @@ The browser holds a token only in page memory. Reload or Sign Out clears it; loa
 
 ## Provision a new user (owner only)
 
-1. Choose a unique, stable, non-identifying userId, and confirm it has never belonged to another user. Keep an encrypted master registry outside GitHub; Cloudflare does not reveal existing secret values. If the full registry is unavailable, stop rather than overwrite it.
+1. Choose a unique, stable, non-identifying userId, and confirm it has never belonged to another user. Keep an encrypted master registry outside GitHub; Cloudflare does not reveal existing secret values. If the full registry is unavailable, stop rather than overwrite it until every existing credential is accounted for. If you know you issued only one credential and still possess its token, recover its original userId from existing KV keys, recompute the digest locally, and verify the token against the existing collection before reconstruction. KV keys alone do not establish which credentials exist. Never change a userId to recover a lost registry.
 2. In a private Mac Terminal session, generate the token and digest:
 
 ```bash
@@ -26,7 +26,7 @@ printf 'Access token: %s\nSHA-256: %s\n' "$TOKEN" "$DIGEST"
 ```
 
 Do not run in a recorded/shared terminal or paste real values into chat, issues, screenshots, logs or source. Deliver the token privately, preferably with a secure password-sharing mechanism. Store only the digest in the registry. Clear shell variables with `unset TOKEN DIGEST` after use; protect terminal scrollback.
-3. Open [Cloudflare Dashboard](https://dash.cloudflare.com/) → Workers & Pages → sailing-map-library (Worker, not Pages) → Production → Settings → Variables and Secrets. Preserve the complete existing NAVIGATION_USERS JSON array, append the new entry, and replace the encrypted secret with the entire validated array. Example shape (placeholders, not deployable):
+3. Open [Cloudflare Dashboard](https://dash.cloudflare.com/) → Workers & Pages → sailing-map-library (Worker, not Pages) → Production → Settings → Variables and Secrets. Preserve the complete existing NAVIGATION_USERS JSON array, append the new entry, and click Rotate and replace the encrypted secret with the entire validated array. Rotate replaces the registry, not just one credential. The standard shasum output includes a trailing dash for stdin; the awk command above extracts only the 64-character digest. Example shape (placeholders, not deployable):
 
 ```json
 [
@@ -51,3 +51,5 @@ Production origin https://gps.themauris.org is explicitly allowed. New preview o
 See [user guide](guide.html), [architecture](ARCHITECTURE.md), [development procedures](DEVELOPMENT.md), and [API design](NAVIGATION_API_DESIGN.md). Source: [Worker](worker/sailing-map-library.mjs) and [browser transport](assets/js/navigation-library.js).
 
 Automated verification: `node --test tests/navigation-worker.test.mjs tests/navigation-library.test.cjs` uses synthetic credentials and in-memory KV, including all three record types, guest rejection, owner isolation, rotation and revocation. This does not verify a live registry or Cloudflare deployment.
+
+Preview cleanup: once a feature is merged and its preview no longer needed, remove its exact origin from NAVIGATION_ALLOWED_ORIGINS with separate owner authorization; preserve other still-needed origins. Production origin is built into the Worker. Revoke disposable test credentials only after acceptance, preserving remaining registry entries and all KV records.
