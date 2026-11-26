@@ -5,14 +5,12 @@ html, body, #map {
   padding: 0px;
   position: fixed;
 }
-body {
-  padding-top: env(safe-area-inset-top);
-  padding-right: env(safe-area-inset-right);
-  padding-bottom: env(safe-area-inset-bottom);
-  padding-left: env(safe-area-inset-left);
-}
+body { overflow:hidden; }
 #map {
-  background: white;
+  inset:0;
+  height:100%;
+  height:100dvh;
+  background:white;
 }
 table, th, td {
   border: 1px solid #ddd;
@@ -945,3 +943,121 @@ th, td {
 /* Long owner-approved chooser label above the full-width select. */
 .compact-info-popup.suite-ui .info-map-choices { display: grid; gap: 6px; margin-bottom: 4px; }
 .compact-info-popup.suite-ui #info-map-action { margin-top: 6px; }
+
+/* Issue #50: modes reuse one instrument and the native scale node. */
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-position,
+.gps-status-panel[data-instrument-mode="speed"] .map-north-indicator,
+.gps-status-panel[data-instrument-mode="speed"] .gps-scale-slot,
+.gps-status-panel[data-instrument-mode="speed"] .gps-speed-label { display:none; }
+.gps-status-panel[data-instrument-mode="speed"] {
+  width:min(72vw,290px);max-width:min(72vw,290px);min-width:0;
+  container-type:inline-size;padding:5px 8px;
+  --speed-max:104px;
+}
+/* Visual reordering uses the existing live fields, not duplicate status nodes.
+   The first row is all speed; GPS/REC share the compact footer row. */
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-top {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;
+  align-items:baseline;gap:2px 6px;
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-reading {
+  grid-column:1/-1;grid-row:1;
+  min-width:0;display:flex;flex-direction:row;
+  align-items:baseline;justify-content:center;gap:4px;text-align:center;
+  border-bottom:1px solid var(--suite-line);padding-bottom:2px;
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-status {
+  grid-column:1;grid-row:2;min-width:0;line-height:1.2;
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-rec {
+  grid-column:2;grid-row:2;justify-self:end;line-height:1.2;
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-speed {
+  font-size:clamp(44px,20vw,var(--speed-max,104px));
+  font-size:clamp(40px,39cqi,var(--speed-max,104px));
+  font-weight:800;line-height:.95;letter-spacing:-.045em;
+}
+/* Reserve enough width for mph when the numeric reading grows. */
+.gps-status-panel[data-instrument-mode="speed"].gps-speed-wide .gps-panel-speed {
+  font-size:clamp(30px,14vw,min(84px,var(--speed-max)));
+  font-size:clamp(28px,29cqi,min(84px,var(--speed-max)));
+}
+.gps-status-panel[data-instrument-mode="speed"].gps-speed-extra-wide .gps-panel-speed {
+  font-size:clamp(22px,11vw,min(68px,var(--speed-max)));
+  font-size:clamp(22px,22cqi,min(68px,var(--speed-max)));
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-speed-unit {
+  font-size:12px;line-height:1.1;flex:none;
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-drag-handle {
+  height:16px;margin:-2px 0 0;
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-track-summary {
+  text-align:center;margin-top:2px;padding-top:0;border-top:0;font-size:12px;line-height:1.2;
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-body:has(.gps-panel-track-summary[hidden]) {
+  display:none;
+}
+@media(max-height:350px) {
+  .gps-status-panel[data-instrument-mode="speed"] {--speed-max:76px;}
+}
+.map-control-drawer .gps-instrument-toggle[data-instrument-mode="speed"] {
+  background:var(--suite-accent);color:var(--suite-surface);border-color:var(--suite-accent);
+}
+#map .leaflet-control-attribution {
+  width:max-content;max-width:min(62vw,360px);box-sizing:border-box;
+  font-size:10px;line-height:1.25;padding:1px 4px;margin:0;
+  white-space:normal;overflow-wrap:anywhere;border-radius:3px 0 0 0;
+}
+#map .leaflet-control-attribution a { text-decoration:underline; }
+#map .map-archive-credit {
+  appearance:none;border:0;padding:0;background:transparent;color:inherit;
+  font:inherit;cursor:pointer;text-decoration:underline;white-space:nowrap;
+}
+#map .map-archive-credit:focus-visible {outline:2px solid currentColor;outline-offset:1px;}
+#gps-pocket-overlay[hidden] {display:none!important;}
+#gps-pocket-overlay {
+  position:fixed;inset:0;z-index:20000;box-sizing:border-box;background:#080909;
+  color:#a4a4a4;display:flex;flex-direction:column;justify-content:space-between;
+  padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right))
+          max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
+  font:15px/1.5 system-ui,sans-serif;text-align:center;touch-action:none;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;
+}
+#gps-pocket-overlay .pocket-heading {font-weight:600;}
+#gps-pocket-overlay .pocket-center {display:grid;gap:8px;}
+#pocket-rec-status {color:#d87878;font-weight:600;}
+#pocket-mode-exit {
+  align-self:center;background:#121414;color:#c8c8c8;border:1px solid #505454;border-radius:12px;
+  min-height:52px;padding:10px 22px;font:inherit;touch-action:none;
+  -webkit-touch-callout:none;user-select:none;-webkit-user-select:none;
+}
+#pocket-mode-exit.holding {background:#343b3b;}
+#pocket-mode-exit:focus-visible {outline:2px solid #aaa;outline-offset:3px;}
+
+/* Issue #50: compact nested Info panes and on-demand recording help. */
+.compact-info-popup.suite-ui .info-pane {
+  border:1px solid var(--suite-line);border-radius:8px;margin:4px 0;min-width:0;
+}
+.compact-info-popup.suite-ui .info-pane > summary {
+  box-sizing:border-box;min-height:44px;padding:10px 8px;
+  color:var(--suite-text);font:600 14px/24px var(--suite-font);cursor:pointer;
+}
+.compact-info-popup.suite-ui .info-pane > summary::marker {color:var(--suite-accent);}
+.compact-info-popup.suite-ui .info-pane > summary:focus-visible {outline:2px solid var(--suite-accent);outline-offset:-2px;}
+.compact-info-popup.suite-ui .info-pane[open] > summary {border-bottom:1px solid var(--suite-line);}
+.compact-info-popup.suite-ui .info-pane-with-help {position:relative;}
+.compact-info-popup.suite-ui .info-pane-with-help > .info-pane > summary {padding-right:52px;}
+.compact-info-popup.suite-ui .compact-info-form .info-pane-help {
+  position:absolute;top:1px;right:1px;width:44px;min-height:44px;
+  padding:0;border:0;box-shadow:none;background:transparent;color:var(--suite-accent);
+  font:600 20px/1 var(--suite-font);
+}
+.compact-info-popup.suite-ui .info-recording-help-dialog {
+  box-sizing:border-box;width:min(420px,calc(100vw - 28px));max-height:calc(100dvh - 28px);
+  padding:18px;text-align:left;overflow:auto;color:var(--suite-text);background:var(--suite-bg);
+}
+.info-recording-help-dialog::backdrop {background:rgba(0,0,0,.55);}
+.info-recording-help-dialog h2 {margin:0 0 12px;font:700 19px/1.3 var(--suite-font);}
+.info-recording-help-dialog p {margin:0 0 12px;font:400 14px/1.45 var(--suite-font);}
+.compact-info-popup.suite-ui .info-recording-help-dialog button {width:100%;}

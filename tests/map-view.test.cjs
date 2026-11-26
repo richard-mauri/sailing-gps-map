@@ -50,7 +50,7 @@ function harness(raw) {
     localStorage
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
+    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -694,7 +694,7 @@ test('Info sample wording and zero-fix Discard visibility reflect the idle state
 });
 
 test('Info displays a semantic version rather than an upstream calendar build', () => {
-  assert.match(appSource, /version: "1\.8\.1"/);
+  assert.match(appSource, /version: "1\.9\.0"/);
   assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
   assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
 });
@@ -836,9 +836,10 @@ test('GPX download uses a Blob and does not change saved data', () => {
 test('shown saved track displays total statute miles and duration', () => {
   const {api, events, items} = harness();
   const t = Date.UTC(2026, 10, 23, 10);
-  const m = api.savedTrackMetrics([[0, 0, t], [0, 0.0144927, t + 3723000]]);
+  const m = api.savedTrackMetrics([[0, 0, t], [0, 0.0144927, t + 30000]]);
   assert.ok(Math.abs(m.miles - 1) < .01);
-  assert.equal(api.formatTrackElapsed(m.elapsedMs), '1h 02m');
+  assert.equal(api.formatTrackElapsed(m.elapsedMs), '30s');
+  assert.equal(api.formatTrackElapsed(3723000), '1h 02m 03s');
   events.get('locateactivate')();
   api.startGpsTrack();
   api.recordGpsTrackFix({latlng: {lat: 38, lng: -121}});
@@ -906,7 +907,7 @@ test('online track import UI and mph SOG are wired to the saved track interface'
   assert.match(appSource, /id="track-online-manage"/);
   assert.doesNotMatch(appSource, /id="track-import(?:-file)?"/);
   assert.match(appSource, /manageGpxOnline\(trackOnlineAdapter\(\)\)/);
-  assert.match(appSource, /SOG <strong class="gps-panel-speed">—<\/strong> mph/);
+  assert.match(appSource, /<span class="gps-speed-label">SOG<\/span> <strong class="gps-panel-speed">—<\/strong> <span class="gps-speed-unit">mph<\/span>/);
   assert.match(appSource, /const GPS_MPH_PER_MPS = 2\.2369362921;/);
 });
 
@@ -1081,16 +1082,29 @@ test("Info selected-track summary is adjacent to selector and independent of dis
 });
 
 
-test("Info has seven independent initially collapsed sections with all original controls", () => {
+test("Info has five independent initially collapsed sections and nested panes retaining controls", () => {
   const info=appSource.slice(appSource.indexOf("function showInfo()"),appSource.indexOf("function showCredits()"));
-  const sections=[...info.matchAll(/<details class="info-section" id="info-section-([^"]+)"([^>]*)><summary>([^<]+)<\/summary>([\s\S]*?)<\/details>/g)];
-  assert.deepEqual(sections.map(m=>m[1]),["maps","gps","recording","tracks","waypoints","views","settings"]);
-  const expected=[["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],["gpsFollowMode","map-orientation"],["track-status","recording-action","track-start","track-stop","track-save","track-discard"],["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],["waypoint-filter","waypoint-select","waypoint-action","waypoint-online-manage"],["info-view-select","info-view-action","info-views-online-manage","info-views-result"],["wakelockCheckbox","waypoint-auto-show"]];
-  for(let i=0;i<sections.length;i++){
-    assert.equal(sections[i][2],"","native details has neither open nor mutually exclusive name attribute");
-    for(const id of expected[i]) assert.ok(sections[i][4].includes('id="'+id+'"'),id);
+  const stack=[], sections=[], panes=[], bodies={};
+  for(const match of info.matchAll(/<details class="(info-section|info-pane)" id="([^"]+)"([^>]*)>|<\/details>/g)){
+    if(match[1]){
+      assert.equal(match[3],"","native details initially closed and independently expandable");
+      if(match[1]==="info-section"){assert.equal(stack.length,0);sections.push(match[2]);}
+      else {assert.equal(stack.length,1);panes.push([stack[0].id,match[2]]);}
+      stack.push({id:match[2],start:match.index});
+    }else{const node=stack.pop();assert.ok(node);bodies[node.id]=info.slice(node.start,match.index);}
   }
-  assert.equal((info.match(/<\/details>/g)||[]).length,7);
+  assert.equal(stack.length,0);
+  assert.deepEqual(sections,["info-section-maps","info-section-tracks","info-section-waypoints","info-section-views","info-section-settings"]);
+  assert.deepEqual(panes,[["info-section-tracks","info-section-recording"],["info-section-tracks","info-pane-saved-tracks"],["info-section-settings","info-section-gps"],["info-section-settings","info-pane-general-settings"]]);
+  const expected={"info-section-maps":["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],"info-section-gps":["gpsFollowMode","map-orientation"],"info-section-recording":["track-status","recording-action","track-start","track-stop","track-save","track-discard","recording-wake-status","pocket-mode-enter"],"info-pane-saved-tracks":["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],"info-section-waypoints":["waypoint-filter","waypoint-select","waypoint-action","waypoint-online-manage"],"info-section-views":["info-view-select","info-view-action","info-views-online-manage","info-views-result"],"info-pane-general-settings":["wakelockCheckbox","waypoint-auto-show","default-online-save","online-token-set","online-token-clear","reset-instrument-position"]};
+  for(const [pane,ids] of Object.entries(expected)) for(const id of ids) assert.ok(bodies[pane].includes('id="'+id+'"'),id);
+  assert.doesNotMatch(bodies["info-section-recording"],/Records are collected/);
+  assert.match(info,/<button type="button" id="recording-help-open"[^>]*aria-haspopup="dialog"/);
+  assert.match(info,/<dialog[^>]*id="recording-help-dialog"[^>]*>[\s\S]*?Records are collected[\s\S]*?1\.5 seconds[\s\S]*?<\/dialog>/);
+  assert.match(info,/helpButton\.addEventListener\("click",\(\)=>helpDialog\.showModal\(\)\)/);
+  assert.match(info,/helpDialog\.addEventListener\("close",\(\)=>helpButton\.focus\(\)\)/);
+  assert.match(info,/helpDialog\.addEventListener\("keydown",event=>event\.stopPropagation\(\)\)/);
+  assert.match(appSource,/if\(adapter\.section==="tracks"\)\{const pane=document\.getElementById\("info-pane-saved-tracks"\);if\(pane\)pane\.open=true;/);
   assert.doesNotMatch(info,/confirmButtonText: "Import Map"|fileInput\.click\(/);
   assert.match(info,/showConfirmButton: false/);
   assert.match(info,/class="info-boat-photo"/);
@@ -1193,10 +1207,16 @@ test("suite navigation chrome preserves live data, status semantics and offline 
   vm.runInNewContext(appSource.slice(begin,end)+";globalThis.render=updateGpsPanel;",ctx);
   ctx.render();assert.equal(classes.get("gps-live"),true);assert.equal(classes.get("gps-stale"),false);
   assert.equal(elements.get(".gps-panel-speed").textContent,"4.5");
+  assert.equal(classes.get("gps-speed-wide"),false);
+  info={status:"GPS live",speed:"100.0",position:"38 N"};ctx.render();
+  assert.equal(classes.get("gps-speed-wide"),true);assert.equal(classes.get("gps-speed-extra-wide"),false);
+  info={status:"GPS live",speed:"1000.0",position:"38 N"};ctx.render();
+  assert.equal(classes.get("gps-speed-extra-wide"),true);
   assert.equal(elements.get(".gps-panel-track-summary").textContent,"12.53 mi · 35m 08s");
   info={status:"GPS stale · 1m old",speed:"—",position:"38 N"};
   ctx.render();assert.equal(classes.get("gps-stale"),true);assert.equal(classes.get("gps-live"),false);
   assert.equal(elements.get(".gps-panel-speed").textContent,"—");
+  assert.equal(classes.get("gps-speed-wide"),false);assert.equal(classes.get("gps-speed-extra-wide"),false);
   info={status:"Acquiring GPS",speed:"—",position:"—"};ctx.render();assert.equal(classes.get("gps-acquiring"),true);
   info={status:"GPS off",speed:"—",position:"—"};ctx.render();assert.equal(classes.get("gps-acquiring"),false);
 });
@@ -1206,17 +1226,21 @@ test("instrument visibility defaults on, persists, and never removes navigation 
   const ctx={};vm.runInNewContext(appSource.slice(start,end),ctx);
   const values=new Map([["gpsSavedTracks","unchanged"]]);
   const storage=()=>({getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)});
-  const make=()=>{const attrs={},events={},button={setAttribute(k,v){attrs[k]=v;},addEventListener(k,f){events[k]=f;}},instrument={id:"gps-navigation-instrument"};return {attrs,events,button,instrument};};
+  const make=()=>{const attrs={},events={},button={setAttribute(k,v){attrs[k]=v;},addEventListener(k,f){events[k]=f;}},instrument={id:"gps-navigation-instrument",setAttribute(k,v){this[k]=v;}};return {attrs,events,button,instrument};};
   const first=make();ctx.bindGpsPanelVisibility(first.button,first.instrument,storage);
   assert.equal(first.instrument.hidden,false);assert.equal(first.attrs["aria-pressed"],"true");
   assert.equal(first.attrs["aria-controls"],"gps-navigation-instrument");
-  first.events.click();assert.equal(first.instrument.hidden,true);assert.equal(first.attrs["aria-pressed"],"false");
-  assert.equal(values.get("gpsInstrumentVisible"),"false");assert.equal(values.get("gpsSavedTracks"),"unchanged");
+  first.events.click();assert.equal(first.instrument.hidden,false);assert.equal(first.attrs["data-instrument-mode"],"speed");
+  assert.equal(values.get("gpsInstrumentMode"),"speed");
   const second=make();ctx.bindGpsPanelVisibility(second.button,second.instrument,storage);
-  assert.equal(second.instrument.hidden,true);second.events.click();assert.equal(second.instrument.hidden,false);
-  assert.equal(values.get("gpsInstrumentVisible"),"true");
+  assert.equal(second.attrs["data-instrument-mode"],"speed");second.events.click();assert.equal(second.instrument.hidden,true);
+  assert.equal(second.attrs["aria-pressed"],"false");assert.equal(values.get("gpsInstrumentMode"),"hidden");
+  second.events.click();assert.equal(second.instrument.hidden,false);assert.equal(values.get("gpsInstrumentMode"),"detail");
+  assert.equal(values.get("gpsSavedTracks"),"unchanged");
+  values.delete("gpsInstrumentMode");values.set("gpsInstrumentVisible","false");
+  const legacy=make();ctx.bindGpsPanelVisibility(legacy.button,legacy.instrument,storage);assert.equal(legacy.instrument.hidden,true);
   const blocked=make();ctx.bindGpsPanelVisibility(blocked.button,blocked.instrument,()=>{throw Error("blocked");});
-  assert.equal(blocked.instrument.hidden,false);blocked.events.click();assert.equal(blocked.instrument.hidden,true);
+  assert.equal(blocked.instrument.hidden,false);blocked.events.click();assert.equal(blocked.attrs["data-instrument-mode"],"speed");
   assert.match(appSource,/bindGpsPanelVisibility\(toggle, controls\.gpsPanelCtrl\.getContainer\(\), \(\) => localStorage, \(\) => gpsInstrumentPosition\?\.reflow\(\)\)/);
   const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
   assert.match(css,/\.gps-status-panel\[hidden\]\s*\{\s*display: none !important/);
@@ -1334,4 +1358,101 @@ test('Learn More opens the self-contained offline guide without replacing the ap
   assert.match(guide, /Close this guide tab to return to your open map/);
   const ids = new Set([...guide.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
   for (const m of guide.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.has(m[1]), 'missing anchor '+m[1]);
+});
+
+
+test("track gaps are derived without changing records; distance excludes connectors",()=>{
+  const {api}=harness(),t=1700000000000;
+  const p=[[0,0,t],[0,.001,t+30000],[0,.1,t+90001],[0,.101,t+120001]];
+  const raw=JSON.stringify(p), m=api.savedTrackMetrics(p), split=api.splitTrackSegments(p);
+  assert.equal(m.gaps,1);assert.equal(m.elapsedMs,120001);assert.ok(m.miles>.13&&m.miles<.15);
+  assert.equal(split.solid.length,2);assert.equal(split.gaps.length,1);
+  assert.equal(JSON.stringify(p),raw);
+  assert.equal(api.savedTrackMetrics([[0,0,t],[0,.001,t+60000]]).gaps,0);
+});
+test("active and stopped draft reuse instrument summary; recovered records unchanged",()=>{
+  const {api,events,items}=harness();events.get("locateactivate")();
+  api.startGpsTrack();assert.equal(api.displayedTrackSummary(),"Waiting for first fix");
+  api.recordGpsTrackFix({latlng:{lat:38,lng:-121},accuracy:5});
+  assert.match(api.displayedTrackSummary(),/^0\.00 mi ·/);
+  api.stopGpsTrack();const frozen=api.displayedTrackSummary(),draft=items.get("gpsTrackDraft");
+  api.restoreTrackDraft();assert.equal(api.displayedTrackSummary(),frozen);
+  assert.equal(items.get("gpsTrackDraft"),draft);
+  api.discardGpsTrack();assert.equal(api.displayedTrackSummary(),"");
+});
+test("wake controller distinguishes actual acquisition, release, foreground reacquisition and unsupported",async()=>{
+  const {api}=harness();let visible=true, count=0, current;
+  function lock(){const callbacks={};return {released:false,addEventListener(k,f){callbacks[k]=f;},release(){this.released=true;callbacks.release?.();return Promise.resolve();}}}
+  const c=api.createScreenWakeController({request:async()=>{count++;current=lock();return current;},visible:()=>visible,changed:()=>{}});
+  await c.sync(true);assert.equal(c.state(),"active");assert.equal(count,1);
+  await current.release();assert.equal(c.state(),"released");
+  visible=false;await c.sync(true);assert.equal(c.state(),"suspended");
+  visible=true;await c.sync(true);assert.equal(c.state(),"active");assert.equal(count,2);
+  await c.sync(false);assert.equal(c.state(),"off");
+  const denied=api.createScreenWakeController({request:async()=>{throw Error("denied");},visible:()=>true,changed:()=>{}});
+  await denied.sync(true);assert.equal(denied.state(),"unavailable");
+  const unsupported=api.createScreenWakeController({request:null,visible:()=>true,changed:()=>{}});
+  await unsupported.sync(true);assert.equal(unsupported.state(),"unsupported");
+});
+test("pocket exit requires deliberate hold, cancels on release/movement, keyboard alternative",()=>{
+  const start=appSource.indexOf("function bindPocketHold("),end=appSource.indexOf("function installPocketMode()",start);
+  const ctx={};vm.runInNewContext(appSource.slice(start,end),ctx);
+  const events={},timers=new Map();let n=0, exits=0, captured=null;
+  const button={addEventListener(k,f){events[k]=f;},setPointerCapture(id){captured=id;},hasPointerCapture:id=>id===captured,releasePointerCapture(){captured=null;},classList:{add(){},remove(){}}};
+  const e={pointerId:1,clientX:4,clientY:4,isPrimary:true,button:0,preventDefault(){},stopPropagation(){}};
+  ctx.bindPocketHold(button,()=>exits++,()=>true,(fn,ms)=>{assert.equal(ms,1500);timers.set(++n,fn);return n;},id=>timers.delete(id));
+  events.pointerdown(e);events.pointerup(e);assert.equal(timers.size,0);assert.equal(exits,0);
+  events.pointerdown(e);events.pointermove({...e,clientX:50});assert.equal(timers.size,0);
+  events.pointerdown(e);[...timers.values()][0]();assert.equal(exits,1);
+  events.keydown({...e,key:"Enter"});assert.equal(exits,2);
+  assert.match(appSource,/map\.getContainer\(\)\.inert=true/);
+  assert.match(appSource,/map\.getContainer\(\)\.inert=false/);
+});
+test("attribution is floating bottom-right and archive credits are preserved",()=>{
+  assert.match(appSource,/attributionCtrl: L\.control\.attribution\(\{[\s\S]*?prefix: null,\s*position: "bottomright"/);
+  assert.match(appSource,/attribution: compactArchiveAttribution\(value\),\s*archiveAttribution: value\.attribution/);
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/height:100dvh/);
+  assert.match(css,/#map \.leaflet-control-attribution/);
+});
+
+ test("pocket overlay state is initialized before installation on application startup",()=>{
+  assert.ok(appSource.indexOf("let pocketOverlay, pocketCancelHold;") < appSource.indexOf("installPocketMode();"));
+});
+
+
+test("large speed mode hides only its native range and prioritizes digits",()=>{
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\[data-instrument-mode="speed"\] \.gps-scale-slot,[\s\S]*?display:none/);
+  assert.match(css,/\[data-instrument-mode="speed"\] \.gps-panel-speed\s*\{[\s\S]*?104px/);
+  assert.match(appSource,/\.querySelector\("\.gps-scale-slot"\)\s*\.appendChild\(controls\.scaleCtrl\.getContainer\(\)\)/);
+  assert.match(appSource,/class="gps-panel-track-summary"/);
+});
+test("compact NOAA and USGS credit buttons preserve unrecognized archive attribution",()=>{
+  const start=appSource.indexOf("function compactArchiveAttribution("),end=appSource.indexOf("function createRasterLayer(",start);
+  const ctx={};vm.runInNewContext(appSource.slice(start,end),ctx);
+  const compact=ctx.compactArchiveAttribution;
+  const usgs="USGS The National Map (USGSTopo); U.S. Census TIGER/Line; USFS; Natural Earth; NOAA";
+  assert.match(compact({name:"SailingGo NOAA Nautical Charts z14-z15",attribution:"NOAA"}),/>NOAA Nautical<\/button>/);
+  assert.match(compact({name:"USGS Topo z14–15",attribution:usgs}),/>USGS Topo<\/button>/);
+  const custom="USGS; © Other cartographer <a href='https://example.com'>License</a>";
+  assert.equal(compact({name:"USGS Topo z14–15",attribution:custom}),custom);
+  assert.equal(compact({name:"Custom map",attribution:"NOAA"}),"NOAA");
+  assert.match(appSource,/archiveAttribution: value\.attribution/);
+  assert.match(appSource,/p\.textContent=credit/);
+  assert.match(appSource,/getContainer\(\)\.addEventListener\("click",event=>\{\s*if \(!event\.target\.closest\?\.\("\.map-archive-credit"\)/);
+});
+
+
+test("Large Speed puts mph alongside digits and moves existing statuses below them",()=>{
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  const mode='\\[data-instrument-mode="speed"\\] ';
+  const rule=(selector,body)=>assert.match(css,new RegExp(mode+selector+'\\s*\\{[^}]*'+body));
+  rule('\\.gps-panel-reading','grid-row:1;[\\s\\S]*?flex-direction:row;[\\s\\S]*?align-items:baseline');
+  rule('\\.gps-panel-status','grid-row:2');
+  rule('\\.gps-panel-rec','grid-row:2');
+  rule('\\.gps-panel-track-summary','margin-top:2px;padding-top:0;border-top:0');
+  assert.match(css,/\[data-instrument-mode="speed"\] \.gps-panel-body:has\(\.gps-panel-track-summary\[hidden\]\)\s*\{\s*display:none/);
+  assert.match(css,/\.gps-panel-rec\[hidden\] \{ display: none; \}/);
+  assert.match(appSource,/summary\.hidden = !displayed/);
 });

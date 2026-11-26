@@ -12,7 +12,7 @@ function gpsDialog(options) {
   }});
 }
 const app = {
-  version: "1.8.1"
+  version: "1.9.0"
 }
 
 const mapStore = localforage.createInstance({
@@ -25,7 +25,88 @@ const savedMapDetails = new Map();
 const importedOverlays = [];
 let streetMap = null;
 let mapSourceBadge = null;
-let wakeLock = null;
+const SCREEN_AWAKE_KEY = "gpsKeepScreenAwake";
+let keepScreenAwake = false;
+try { keepScreenAwake = localStorage.getItem(SCREEN_AWAKE_KEY) === "true"; } catch (_) {}
+let pocketActive = false;
+let pocketOverlay, pocketCancelHold;
+let screenWake = null;
+
+// A single sentinel, independent of the persisted preference. Async requests
+// may finish after a stop/visibility change; discard those stale acquisitions.
+function createScreenWakeController({request, visible, changed}) {
+  let desired = false, sentinel = null, pending = null, state = "off", generation = 0;
+  const report = value => { state = value; changed(value); };
+  const actual = () => sentinel && !sentinel.released;
+  function sync(wanted) {
+    desired = !!wanted;
+    const ticket = ++generation;
+    if (!desired || !visible()) {
+      const old = sentinel; sentinel = null;
+      if (old && !old.released) Promise.resolve().then(()=>old.release()).catch(()=>{});
+      report(desired ? "suspended" : "off");
+      return pending || Promise.resolve();
+    }
+    if (actual()) { report("active"); return Promise.resolve(); }
+    if (!request) { report("unsupported"); return Promise.resolve(); }
+    if (pending) return pending;
+    report("requesting");
+    pending = Promise.resolve().then(()=>request()).then(lock=>{
+      if (!desired || !visible() || ticket !== generation) {
+        return Promise.resolve().then(()=>lock.release()).catch(()=>{}).then(()=>{
+          if (desired && visible()) report("requesting");
+        });
+      }
+      if (lock.released) { report("released"); return; }
+      sentinel = lock;
+      lock.addEventListener("release",()=>{
+        if (sentinel !== lock) return;
+        sentinel = null;
+        report(!desired ? "off" : visible() ? "released" : "suspended");
+      });
+      report("active");
+    }).catch(()=>{
+      if (ticket === generation) report(desired && visible() ? "unavailable" : desired ? "suspended" : "off");
+    }).finally(()=>{
+      pending = null;
+      if (ticket !== generation && desired && visible() && !actual()) sync(true);
+    });
+    return pending;
+  }
+  return {sync, state:()=>actual() ? "active" : state === "active" ? "released" : state};
+}
+
+function wakeStatusText() {
+  const state = screenWake?.state() || "off";
+  return ({active:"Screen awake",off:"Screen wake lock off",requesting:"Requesting screen wake lock…",
+    released:"Screen wake lock released",suspended:"Screen wake lock suspended",
+    unsupported:"Screen wake lock unsupported",unavailable:"Screen wake lock unavailable"})[state];
+}
+
+function updateWakeStatus() {
+  if (typeof document === "undefined") return;
+  for (const id of ["wake-lock-status","recording-wake-status","pocket-wake-status"]) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = wakeStatusText();
+  }
+}
+
+function syncScreenWake() {
+  if (typeof document === "undefined" || typeof navigator === "undefined") return;
+  if (!screenWake) screenWake = createScreenWakeController({
+    request: navigator.wakeLock?.request ? ()=>navigator.wakeLock.request("screen") : null,
+    visible: ()=>document.visibilityState === "visible", changed:updateWakeStatus
+  });
+  // Explicit temporary demand never writes the user's permanent preference.
+  screenWake.sync(keepScreenAwake || trackState === "recording" || pocketActive);
+}
+
+function setKeepScreenAwake(value) {
+  keepScreenAwake = !!value;
+  try { localStorage.setItem(SCREEN_AWAKE_KEY, String(keepScreenAwake)); } catch (_) {}
+  syncScreenWake();
+}
+
 
 // Follow preference belongs to the local browser origin; imported maps are untouched.
 const GPS_FOLLOW_KEY = "gpsFollowMode";
@@ -79,6 +160,9 @@ function updateGpsPanel() {
   const info = gpsPanelData();
   panel.querySelector(".gps-panel-status").textContent = info.status;
   panel.querySelector(".gps-panel-speed").textContent = info.speed;
+  // Only Large Speed uses these sizing classes; normal readings retain their font.
+  panel.classList.toggle("gps-speed-wide", info.speed.length >= 5);
+  panel.classList.toggle("gps-speed-extra-wide", info.speed.length >= 6);
   panel.querySelector(".gps-panel-position").textContent = info.position;
   const summary = panel.querySelector(".gps-panel-track-summary");
   if (summary) {
@@ -223,10 +307,12 @@ const TRACK_POINT_LIMIT = 5000;
 const SAVED_TRACK_LIMIT = 12;
 const TRACK_MIN_DISTANCE_M = 10;
 const TRACK_MAX_GAP_MS = 30000;
+const TRACK_INTERRUPTION_MS = 60000;
 const TRACK_MAX_ACCURACY_M = 30;
 let trackState = "idle";
 let trackPoints = [];
 let trackPolyline = null;
+let trackGapPolyline = null;
 let trackNotice = "";
 // Rendering selection is never stored in an existing saved recording.
 let displayedSavedTrackName = null;
@@ -273,23 +359,49 @@ function readSavedTracks() {
   }
 }
 
+// Derive gaps from existing timestamps; do not alter stored samples or GPX.
+function splitTrackSegments(points) {
+  const solid = [], gaps = [];
+  let segment = [];
+  for (let i=0; i<points.length; i++) {
+    const p = points[i], xy = [p[0],p[1]];
+    if (i && p[2] - points[i-1][2] > TRACK_INTERRUPTION_MS) {
+      if (segment.length) solid.push(segment);
+      gaps.push([[points[i-1][0],points[i-1][1]],xy]);
+      segment = [];
+    }
+    segment.push(xy);
+  }
+  if (segment.length) solid.push(segment);
+  return {solid,gaps};
+}
+
 function renderTrackLine() {
   if (!trackPolyline || !map) return;
-  trackPolyline.setLatLngs(trackLineVisible ?
-    trackPoints.map(p => [p[0], p[1]]) : []);
+  const {solid,gaps} = splitTrackSegments(trackLineVisible ? trackPoints : []);
+  trackPolyline.setLatLngs(solid);
+  trackGapPolyline?.setLatLngs(gaps);
 }
 
 // Existing saved format: [latitude, longitude, milliseconds since epoch].
-// Sum actual successive recorded fix distances, not endpoint displacement.
+// Distance is the sum of consecutive observed fixes outside recording gaps.
+const trackMetricsCache = new WeakMap();
 function savedTrackMetrics(points) {
-  if (!Array.isArray(points) || !points.length || !points.every(trackPointValid)) return null;
-  let distance = 0;
+  if (!Array.isArray(points) || !points.length) return null;
+  if (trackMetricsCache.has(points)) return trackMetricsCache.get(points);
+  if (!points.every(trackPointValid)) return null;
+  let distance = 0, gaps = 0;
   for (let index = 1; index < points.length; index++) {
-    distance += trackDistanceMeters(points[index - 1], points[index]);
+    const dt = points[index][2] - points[index - 1][2];
+    if (dt < 0) return null;
+    if (dt > TRACK_INTERRUPTION_MS) gaps++;
+    else distance += trackDistanceMeters(points[index - 1], points[index]);
   }
   const elapsedMs = points[points.length - 1][2] - points[0][2];
   if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return null;
-  return {miles: distance / 1609.344, elapsedMs};
+  const result = {miles: distance / 1609.344, elapsedMs, gaps};
+  trackMetricsCache.set(points,result);
+  return result;
 }
 
 function formatTrackElapsed(milliseconds) {
@@ -297,21 +409,34 @@ function formatTrackElapsed(milliseconds) {
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor(total % 3600 / 60);
   const seconds = total % 60;
-  return hours ? `${hours}h ${String(minutes).padStart(2, "0")}m` :
+  return hours ? `${hours}h ${String(minutes).padStart(2, "0")}m ${String(seconds).padStart(2, "0")}s` :
     minutes ? `${minutes}m ${String(seconds).padStart(2, "0")}s` :
       `${seconds}s`;
 }
 
 function displayedTrackSummary() {
-  if (trackState !== "idle" || !trackLineVisible || !displayedSavedTrackName) return "";
+  if (trackState === "recording" || trackState === "stopped") {
+    const metrics = savedTrackMetrics(trackPoints);
+    if (!metrics) return trackState === "recording" ? "Waiting for first fix" : "";
+    const now = Date.now();
+    const live = trackState === "recording";
+    const elapsed = live ? Math.max(metrics.elapsedMs, now - trackPoints[0][2]) : metrics.elapsedMs;
+    const interrupted = metrics.gaps || (live && now - trackPoints[trackPoints.length-1][2] > TRACK_INTERRUPTION_MS);
+    return formatTrackSummary(metrics, elapsed, interrupted);
+  }
+  if (!trackLineVisible || !displayedSavedTrackName) return "";
   return selectedTrackSummary(displayedSavedTrackName);
+}
+
+function formatTrackSummary(metrics, elapsed=metrics.elapsedMs, interrupted=metrics.gaps) {
+  return metrics ? metrics.miles.toFixed(2) + " mi · " + formatTrackElapsed(elapsed) + (interrupted ? " · gaps" : "") : "";
 }
 
 function selectedTrackSummary(name) {
   const record = readSavedTracks().find(item => item.name === name);
   if (!record) return "";
   const metrics = savedTrackMetrics(record.points);
-  return metrics ? `${metrics.miles.toFixed(2)} mi · ${formatTrackElapsed(metrics.elapsedMs)}` : "";
+  return metrics ? formatTrackSummary(metrics) : "";
 }
 
 // Read-only XML parsing followed by a single atomic saved-track write.
@@ -473,6 +598,7 @@ function startGpsTrack() {
   trackLineVisible = true;
   trackState = "recording";
   trackNotice = "";
+  syncScreenWake();
   renderTrackLine();
   updateGpsPanel();
   return true;
@@ -490,6 +616,7 @@ function stopGpsTrack() {
     trackState = "stopped";
     trackNotice = "";
   }
+  syncScreenWake();
   updateGpsPanel();
   return true;
 }
@@ -1096,7 +1223,7 @@ L.Control.GpsPanel = L.Control.extend({
     panel.innerHTML = `<button type="button" class="gps-panel-drag-handle" aria-label="Move navigation instrument with arrow keys or drag" title="Drag to move navigation instrument"><span aria-hidden="true"></span></button><div class="gps-panel-top">
       <span class="gps-panel-status">GPS off</span>
       <span class="gps-panel-rec" hidden aria-label="GPS track recording in progress"></span>
-      <span class="gps-panel-reading">SOG <strong class="gps-panel-speed">—</strong> mph</span>
+      <span class="gps-panel-reading"><span class="gps-speed-label">SOG</span> <strong class="gps-panel-speed">—</strong> <span class="gps-speed-unit">mph</span></span>
     </div>
     <div class="gps-panel-body"><div class="gps-panel-values">
       <div class="gps-panel-position">—</div>
@@ -1180,7 +1307,7 @@ const controls = {
   attributionCtrl: L.control.attribution({
     // prefix: `<span id="status-indicator" style="color:${navigator.onLine ? "green" : "red"}">&#9673;</span>&nbsp;<span id="status-msg">${navigator.onLine ? "online" : "offline"}</span>`,
     prefix: null,
-    position: "bottomleft"
+    position: "bottomright"
   }).addTo(map),
 
   gpsPanelCtrl: L.control.gpsPanel({
@@ -1352,21 +1479,29 @@ function bindGpsInstrumentPosition(instrument, chart, storage, viewport) {
 
 let gpsInstrumentPosition;
 function bindGpsPanelVisibility(button, instrument, storage, onShow=()=>{}) {
-  const key = "gpsInstrumentVisible";
-  let visible = true;
-  try { visible = storage().getItem(key) !== "false"; } catch (_) {}
+  const key = "gpsInstrumentMode", legacy = "gpsInstrumentVisible";
+  const modes = ["hidden","detail","speed"];
+  let mode = "detail";
+  try {
+    const saved = storage().getItem(key);
+    mode = modes.includes(saved) ? saved : storage().getItem(legacy) === "false" ? "hidden" : "detail";
+  } catch (_) {}
   const render = () => {
-    instrument.hidden = !visible;
-    button.setAttribute("aria-pressed", String(visible));
-    button.title = visible ? "Hide navigation instrument" : "Show navigation instrument";
-    if(visible)onShow();
+    instrument.hidden = mode === "hidden";
+    instrument.setAttribute("data-instrument-mode",mode);
+    button.setAttribute("data-instrument-mode",mode);
+    button.setAttribute("aria-pressed", String(mode !== "hidden"));
+    const labels = {hidden:"Hidden",detail:"Detail",speed:"Large Speed"};
+    const next = modes[(modes.indexOf(mode)+1)%modes.length];
+    button.title = "Instrument: " + labels[mode] + " — next: " + labels[next];
+    button.setAttribute("aria-label",button.title);
+    if (!instrument.hidden) onShow();
   };
-  button.setAttribute("aria-label", "Navigation instrument visibility");
   button.setAttribute("aria-controls", instrument.id);
   button.addEventListener("click", () => {
-    visible = !visible;
+    mode = modes[(modes.indexOf(mode)+1)%modes.length];
     render();
-    try { storage().setItem(key, String(visible)); } catch (_) {}
+    try { storage().setItem(key,mode); } catch (_) {}
   });
   render();
 }
@@ -1394,6 +1529,12 @@ function installMapControlDrawer() {
   bindMapControlDrawer(container, tab, panel, map);
 }
 installMapControlDrawer();
+// Leaflet rebuilds attribution markup when layers change; delegate on its
+// stable container so keyboard and touch activation both open offline credits.
+controls.attributionCtrl.getContainer().addEventListener("click",event=>{
+  if (!event.target.closest?.(".map-archive-credit")) return;
+  event.preventDefault(); event.stopPropagation(); showCredits();
+});
 mapSourceBadge = L.DomUtil.create("div", "map-source-badge", map.getContainer());
 mapSourceBadge.setAttribute("role", "status");
 mapSourceBadge.setAttribute("aria-live", "polite");
@@ -1413,12 +1554,24 @@ applyMapOrientation();
 updateGpsPanel();
 // Re-render stale status as time passes, even if GPS fixes stop arriving.
 setInterval(updateGpsPanel, 5000);
+// Derive live elapsed time from timestamps, never from accumulated timer ticks.
+setInterval(()=>{ if(trackState==="recording") updateGpsPanel(); updatePocketStatus(); },1000);
 
 // A bullseye click always requests a one-shot recenter, while the position
 // marker continues to update. The plugin's clickBehavior handles cached fixes.
 trackPolyline = L.polyline([], {color: "#d72a45", weight: 3, opacity: 0.9}).addTo(map);
+trackGapPolyline = L.polyline([], {color:"#b97818",weight:3,opacity:0.95,dashArray:"7 6",interactive:false}).addTo(map);
 restoreTrackDraft();
 updateGpsPanel();
+installPocketMode();
+document.addEventListener("visibilitychange",()=>{ syncScreenWake(); updateGpsPanel(); updatePocketStatus(); });
+syncScreenWake();
+// Dynamic Safari toolbar resizing can change the map without a normal resize event.
+if (typeof ResizeObserver === "function") {
+  const chart = map.getContainer();
+  const observer = new ResizeObserver(()=>map.invalidateSize({animate:false,debounceMoveend:true}));
+  observer.observe(chart);
+}
 
 controls.locateCtrl._link.addEventListener("click", () => {
   gpsFollowSuspended = false;
@@ -1760,6 +1913,21 @@ async function saveMap(file, name, url, inlineResult) {
   }
 }
 
+// Only compact reviewed government-source credit forms. Other archives retain
+// every byte of their original attribution, including any third-party links.
+function compactArchiveAttribution(value) {
+  const original = value.attribution;
+  if (typeof original !== "string") return original;
+  const credit = original.trim();
+  const name = String(value.name || "");
+  const noaa = /^(?:SailingGo )?NOAA\b/i.test(name) && /^NOAA(?: Nautical Charts?)?$/i.test(credit);
+  const usgs = /^(?:SailingGo )?USGS\b/i.test(name) &&
+    /^(?:USGS The National Map(?: \(USGSTopo\))?|USGS Topo|USGS The National Map \/ USGS Topo)(?:; U\.S\. Census TIGER\/Line; USFS; Natural Earth; NOAA)?$/i.test(credit);
+  if (!noaa && !usgs) return original;
+  const label = noaa ? "NOAA Nautical" : "USGS Topo";
+  return '<button type="button" class="map-archive-credit" aria-label="'+label+' — full map credits" title="Full map credits">'+label+'</button>';
+}
+
 function createRasterLayer(key, value, addToMap) {
   let p = new pmtiles.PMTiles(new pmtiles.FileSource(value.pmtiles));
   let layer = pmtiles.leafletRasterLayer(p, {
@@ -1770,7 +1938,8 @@ function createRasterLayer(key, value, addToMap) {
     maxNativeZoom: Number(value.maxZoom),
     chartMinZoom: Number(value.minZoom),
     detectRetina: true,
-    attribution: value.attribution,
+    attribution: compactArchiveAttribution(value),
+    archiveAttribution: value.attribution,
     version: value.version
   });
   layers[key] = layer;
@@ -1943,6 +2112,7 @@ function bindOnlineLibrarySettings() {
     showInfo();
     const section=document.getElementById("info-section-settings");
     if(section)section.open=true;
+    const pane=document.getElementById("info-pane-general-settings");if(pane)pane.open=true;
   });
   clear.addEventListener("click",()=>{api.signOut();redraw();});
   redraw();
@@ -2035,6 +2205,7 @@ function viewDeletionAdapter(index){
 
 function reopenGpxInfo(adapter){
   showInfo();const section=document.getElementById("info-section-"+adapter.section);if(section)section.open=true;
+  if(adapter.section==="tracks"){const pane=document.getElementById("info-pane-saved-tracks");if(pane)pane.open=true;}
 }
 async function exportGpxOnline(adapter,record,savedLocally=false){
   const online=globalThis.NavigationLibrary;
@@ -2416,20 +2587,9 @@ function showInfo() {
             <div id="map-library-status" role="status" aria-live="polite">Internet required to search and download saved maps and retrieve new street tiles.</div>
           </div>
           </div></details>
-          <details class="info-section" id="info-section-gps"><summary>GPS &amp; Orientation</summary><div class="info-section-body">
-          <div class="info-setting-row"><label for="gpsFollowMode">GPS Follow</label>
-          <select id="gpsFollowMode">
-            <option value="off" ${gpsFollowMode === "off" ? "selected" : ""}>Off (stationary map)</option>
-            <option value="edge" ${gpsFollowMode === "edge" ? "selected" : ""}>Follow at Edge (10% margin)</option>
-            <option value="continuous" ${gpsFollowMode === "continuous" ? "selected" : ""}>Continuous Follow</option>
-          </select></div>
-          <div class="info-setting-row"><label for="map-orientation">Orientation</label><select id="map-orientation" ${typeof map.setBearing !== "function" ? "disabled" : ""}>
-            <option value="north" ${mapOrientation === "north" ? "selected" : ""}>North-up</option>
-            <option value="track" ${mapOrientation === "track" ? "selected" : ""}>Track-up</option>
-          </select></div>
-          <small>Dragging pauses GPS follow until the bullseye is tapped.</small>
-          </div></details>
-          <details class="info-section" id="info-section-recording"><summary>Track Recording</summary><div class="info-section-body">
+          <details class="info-section" id="info-section-tracks"><summary>Tracks</summary><div class="info-section-body">
+            <div class="info-pane-with-help">
+          <details class="info-pane" id="info-section-recording"><summary>Track Recording</summary><div class="info-section-body">
             <div id="track-status" role="status"></div>
             <select id="recording-action" aria-label="Recording actions">
               <option value="">Recording actions</option>
@@ -2438,9 +2598,18 @@ function showInfo() {
               <option id="track-save" value="save">Load</option>
               <option id="track-discard" value="discard">Discard</option>
             </select>
-            <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground.</small>
+            <div id="recording-wake-status" role="status"></div>
+            <button type="button" class="info-view-export" id="pocket-mode-enter">Pocket Mode</button>
           </div></details>
-          <details class="info-section" id="info-section-tracks"><summary>Tracks</summary><div class="info-section-body">
+            <button type="button" id="recording-help-open" class="info-pane-help" aria-label="About Track Recording and Pocket Mode" aria-haspopup="dialog" title="About Track Recording and Pocket Mode">ⓘ</button>
+            </div>
+            <dialog class="gps-suite-dialog info-recording-help-dialog" id="recording-help-dialog" aria-labelledby="recording-help-title">
+              <h2 id="recording-help-title">Track Recording &amp; Pocket Mode</h2>
+              <p><strong>Recording</strong><br>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground. Do not manually lock the iPhone or switch away: GPS fixes may stop. Dashed gaps indicate missing observations; distance excludes gap connectors.</p>
+              <p><strong>Pocket Mode</strong><br>Darkens the screen and protects against accidental app interactions while GPS and recording continue in foreground Safari. Check screen wake status; do not manually lock the iPhone or switch away. Press and hold the exit button for 1.5 seconds to return to the map. Keyboard Enter or Escape also exits Pocket Mode. Browser and system controls remain available; background GPS and prevention of all system prompts are not guaranteed.</p>
+              <button type="button" id="recording-help-close" autofocus>Close</button>
+            </dialog>
+          <details class="info-pane" id="info-pane-saved-tracks"><summary>Saved Tracks</summary><div class="info-section-body">
             <div class="track-saved-manager">
               <label for="track-saved-select">Loaded tracks</label>
               <select id="track-saved-select" aria-label="Select a loaded track"></select>
@@ -2455,6 +2624,7 @@ function showInfo() {
               <button type="button" id="track-online-manage">Browse saved tracks</button>
             </div>
             </div>
+          </div></details>
           </div></details>
           <details class="info-section" id="info-section-waypoints"><summary>Waypoints</summary><div class="info-section-body">
             <div id="waypoint-status" role="status"></div>
@@ -2488,7 +2658,22 @@ function showInfo() {
             <div class="gpx-import-result" id="info-views-result" role="status" aria-live="polite"></div>
           </div></details>
           <details class="info-section" id="info-section-settings"><summary>Settings</summary><div class="info-section-body">
-          <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${wakeLock ? "checked" : ""}> Keep Screen Awake</label>
+          <details class="info-pane" id="info-section-gps"><summary>GPS &amp; Orientation</summary><div class="info-section-body">
+          <div class="info-setting-row"><label for="gpsFollowMode">GPS Follow</label>
+          <select id="gpsFollowMode">
+            <option value="off" ${gpsFollowMode === "off" ? "selected" : ""}>Off (stationary map)</option>
+            <option value="edge" ${gpsFollowMode === "edge" ? "selected" : ""}>Follow at Edge (10% margin)</option>
+            <option value="continuous" ${gpsFollowMode === "continuous" ? "selected" : ""}>Continuous Follow</option>
+          </select></div>
+          <div class="info-setting-row"><label for="map-orientation">Orientation</label><select id="map-orientation" ${typeof map.setBearing !== "function" ? "disabled" : ""}>
+            <option value="north" ${mapOrientation === "north" ? "selected" : ""}>North-up</option>
+            <option value="track" ${mapOrientation === "track" ? "selected" : ""}>Track-up</option>
+          </select></div>
+          <small>Dragging pauses GPS follow until the bullseye is tapped.</small>
+          </div></details>
+          <details class="info-pane" id="info-pane-general-settings"><summary>General Settings</summary><div class="info-section-body">
+          <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${keepScreenAwake ? "checked" : ""}> Keep Screen Awake</label>
+           <div id="wake-lock-status" role="status"></div><small>Recording and Pocket Mode request temporary screen wake protection. It cannot override manual screen locking.</small>
           <label class="wake-row" for="waypoint-auto-show"><input type="checkbox" id="waypoint-auto-show" checked> Automatically show newly created waypoints</label>
           <label class="wake-row" for="default-online-save"><input type="checkbox" id="default-online-save"> Save by default</label>
           <small>Set an access token to enable Browse saved, Save and Save also. Loaded records and public maps need no token. Save by default is retained when signed out.</small>
@@ -2496,6 +2681,7 @@ function showInfo() {
           <div id="online-token-status" role="status" aria-live="polite"></div>
           <button type="button" id="online-token-set" class="info-view-export">Set Access Token</button>
           <button type="button" id="online-token-clear" class="info-view-export">Sign Out</button>
+          </div></details>
           </div></details>
         </form>
     `,
@@ -2518,6 +2704,14 @@ function showInfo() {
           label.append(checkbox, document.createTextNode(name)); overlayBox.appendChild(label);
         }
       }
+      const helpButton = document.getElementById("recording-help-open");
+      const helpDialog = document.getElementById("recording-help-dialog");
+      helpButton.addEventListener("click",()=>helpDialog.showModal());
+      document.getElementById("recording-help-close").addEventListener("click",()=>helpDialog.close());
+      // Keep native modal keyboard handling (Tab/Escape) inside the help dialog,
+      // rather than letting the surrounding SweetAlert interpret those keys.
+      helpDialog.addEventListener("keydown",event=>event.stopPropagation());
+      helpDialog.addEventListener("close",()=>helpButton.focus());
       const trackStatus = document.getElementById("track-status");
       const start = document.getElementById("track-start");
       const stop = document.getElementById("track-stop");
@@ -2529,6 +2723,8 @@ function showInfo() {
       const selectedSummary = document.getElementById("track-selected-summary");
       const redrawTrack = () => {
         trackStatus.textContent = trackStatusText();
+        document.getElementById("pocket-mode-enter").disabled = trackState !== "recording";
+        updateWakeStatus();
         start.disabled = trackState !== "idle";
         stop.disabled = trackState !== "recording";
         save.disabled = trackState !== "stopped" || trackPoints.length === 0;
@@ -2606,6 +2802,11 @@ function showInfo() {
         }
       });
       redrawTrack();
+      document.getElementById("pocket-mode-enter").addEventListener("click",()=>{
+        if(trackState !== "recording") return;
+        Swal.close();
+        enterPocketMode();
+      });
       globalThis.bindWaypointInfo?.();
       bindInfoSavedViews();
       bindOnlineLibrarySettings();
@@ -2615,13 +2816,8 @@ function showInfo() {
       document.getElementById("map-orientation").addEventListener("change", event => setMapOrientation(event.target.value));
       document.getElementById("reset-instrument-position").addEventListener("click",()=>gpsInstrumentPosition?.reset());
       const checkbox = document.getElementById("wakelockCheckbox");
-      checkbox.addEventListener("change", (e) => {
-        if (e.target.checked) {
-          acquireLock();
-        } else {
-          releaseLock();
-        }
-      });
+      checkbox.addEventListener("change", e => setKeepScreenAwake(e.target.checked));
+      updateWakeStatus();
     },
     // preConfirm: () => {
     //   const checkbox = document.getElementById("wakelockCheckbox");
@@ -2635,6 +2831,11 @@ function showInfo() {
 }
 
 function showCredits() {
+  const archiveCredits = [];
+  map.eachLayer(layer=>{
+    if (typeof layer.options?.archiveAttribution === "string" && layer.options.archiveAttribution.trim())
+      archiveCredits.push(layer.options.archiveAttribution);
+  });
   gpsDialog({
     showCloseButton: true,
     showConfirmButton: false,
@@ -2648,7 +2849,25 @@ function showCredits() {
           <a href='https://github.com/GoogleChrome/workbox/' target='_blank'>Workbox</a><br>
           <a href='https://sweetalert2.github.io/' target='_blank'>sweetalert2</a><br>
           <a href='https://icomoon.io/' target='_blank'>IcoMoon Icons</a><br>
-          <a href='https://www.flaticon.com/free-icons/route' title="route icons">Route icons created by redempticon - Flaticon</a>`
+          <a href='https://www.flaticon.com/free-icons/route' title="route icons">Route icons created by redempticon - Flaticon</a><br>
+          <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener noreferrer'>© OpenStreetMap contributors</a><br>
+          <a href='https://nauticalcharts.noaa.gov/' target='_blank' rel='noopener noreferrer'>NOAA nautical chart source</a><br>
+          <a href='https://www.usgs.gov/programs/national-geospatial-program/us-topo-maps-america' target='_blank' rel='noopener noreferrer'>USGS topographic map source</a><br>
+          <p>USGS Topo uses The National Map and other public-domain data, including U.S. Census, U.S. Forest Service, Natural Earth, U.S. Department of State and NOAA sources. <a href="https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer" target="_blank" rel="noopener noreferrer">USGS service credits</a>.</p>
+          <div id="active-archive-credits" hidden></div>`,
+    didOpen:()=>{
+      const box=document.getElementById("active-archive-credits");
+      if (!box || !archiveCredits.length) return;
+      box.hidden=false;
+      const heading=document.createElement("strong");
+      heading.textContent="Active archive attribution";
+      box.appendChild(heading);
+      for(const credit of archiveCredits) {
+        const p=document.createElement("p");
+        p.textContent=credit;
+        box.appendChild(p);
+      }
+    }
   });
 }
 
@@ -2684,23 +2903,77 @@ dropArea.addEventListener("drop", (e) => {
   handleFile(file);
 }, false);
 
-function acquireLock() {
-  navigator.wakeLock.request("screen").then((wakeLockSentinel) => {
-    // Store the resolved WakeLockSentinel object
-    wakeLock = wakeLockSentinel;
-    // alert("Screen Wake Lock acquired");
-  }).catch((err) => {
-    console.error(`${err.name}: ${err.message}`);
-    // alert("error");
+// Pocket overlay is outside Leaflet; the map remains alive but inert to input.
+function bindPocketHold(button, exit, visible, schedule=setTimeout, cancel=clearTimeout) {
+  let pointer = null, timer = null, startX=0, startY=0;
+  const abort = () => {
+    if (timer !== null) cancel(timer);
+    timer = null;
+    const id=pointer; pointer=null;
+    if (id !== null && button.hasPointerCapture?.(id)) button.releasePointerCapture(id);
+    button.classList.remove("holding");
+  };
+  button.addEventListener("pointerdown",e=>{
+    if (pointer !== null || !e.isPrimary || e.button !== 0) { abort(); return; }
+    e.preventDefault(); e.stopPropagation();
+    pointer=e.pointerId; startX=e.clientX; startY=e.clientY;
+    try { button.setPointerCapture(pointer); } catch (_) { abort(); return; }
+    button.classList.add("holding");
+    timer=schedule(()=>{if (pointer !== null && visible()) { abort(); exit(); } else abort();},1500);
   });
+  button.addEventListener("pointermove",e=>{
+    if (e.pointerId===pointer && Math.hypot(e.clientX-startX,e.clientY-startY)>18) abort();
+  });
+  for (const name of ["pointerup","pointercancel","lostpointercapture"]) button.addEventListener(name,e=>{if(e.pointerId===pointer)abort();});
+  button.addEventListener("keydown",e=>{
+    if (e.key==="Enter" || e.key===" " || e.key==="Escape") {e.preventDefault(); e.stopPropagation(); abort(); exit();}
+  });
+  button.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();if(e.detail===0 && pointer===null)exit();});
+  return abort;
 }
 
-// To release the lock later
-function releaseLock() {
-  if (wakeLock !== null) {
-    wakeLock.release().then(() => {
-      wakeLock = null;
-      // alert("Screen Wake Lock released");
-    });
+function installPocketMode() {
+  pocketOverlay = document.createElement("section");
+  pocketOverlay.id = "gps-pocket-overlay";
+  pocketOverlay.hidden = true;
+  pocketOverlay.setAttribute("role","dialog");
+  pocketOverlay.setAttribute("aria-modal","true");
+  pocketOverlay.setAttribute("aria-label","Pocket Mode");
+  pocketOverlay.innerHTML = '<div class="pocket-heading">Pocket Mode</div><div class="pocket-center"><div id="pocket-rec-status"></div><div id="pocket-gps-status"></div><div id="pocket-wake-status"></div><small>Keep the screen on. Do not lock the phone.</small></div><button type="button" id="pocket-mode-exit">Press and hold to exit</button>';
+  document.body.appendChild(pocketOverlay);
+  const exit = pocketOverlay.querySelector("#pocket-mode-exit");
+  pocketCancelHold = bindPocketHold(exit,leavePocketMode,()=>pocketActive && document.visibilityState==="visible");
+  for (const name of ["contextmenu","selectstart","copy","cut","paste","dragstart","wheel","touchmove","dblclick"]) {
+    pocketOverlay.addEventListener(name,e=>{e.preventDefault();e.stopPropagation();},{passive:false});
   }
+  for (const name of ["pointerdown","pointerup","pointermove","touchstart","touchend","mousedown","mouseup","click"]) {
+    pocketOverlay.addEventListener(name,e=>e.stopPropagation());
+  }
+  pocketOverlay.addEventListener("keydown",e=>{
+    if (e.key==="Escape") { e.preventDefault(); leavePocketMode(); }
+    else if(e.key==="Tab") {e.preventDefault();exit.focus();}
+  });
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible") pocketCancelHold();});
+  window.addEventListener("blur",()=>pocketCancelHold());
+}
+function enterPocketMode() {
+  if (!pocketOverlay || pocketActive || trackState !== "recording") return;
+  pocketActive=true;
+  map.getContainer().inert=true;
+  pocketOverlay.hidden=false;
+  pocketOverlay.querySelector("#pocket-mode-exit").focus({preventScroll:true});
+  syncScreenWake();updatePocketStatus();
+}
+function leavePocketMode() {
+  if (!pocketActive) return;
+  pocketCancelHold?.();
+  pocketActive=false;pocketOverlay.hidden=true;map.getContainer().inert=false;
+  syncScreenWake();
+  document.querySelector(".map-control-tab")?.focus({preventScroll:true});
+}
+function updatePocketStatus() {
+  if (!pocketActive || !pocketOverlay) return;
+  pocketOverlay.querySelector("#pocket-rec-status").textContent = trackState==="recording" ? "● REC" : "Recording stopped — unlock to review";
+  pocketOverlay.querySelector("#pocket-gps-status").textContent = gpsPanelData().status;
+  updateWakeStatus();
 }
