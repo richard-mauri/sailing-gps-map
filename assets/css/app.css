@@ -946,13 +946,26 @@ th, td {
 
 /* Issue #50: modes reuse one instrument and the native scale node. */
 .gps-status-panel[data-instrument-mode="speed"] .gps-panel-position,
-.gps-status-panel[data-instrument-mode="speed"] .map-north-indicator { display:none; }
+.gps-status-panel[data-instrument-mode="speed"] .map-north-indicator,
+.gps-status-panel[data-instrument-mode="speed"] .gps-scale-slot,
+.gps-status-panel[data-instrument-mode="speed"] .gps-speed-label { display:none; }
+.gps-status-panel[data-instrument-mode="speed"] {
+  width:min(72vw,290px);max-width:min(72vw,290px);min-width:0;
+  container-type:inline-size;
+}
 .gps-status-panel[data-instrument-mode="speed"] .gps-panel-top { flex-wrap:wrap; }
 .gps-status-panel[data-instrument-mode="speed"] .gps-panel-reading {
-  flex-basis:100%;font-size:14px;text-align:center;
+  flex-basis:100%;min-width:0;display:flex;flex-direction:column;
+  align-items:center;gap:0;text-align:center;
 }
 .gps-status-panel[data-instrument-mode="speed"] .gps-panel-speed {
-  font-size:clamp(36px,9vw,56px);line-height:1.05;
+  font-size:clamp(54px,20vw,104px);
+  font-size:clamp(44px,39cqi,104px);
+  font-weight:800;line-height:.95;letter-spacing:-.045em;
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-speed-unit {font-size:15px;line-height:1.1;}
+@media(max-height:350px) {
+  .gps-status-panel[data-instrument-mode="speed"] .gps-panel-speed {font-size:clamp(44px,25vh,76px);}
 }
 .gps-status-panel[data-instrument-mode="speed"] .gps-panel-track-summary {text-align:center;}
 .map-control-drawer .gps-instrument-toggle[data-instrument-mode="speed"] {
@@ -964,6 +977,11 @@ th, td {
   white-space:normal;overflow-wrap:anywhere;border-radius:3px 0 0 0;
 }
 #map .leaflet-control-attribution a { text-decoration:underline; }
+#map .map-archive-credit {
+  appearance:none;border:0;padding:0;background:transparent;color:inherit;
+  font:inherit;cursor:pointer;text-decoration:underline;white-space:nowrap;
+}
+#map .map-archive-credit:focus-visible {outline:2px solid currentColor;outline-offset:1px;}
 #gps-pocket-overlay[hidden] {display:none!important;}
 #gps-pocket-overlay {
   position:fixed;inset:0;z-index:20000;box-sizing:border-box;background:#080909;

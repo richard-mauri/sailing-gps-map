@@ -907,7 +907,7 @@ test('online track import UI and mph SOG are wired to the saved track interface'
   assert.match(appSource, /id="track-online-manage"/);
   assert.doesNotMatch(appSource, /id="track-import(?:-file)?"/);
   assert.match(appSource, /manageGpxOnline\(trackOnlineAdapter\(\)\)/);
-  assert.match(appSource, /SOG <strong class="gps-panel-speed">—<\/strong> mph/);
+  assert.match(appSource, /<span class="gps-speed-label">SOG<\/span> <strong class="gps-panel-speed">—<\/strong> <span class="gps-speed-unit">mph<\/span>/);
   assert.match(appSource, /const GPS_MPH_PER_MPS = 2\.2369362921;/);
 });
 
@@ -1391,7 +1391,7 @@ test("pocket exit requires deliberate hold, cancels on release/movement, keyboar
 });
 test("attribution is floating bottom-right and archive credits are preserved",()=>{
   assert.match(appSource,/attributionCtrl: L\.control\.attribution\(\{[\s\S]*?prefix: null,\s*position: "bottomright"/);
-  assert.match(appSource,/attribution: value\.attribution/);
+  assert.match(appSource,/attribution: compactArchiveAttribution\(value\),\s*archiveAttribution: value\.attribution/);
   const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
   assert.match(css,/height:100dvh/);
   assert.match(css,/#map \.leaflet-control-attribution/);
@@ -1399,4 +1399,27 @@ test("attribution is floating bottom-right and archive credits are preserved",()
 
  test("pocket overlay state is initialized before installation on application startup",()=>{
   assert.ok(appSource.indexOf("let pocketOverlay, pocketCancelHold;") < appSource.indexOf("installPocketMode();"));
+});
+
+
+test("large speed mode hides only its native range and prioritizes digits",()=>{
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\[data-instrument-mode="speed"\] \.gps-scale-slot,[\s\S]*?display:none/);
+  assert.match(css,/\[data-instrument-mode="speed"\] \.gps-panel-speed\s*\{[\s\S]*?104px/);
+  assert.match(appSource,/\.querySelector\("\.gps-scale-slot"\)\s*\.appendChild\(controls\.scaleCtrl\.getContainer\(\)\)/);
+  assert.match(appSource,/class="gps-panel-track-summary"/);
+});
+test("compact NOAA and USGS credit buttons preserve unrecognized archive attribution",()=>{
+  const start=appSource.indexOf("function compactArchiveAttribution("),end=appSource.indexOf("function createRasterLayer(",start);
+  const ctx={};vm.runInNewContext(appSource.slice(start,end),ctx);
+  const compact=ctx.compactArchiveAttribution;
+  const usgs="USGS The National Map (USGSTopo); U.S. Census TIGER/Line; USFS; Natural Earth; NOAA";
+  assert.match(compact({name:"SailingGo NOAA Nautical Charts z14-z15",attribution:"NOAA"}),/>NOAA Nautical<\/button>/);
+  assert.match(compact({name:"USGS Topo z14–15",attribution:usgs}),/>USGS Topo<\/button>/);
+  const custom="USGS; © Other cartographer <a href='https://example.com'>License</a>";
+  assert.equal(compact({name:"USGS Topo z14–15",attribution:custom}),custom);
+  assert.equal(compact({name:"Custom map",attribution:"NOAA"}),"NOAA");
+  assert.match(appSource,/archiveAttribution: value\.attribution/);
+  assert.match(appSource,/p\.textContent=credit/);
+  assert.match(appSource,/getContainer\(\)\.addEventListener\("click",event=>\{\s*if \(!event\.target\.closest\?\.\("\.map-archive-credit"\)/);
 });

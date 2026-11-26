@@ -1220,7 +1220,7 @@ L.Control.GpsPanel = L.Control.extend({
     panel.innerHTML = `<button type="button" class="gps-panel-drag-handle" aria-label="Move navigation instrument with arrow keys or drag" title="Drag to move navigation instrument"><span aria-hidden="true"></span></button><div class="gps-panel-top">
       <span class="gps-panel-status">GPS off</span>
       <span class="gps-panel-rec" hidden aria-label="GPS track recording in progress"></span>
-      <span class="gps-panel-reading">SOG <strong class="gps-panel-speed">—</strong> mph</span>
+      <span class="gps-panel-reading"><span class="gps-speed-label">SOG</span> <strong class="gps-panel-speed">—</strong> <span class="gps-speed-unit">mph</span></span>
     </div>
     <div class="gps-panel-body"><div class="gps-panel-values">
       <div class="gps-panel-position">—</div>
@@ -1526,6 +1526,12 @@ function installMapControlDrawer() {
   bindMapControlDrawer(container, tab, panel, map);
 }
 installMapControlDrawer();
+// Leaflet rebuilds attribution markup when layers change; delegate on its
+// stable container so keyboard and touch activation both open offline credits.
+controls.attributionCtrl.getContainer().addEventListener("click",event=>{
+  if (!event.target.closest?.(".map-archive-credit")) return;
+  event.preventDefault(); event.stopPropagation(); showCredits();
+});
 mapSourceBadge = L.DomUtil.create("div", "map-source-badge", map.getContainer());
 mapSourceBadge.setAttribute("role", "status");
 mapSourceBadge.setAttribute("aria-live", "polite");
@@ -1904,6 +1910,21 @@ async function saveMap(file, name, url, inlineResult) {
   }
 }
 
+// Only compact reviewed government-source credit forms. Other archives retain
+// every byte of their original attribution, including any third-party links.
+function compactArchiveAttribution(value) {
+  const original = value.attribution;
+  if (typeof original !== "string") return original;
+  const credit = original.trim();
+  const name = String(value.name || "");
+  const noaa = /^(?:SailingGo )?NOAA\b/i.test(name) && /^NOAA(?: Nautical Charts?)?$/i.test(credit);
+  const usgs = /^(?:SailingGo )?USGS\b/i.test(name) &&
+    /^(?:USGS The National Map(?: \(USGSTopo\))?|USGS Topo|USGS The National Map \/ USGS Topo)(?:; U\.S\. Census TIGER\/Line; USFS; Natural Earth; NOAA)?$/i.test(credit);
+  if (!noaa && !usgs) return original;
+  const label = noaa ? "NOAA Nautical" : "USGS Topo";
+  return '<button type="button" class="map-archive-credit" aria-label="'+label+' — full map credits" title="Full map credits">'+label+'</button>';
+}
+
 function createRasterLayer(key, value, addToMap) {
   let p = new pmtiles.PMTiles(new pmtiles.FileSource(value.pmtiles));
   let layer = pmtiles.leafletRasterLayer(p, {
@@ -1914,7 +1935,8 @@ function createRasterLayer(key, value, addToMap) {
     maxNativeZoom: Number(value.maxZoom),
     chartMinZoom: Number(value.minZoom),
     detectRetina: true,
-    attribution: value.attribution,
+    attribution: compactArchiveAttribution(value),
+    archiveAttribution: value.attribution,
     version: value.version
   });
   layers[key] = layer;
@@ -2784,6 +2806,11 @@ function showInfo() {
 }
 
 function showCredits() {
+  const archiveCredits = [];
+  map.eachLayer(layer=>{
+    if (typeof layer.options?.archiveAttribution === "string" && layer.options.archiveAttribution.trim())
+      archiveCredits.push(layer.options.archiveAttribution);
+  });
   gpsDialog({
     showCloseButton: true,
     showConfirmButton: false,
@@ -2801,7 +2828,21 @@ function showCredits() {
           <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener noreferrer'>© OpenStreetMap contributors</a><br>
           <a href='https://nauticalcharts.noaa.gov/' target='_blank' rel='noopener noreferrer'>NOAA nautical chart source</a><br>
           <a href='https://www.usgs.gov/programs/national-geospatial-program/us-topo-maps-america' target='_blank' rel='noopener noreferrer'>USGS topographic map source</a><br>
-          Individual map archives retain their own on-map attribution.`
+          <p>USGS Topo uses The National Map and other public-domain data, including U.S. Census, U.S. Forest Service, Natural Earth, U.S. Department of State and NOAA sources. <a href="https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer" target="_blank" rel="noopener noreferrer">USGS service credits</a>.</p>
+          <div id="active-archive-credits" hidden></div>`,
+    didOpen:()=>{
+      const box=document.getElementById("active-archive-credits");
+      if (!box || !archiveCredits.length) return;
+      box.hidden=false;
+      const heading=document.createElement("strong");
+      heading.textContent="Active archive attribution";
+      box.appendChild(heading);
+      for(const credit of archiveCredits) {
+        const p=document.createElement("p");
+        p.textContent=credit;
+        box.appendChild(p);
+      }
+    }
   });
 }
 
