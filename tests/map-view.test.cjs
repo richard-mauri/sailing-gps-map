@@ -1279,6 +1279,52 @@ test("instrument drag clamps, persists, restores on resize/show, and resets with
 });
 
 
+test("instrument avoids attribution without losing requested position or native reset",()=>{
+  const start=appSource.indexOf("function bindGpsInstrumentPosition("),end=appSource.indexOf("let gpsInstrumentPosition;",start);
+  const ctx={};vm.runInNewContext(appSource.slice(start,end),ctx);
+  const values=new Map(),events={},observed=[],classes=new Set();
+  const storage=()=>({getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)});
+  let width=400,height=600,baseX=10,baseY=430,panelWidth=290,panelHeight=150;
+  let credit={left:150,top:560,right:400,bottom:600,width:250,height:40};
+  const attribution={textContent:"Map credits",getBoundingClientRect:()=>credit};
+  const chart={getBoundingClientRect:()=>({left:0,top:0,right:width,bottom:height})};
+  const handle={addEventListener(k,f){events[k]=f;},setPointerCapture(){}};
+  const instrument={hidden:false,style:{transform:""},querySelector:()=>handle,classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)},
+    getBoundingClientRect(){const m=this.style.transform.match(/translate\(([-.\d]+)px,([-.\d]+)px\)/);return {left:baseX+Number(m?.[1]||0),top:baseY+Number(m?.[2]||0),width:panelWidth,height:panelHeight};}};
+  let resize;
+  const viewport={getComputedStyle:()=>({getPropertyValue:()=>"0px"}),addEventListener(){},ResizeObserver:class{constructor(f){resize=f;}observe(o){observed.push(o);}}};
+  const api=ctx.bindGpsInstrumentPosition(instrument,chart,storage,viewport,attribution);
+  const pos=()=>instrument.getBoundingClientRect();
+  assert.equal(pos().top,406);assert.equal(pos().left,10);
+  assert.equal(values.has("gpsInstrumentPosition"),false);
+  assert.ok(observed.includes(attribution));
+  credit={left:350,top:580,right:400,bottom:600,width:50,height:20};resize();
+  assert.equal(pos().top,430); // no horizontal overlap; native placement restored
+  credit={left:150,top:560,right:400,bottom:600,width:250,height:40};
+  const evt=(x,y,extra={})=>({clientX:x,clientY:y,button:0,isPrimary:true,pointerId:1,preventDefault(){},stopPropagation(){},...extra});
+  events.pointerdown(evt(20,440));events.pointermove(evt(100,590));events.pointerup(evt(100,590));
+  assert.ok(pos().top+pos().height<=credit.top-4);
+  const saved=values.get("gpsInstrumentPosition");assert.ok(saved);
+  credit={left:150,top:480,right:400,bottom:600,width:250,height:120};resize();
+  assert.ok(pos().top+pos().height<=credit.top-4);
+  assert.equal(values.get("gpsInstrumentPosition"),saved);
+  instrument.hidden=true;const before=instrument.style.transform;resize();assert.equal(instrument.style.transform,before);
+  instrument.hidden=false;api.reflow();api.reset();
+  assert.equal(values.has("gpsInstrumentPosition"),false);assert.equal(pos().top,326);
+  // Shallow viewport: left placement when above does not fit.
+  width=800;height=180;baseX=10;baseY=20;panelWidth=200;panelHeight=150;
+  credit={left:600,top:140,right:800,bottom:180,width:200,height:40};resize();
+  events.pointerdown(evt(20,30));events.pointermove(evt(750,30));events.pointerup(evt(750,30));
+  assert.ok(pos().left+pos().width<=credit.left-4);
+  attribution.textContent="";api.reset();assert.equal(instrument.style.transform,"");
+});
+test("Large Speed has a real 44px drag button without increasing its visual slot",()=>{
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\[data-instrument-mode="speed"\] \.gps-panel-drag-handle\s*\{[^}]*height:44px;[^}]*margin:-2px 0 -28px/);
+  assert.match(css,/\.gps-panel-drag-handle\s*\{[^}]*width:100%;[^}]*touch-action:none/);
+  assert.match(appSource,/bindGpsInstrumentPosition\(controls\.gpsPanelCtrl\.getContainer\(\),map\.getContainer\(\),\(\)=>localStorage,window,controls\.attributionCtrl\.getContainer\(\)\)/);
+});
+
 test('online view eligibility distinguishes exact copies, conflicts, capacity and ambiguous duplicates',()=>{
  const {api}=harness();
  const v={name:'Middle Ground',lat:38,lng:-122,zoom:15};
@@ -1435,6 +1481,10 @@ test("compact NOAA and USGS credit buttons preserve unrecognized archive attribu
   const usgs="USGS The National Map (USGSTopo); U.S. Census TIGER/Line; USFS; Natural Earth; NOAA";
   assert.match(compact({name:"SailingGo NOAA Nautical Charts z14-z15",attribution:"NOAA"}),/>NOAA Nautical<\/button>/);
   assert.match(compact({name:"USGS Topo z14–15",attribution:usgs}),/>USGS Topo<\/button>/);
+  const observed="USGS The National Map; U.S. Census Bureau TIGER/Line; USFS; Natural Earth; NOAA NCEI";
+  assert.match(compact({name:"USGS Topo z14–15",attribution:observed}),/>USGS Topo<\/button>/);
+  assert.equal(compact({name:"USGS Topo z14–15",attribution:observed+"; Other source"}),observed+"; Other source");
+  assert.equal(compact({name:"Custom map",attribution:observed}),observed);
   const custom="USGS; © Other cartographer <a href='https://example.com'>License</a>";
   assert.equal(compact({name:"USGS Topo z14–15",attribution:custom}),custom);
   assert.equal(compact({name:"Custom map",attribution:"NOAA"}),"NOAA");

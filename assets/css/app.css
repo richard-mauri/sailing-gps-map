@@ -989,8 +989,12 @@ th, td {
 .gps-status-panel[data-instrument-mode="speed"] .gps-speed-unit {
   font-size:12px;line-height:1.1;flex:none;
 }
+/* Preserve the 16px visual slot while making the top 44px of the panel
+   a real button hit target. The overlap is inside the noninteractive readout,
+   not over the map; keep the original small grip at its previous position. */
 .gps-status-panel[data-instrument-mode="speed"] .gps-panel-drag-handle {
-  height:16px;margin:-2px 0 0;
+  position:relative;z-index:1;height:44px;box-sizing:border-box;
+  margin:-2px 0 -28px;padding:6px 0 0;align-items:start;
 }
 .gps-status-panel[data-instrument-mode="speed"] .gps-panel-track-summary {
   text-align:center;margin-top:2px;padding-top:0;border-top:0;font-size:12px;line-height:1.2;
