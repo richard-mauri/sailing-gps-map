@@ -951,23 +951,56 @@ th, td {
 .gps-status-panel[data-instrument-mode="speed"] .gps-speed-label { display:none; }
 .gps-status-panel[data-instrument-mode="speed"] {
   width:min(72vw,290px);max-width:min(72vw,290px);min-width:0;
-  container-type:inline-size;
+  container-type:inline-size;padding:5px 8px;
+  --speed-max:104px;
 }
-.gps-status-panel[data-instrument-mode="speed"] .gps-panel-top { flex-wrap:wrap; }
+/* Visual reordering uses the existing live fields, not duplicate status nodes.
+   The first row is all speed; GPS/REC share the compact footer row. */
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-top {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;
+  align-items:baseline;gap:2px 6px;
+}
 .gps-status-panel[data-instrument-mode="speed"] .gps-panel-reading {
-  flex-basis:100%;min-width:0;display:flex;flex-direction:column;
-  align-items:center;gap:0;text-align:center;
+  grid-column:1/-1;grid-row:1;
+  min-width:0;display:flex;flex-direction:row;
+  align-items:baseline;justify-content:center;gap:4px;text-align:center;
+  border-bottom:1px solid var(--suite-line);padding-bottom:2px;
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-status {
+  grid-column:1;grid-row:2;min-width:0;line-height:1.2;
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-rec {
+  grid-column:2;grid-row:2;justify-self:end;line-height:1.2;
 }
 .gps-status-panel[data-instrument-mode="speed"] .gps-panel-speed {
-  font-size:clamp(54px,20vw,104px);
-  font-size:clamp(44px,39cqi,104px);
+  font-size:clamp(44px,20vw,var(--speed-max,104px));
+  font-size:clamp(40px,39cqi,var(--speed-max,104px));
   font-weight:800;line-height:.95;letter-spacing:-.045em;
 }
-.gps-status-panel[data-instrument-mode="speed"] .gps-speed-unit {font-size:15px;line-height:1.1;}
-@media(max-height:350px) {
-  .gps-status-panel[data-instrument-mode="speed"] .gps-panel-speed {font-size:clamp(44px,25vh,76px);}
+/* Reserve enough width for mph when the numeric reading grows. */
+.gps-status-panel[data-instrument-mode="speed"].gps-speed-wide .gps-panel-speed {
+  font-size:clamp(30px,14vw,min(84px,var(--speed-max)));
+  font-size:clamp(28px,29cqi,min(84px,var(--speed-max)));
 }
-.gps-status-panel[data-instrument-mode="speed"] .gps-panel-track-summary {text-align:center;}
+.gps-status-panel[data-instrument-mode="speed"].gps-speed-extra-wide .gps-panel-speed {
+  font-size:clamp(22px,11vw,min(68px,var(--speed-max)));
+  font-size:clamp(22px,22cqi,min(68px,var(--speed-max)));
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-speed-unit {
+  font-size:12px;line-height:1.1;flex:none;
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-drag-handle {
+  height:16px;margin:-2px 0 0;
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-track-summary {
+  text-align:center;margin-top:2px;padding-top:0;border-top:0;font-size:12px;line-height:1.2;
+}
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-body:has(.gps-panel-track-summary[hidden]) {
+  display:none;
+}
+@media(max-height:350px) {
+  .gps-status-panel[data-instrument-mode="speed"] {--speed-max:76px;}
+}
 .map-control-drawer .gps-instrument-toggle[data-instrument-mode="speed"] {
   background:var(--suite-accent);color:var(--suite-surface);border-color:var(--suite-accent);
 }

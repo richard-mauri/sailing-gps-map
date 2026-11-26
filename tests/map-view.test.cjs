@@ -1194,10 +1194,16 @@ test("suite navigation chrome preserves live data, status semantics and offline 
   vm.runInNewContext(appSource.slice(begin,end)+";globalThis.render=updateGpsPanel;",ctx);
   ctx.render();assert.equal(classes.get("gps-live"),true);assert.equal(classes.get("gps-stale"),false);
   assert.equal(elements.get(".gps-panel-speed").textContent,"4.5");
+  assert.equal(classes.get("gps-speed-wide"),false);
+  info={status:"GPS live",speed:"100.0",position:"38 N"};ctx.render();
+  assert.equal(classes.get("gps-speed-wide"),true);assert.equal(classes.get("gps-speed-extra-wide"),false);
+  info={status:"GPS live",speed:"1000.0",position:"38 N"};ctx.render();
+  assert.equal(classes.get("gps-speed-extra-wide"),true);
   assert.equal(elements.get(".gps-panel-track-summary").textContent,"12.53 mi · 35m 08s");
   info={status:"GPS stale · 1m old",speed:"—",position:"38 N"};
   ctx.render();assert.equal(classes.get("gps-stale"),true);assert.equal(classes.get("gps-live"),false);
   assert.equal(elements.get(".gps-panel-speed").textContent,"—");
+  assert.equal(classes.get("gps-speed-wide"),false);assert.equal(classes.get("gps-speed-extra-wide"),false);
   info={status:"Acquiring GPS",speed:"—",position:"—"};ctx.render();assert.equal(classes.get("gps-acquiring"),true);
   info={status:"GPS off",speed:"—",position:"—"};ctx.render();assert.equal(classes.get("gps-acquiring"),false);
 });
@@ -1422,4 +1428,18 @@ test("compact NOAA and USGS credit buttons preserve unrecognized archive attribu
   assert.match(appSource,/archiveAttribution: value\.attribution/);
   assert.match(appSource,/p\.textContent=credit/);
   assert.match(appSource,/getContainer\(\)\.addEventListener\("click",event=>\{\s*if \(!event\.target\.closest\?\.\("\.map-archive-credit"\)/);
+});
+
+
+test("Large Speed puts mph alongside digits and moves existing statuses below them",()=>{
+  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+  const mode='\\[data-instrument-mode="speed"\\] ';
+  const rule=(selector,body)=>assert.match(css,new RegExp(mode+selector+'\\s*\\{[^}]*'+body));
+  rule('\\.gps-panel-reading','grid-row:1;[\\s\\S]*?flex-direction:row;[\\s\\S]*?align-items:baseline');
+  rule('\\.gps-panel-status','grid-row:2');
+  rule('\\.gps-panel-rec','grid-row:2');
+  rule('\\.gps-panel-track-summary','margin-top:2px;padding-top:0;border-top:0');
+  assert.match(css,/\[data-instrument-mode="speed"\] \.gps-panel-body:has\(\.gps-panel-track-summary\[hidden\]\)\s*\{\s*display:none/);
+  assert.match(css,/\.gps-panel-rec\[hidden\] \{ display: none; \}/);
+  assert.match(appSource,/summary\.hidden = !displayed/);
 });

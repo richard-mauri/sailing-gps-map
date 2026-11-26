@@ -160,6 +160,9 @@ function updateGpsPanel() {
   const info = gpsPanelData();
   panel.querySelector(".gps-panel-status").textContent = info.status;
   panel.querySelector(".gps-panel-speed").textContent = info.speed;
+  // Only Large Speed uses these sizing classes; normal readings retain their font.
+  panel.classList.toggle("gps-speed-wide", info.speed.length >= 5);
+  panel.classList.toggle("gps-speed-extra-wide", info.speed.length >= 6);
   panel.querySelector(".gps-panel-position").textContent = info.position;
   const summary = panel.querySelector(".gps-panel-track-summary");
   if (summary) {
