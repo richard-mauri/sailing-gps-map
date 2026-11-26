@@ -2112,6 +2112,7 @@ function bindOnlineLibrarySettings() {
     showInfo();
     const section=document.getElementById("info-section-settings");
     if(section)section.open=true;
+    const pane=document.getElementById("info-pane-general-settings");if(pane)pane.open=true;
   });
   clear.addEventListener("click",()=>{api.signOut();redraw();});
   redraw();
@@ -2204,6 +2205,7 @@ function viewDeletionAdapter(index){
 
 function reopenGpxInfo(adapter){
   showInfo();const section=document.getElementById("info-section-"+adapter.section);if(section)section.open=true;
+  if(adapter.section==="tracks"){const pane=document.getElementById("info-pane-saved-tracks");if(pane)pane.open=true;}
 }
 async function exportGpxOnline(adapter,record,savedLocally=false){
   const online=globalThis.NavigationLibrary;
@@ -2585,20 +2587,9 @@ function showInfo() {
             <div id="map-library-status" role="status" aria-live="polite">Internet required to search and download saved maps and retrieve new street tiles.</div>
           </div>
           </div></details>
-          <details class="info-section" id="info-section-gps"><summary>GPS &amp; Orientation</summary><div class="info-section-body">
-          <div class="info-setting-row"><label for="gpsFollowMode">GPS Follow</label>
-          <select id="gpsFollowMode">
-            <option value="off" ${gpsFollowMode === "off" ? "selected" : ""}>Off (stationary map)</option>
-            <option value="edge" ${gpsFollowMode === "edge" ? "selected" : ""}>Follow at Edge (10% margin)</option>
-            <option value="continuous" ${gpsFollowMode === "continuous" ? "selected" : ""}>Continuous Follow</option>
-          </select></div>
-          <div class="info-setting-row"><label for="map-orientation">Orientation</label><select id="map-orientation" ${typeof map.setBearing !== "function" ? "disabled" : ""}>
-            <option value="north" ${mapOrientation === "north" ? "selected" : ""}>North-up</option>
-            <option value="track" ${mapOrientation === "track" ? "selected" : ""}>Track-up</option>
-          </select></div>
-          <small>Dragging pauses GPS follow until the bullseye is tapped.</small>
-          </div></details>
-          <details class="info-section" id="info-section-recording"><summary>Track Recording</summary><div class="info-section-body">
+          <details class="info-section" id="info-section-tracks"><summary>Tracks</summary><div class="info-section-body">
+            <div class="info-pane-with-help">
+          <details class="info-pane" id="info-section-recording"><summary>Track Recording</summary><div class="info-section-body">
             <div id="track-status" role="status"></div>
             <select id="recording-action" aria-label="Recording actions">
               <option value="">Recording actions</option>
@@ -2607,11 +2598,18 @@ function showInfo() {
               <option id="track-save" value="save">Load</option>
               <option id="track-discard" value="discard">Discard</option>
             </select>
-            <small>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground. Do not manually lock the iPhone or switch away: GPS fixes may stop. Dashed gaps indicate missing observations; distance excludes gap connectors.</small>
             <div id="recording-wake-status" role="status"></div>
             <button type="button" class="info-view-export" id="pocket-mode-enter">Pocket Mode</button>
           </div></details>
-          <details class="info-section" id="info-section-tracks"><summary>Tracks</summary><div class="info-section-body">
+            <button type="button" id="recording-help-open" class="info-pane-help" aria-label="About Track Recording and Pocket Mode" aria-haspopup="dialog" title="About Track Recording and Pocket Mode">ⓘ</button>
+            </div>
+            <dialog class="gps-suite-dialog info-recording-help-dialog" id="recording-help-dialog" aria-labelledby="recording-help-title">
+              <h2 id="recording-help-title">Track Recording &amp; Pocket Mode</h2>
+              <p><strong>Recording</strong><br>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground. Do not manually lock the iPhone or switch away: GPS fixes may stop. Dashed gaps indicate missing observations; distance excludes gap connectors.</p>
+              <p><strong>Pocket Mode</strong><br>Darkens the screen and protects against accidental app interactions while GPS and recording continue in foreground Safari. Check screen wake status; do not manually lock the iPhone or switch away. Press and hold the exit button for 1.5 seconds to return to the map. Keyboard Enter or Escape also exits Pocket Mode. Browser and system controls remain available; background GPS and prevention of all system prompts are not guaranteed.</p>
+              <button type="button" id="recording-help-close" autofocus>Close</button>
+            </dialog>
+          <details class="info-pane" id="info-pane-saved-tracks"><summary>Saved Tracks</summary><div class="info-section-body">
             <div class="track-saved-manager">
               <label for="track-saved-select">Loaded tracks</label>
               <select id="track-saved-select" aria-label="Select a loaded track"></select>
@@ -2626,6 +2624,7 @@ function showInfo() {
               <button type="button" id="track-online-manage">Browse saved tracks</button>
             </div>
             </div>
+          </div></details>
           </div></details>
           <details class="info-section" id="info-section-waypoints"><summary>Waypoints</summary><div class="info-section-body">
             <div id="waypoint-status" role="status"></div>
@@ -2659,6 +2658,20 @@ function showInfo() {
             <div class="gpx-import-result" id="info-views-result" role="status" aria-live="polite"></div>
           </div></details>
           <details class="info-section" id="info-section-settings"><summary>Settings</summary><div class="info-section-body">
+          <details class="info-pane" id="info-section-gps"><summary>GPS &amp; Orientation</summary><div class="info-section-body">
+          <div class="info-setting-row"><label for="gpsFollowMode">GPS Follow</label>
+          <select id="gpsFollowMode">
+            <option value="off" ${gpsFollowMode === "off" ? "selected" : ""}>Off (stationary map)</option>
+            <option value="edge" ${gpsFollowMode === "edge" ? "selected" : ""}>Follow at Edge (10% margin)</option>
+            <option value="continuous" ${gpsFollowMode === "continuous" ? "selected" : ""}>Continuous Follow</option>
+          </select></div>
+          <div class="info-setting-row"><label for="map-orientation">Orientation</label><select id="map-orientation" ${typeof map.setBearing !== "function" ? "disabled" : ""}>
+            <option value="north" ${mapOrientation === "north" ? "selected" : ""}>North-up</option>
+            <option value="track" ${mapOrientation === "track" ? "selected" : ""}>Track-up</option>
+          </select></div>
+          <small>Dragging pauses GPS follow until the bullseye is tapped.</small>
+          </div></details>
+          <details class="info-pane" id="info-pane-general-settings"><summary>General Settings</summary><div class="info-section-body">
           <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${keepScreenAwake ? "checked" : ""}> Keep Screen Awake</label>
            <div id="wake-lock-status" role="status"></div><small>Recording and Pocket Mode request temporary screen wake protection. It cannot override manual screen locking.</small>
           <label class="wake-row" for="waypoint-auto-show"><input type="checkbox" id="waypoint-auto-show" checked> Automatically show newly created waypoints</label>
@@ -2668,6 +2681,7 @@ function showInfo() {
           <div id="online-token-status" role="status" aria-live="polite"></div>
           <button type="button" id="online-token-set" class="info-view-export">Set Access Token</button>
           <button type="button" id="online-token-clear" class="info-view-export">Sign Out</button>
+          </div></details>
           </div></details>
         </form>
     `,
@@ -2690,6 +2704,14 @@ function showInfo() {
           label.append(checkbox, document.createTextNode(name)); overlayBox.appendChild(label);
         }
       }
+      const helpButton = document.getElementById("recording-help-open");
+      const helpDialog = document.getElementById("recording-help-dialog");
+      helpButton.addEventListener("click",()=>helpDialog.showModal());
+      document.getElementById("recording-help-close").addEventListener("click",()=>helpDialog.close());
+      // Keep native modal keyboard handling (Tab/Escape) inside the help dialog,
+      // rather than letting the surrounding SweetAlert interpret those keys.
+      helpDialog.addEventListener("keydown",event=>event.stopPropagation());
+      helpDialog.addEventListener("close",()=>helpButton.focus());
       const trackStatus = document.getElementById("track-status");
       const start = document.getElementById("track-start");
       const stop = document.getElementById("track-stop");

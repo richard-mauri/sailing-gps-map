@@ -1034,3 +1034,30 @@ th, td {
 }
 #pocket-mode-exit.holding {background:#343b3b;}
 #pocket-mode-exit:focus-visible {outline:2px solid #aaa;outline-offset:3px;}
+
+/* Issue #50: compact nested Info panes and on-demand recording help. */
+.compact-info-popup.suite-ui .info-pane {
+  border:1px solid var(--suite-line);border-radius:8px;margin:4px 0;min-width:0;
+}
+.compact-info-popup.suite-ui .info-pane > summary {
+  box-sizing:border-box;min-height:44px;padding:10px 8px;
+  color:var(--suite-text);font:600 14px/24px var(--suite-font);cursor:pointer;
+}
+.compact-info-popup.suite-ui .info-pane > summary::marker {color:var(--suite-accent);}
+.compact-info-popup.suite-ui .info-pane > summary:focus-visible {outline:2px solid var(--suite-accent);outline-offset:-2px;}
+.compact-info-popup.suite-ui .info-pane[open] > summary {border-bottom:1px solid var(--suite-line);}
+.compact-info-popup.suite-ui .info-pane-with-help {position:relative;}
+.compact-info-popup.suite-ui .info-pane-with-help > .info-pane > summary {padding-right:52px;}
+.compact-info-popup.suite-ui .compact-info-form .info-pane-help {
+  position:absolute;top:1px;right:1px;width:44px;min-height:44px;
+  padding:0;border:0;box-shadow:none;background:transparent;color:var(--suite-accent);
+  font:600 20px/1 var(--suite-font);
+}
+.compact-info-popup.suite-ui .info-recording-help-dialog {
+  box-sizing:border-box;width:min(420px,calc(100vw - 28px));max-height:calc(100dvh - 28px);
+  padding:18px;text-align:left;overflow:auto;color:var(--suite-text);background:var(--suite-bg);
+}
+.info-recording-help-dialog::backdrop {background:rgba(0,0,0,.55);}
+.info-recording-help-dialog h2 {margin:0 0 12px;font:700 19px/1.3 var(--suite-font);}
+.info-recording-help-dialog p {margin:0 0 12px;font:400 14px/1.45 var(--suite-font);}
+.compact-info-popup.suite-ui .info-recording-help-dialog button {width:100%;}

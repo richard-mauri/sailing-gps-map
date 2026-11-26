@@ -1082,16 +1082,29 @@ test("Info selected-track summary is adjacent to selector and independent of dis
 });
 
 
-test("Info has seven independent initially collapsed sections with all original controls", () => {
+test("Info has five independent initially collapsed sections and nested panes retaining controls", () => {
   const info=appSource.slice(appSource.indexOf("function showInfo()"),appSource.indexOf("function showCredits()"));
-  const sections=[...info.matchAll(/<details class="info-section" id="info-section-([^"]+)"([^>]*)><summary>([^<]+)<\/summary>([\s\S]*?)<\/details>/g)];
-  assert.deepEqual(sections.map(m=>m[1]),["maps","gps","recording","tracks","waypoints","views","settings"]);
-  const expected=[["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],["gpsFollowMode","map-orientation"],["track-status","recording-action","track-start","track-stop","track-save","track-discard"],["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],["waypoint-filter","waypoint-select","waypoint-action","waypoint-online-manage"],["info-view-select","info-view-action","info-views-online-manage","info-views-result"],["wakelockCheckbox","waypoint-auto-show"]];
-  for(let i=0;i<sections.length;i++){
-    assert.equal(sections[i][2],"","native details has neither open nor mutually exclusive name attribute");
-    for(const id of expected[i]) assert.ok(sections[i][4].includes('id="'+id+'"'),id);
+  const stack=[], sections=[], panes=[], bodies={};
+  for(const match of info.matchAll(/<details class="(info-section|info-pane)" id="([^"]+)"([^>]*)>|<\/details>/g)){
+    if(match[1]){
+      assert.equal(match[3],"","native details initially closed and independently expandable");
+      if(match[1]==="info-section"){assert.equal(stack.length,0);sections.push(match[2]);}
+      else {assert.equal(stack.length,1);panes.push([stack[0].id,match[2]]);}
+      stack.push({id:match[2],start:match.index});
+    }else{const node=stack.pop();assert.ok(node);bodies[node.id]=info.slice(node.start,match.index);}
   }
-  assert.equal((info.match(/<\/details>/g)||[]).length,7);
+  assert.equal(stack.length,0);
+  assert.deepEqual(sections,["info-section-maps","info-section-tracks","info-section-waypoints","info-section-views","info-section-settings"]);
+  assert.deepEqual(panes,[["info-section-tracks","info-section-recording"],["info-section-tracks","info-pane-saved-tracks"],["info-section-settings","info-section-gps"],["info-section-settings","info-pane-general-settings"]]);
+  const expected={"info-section-maps":["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],"info-section-gps":["gpsFollowMode","map-orientation"],"info-section-recording":["track-status","recording-action","track-start","track-stop","track-save","track-discard","recording-wake-status","pocket-mode-enter"],"info-pane-saved-tracks":["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],"info-section-waypoints":["waypoint-filter","waypoint-select","waypoint-action","waypoint-online-manage"],"info-section-views":["info-view-select","info-view-action","info-views-online-manage","info-views-result"],"info-pane-general-settings":["wakelockCheckbox","waypoint-auto-show","default-online-save","online-token-set","online-token-clear","reset-instrument-position"]};
+  for(const [pane,ids] of Object.entries(expected)) for(const id of ids) assert.ok(bodies[pane].includes('id="'+id+'"'),id);
+  assert.doesNotMatch(bodies["info-section-recording"],/Records are collected/);
+  assert.match(info,/<button type="button" id="recording-help-open"[^>]*aria-haspopup="dialog"/);
+  assert.match(info,/<dialog[^>]*id="recording-help-dialog"[^>]*>[\s\S]*?Records are collected[\s\S]*?1\.5 seconds[\s\S]*?<\/dialog>/);
+  assert.match(info,/helpButton\.addEventListener\("click",\(\)=>helpDialog\.showModal\(\)\)/);
+  assert.match(info,/helpDialog\.addEventListener\("close",\(\)=>helpButton\.focus\(\)\)/);
+  assert.match(info,/helpDialog\.addEventListener\("keydown",event=>event\.stopPropagation\(\)\)/);
+  assert.match(appSource,/if\(adapter\.section==="tracks"\)\{const pane=document\.getElementById\("info-pane-saved-tracks"\);if\(pane\)pane\.open=true;/);
   assert.doesNotMatch(info,/confirmButtonText: "Import Map"|fileInput\.click\(/);
   assert.match(info,/showConfirmButton: false/);
   assert.match(info,/class="info-boat-photo"/);
