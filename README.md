@@ -85,6 +85,10 @@ The right-edge tab reveals Info, GPS, instrument visibility and zoom controls. H
 
 Settings → Automatically show newly created waypoints defaults on. Successfully adding a waypoint switches the visibility selector to its category, including when Show all was selected. Disable this preference for manual visibility only. Editing, cancelling and GPX importing do not change visibility.
 
+### Hybrid map sources (Issue #46 candidate)
+
+Info → Maps → Map source selects Street Map (online) or an explicitly loaded offline NOAA/USGS/other raster map. The selected source is identified on the map. Street tiles use the public SailingGo XYZ API without an access token and are subject to network availability; the browser manages ordinary HTTP caching. If tiles fail or time out, retry in Maps when connected or explicitly select an offline map. Reconnection refreshes only the selected street layer. No street tiles are stored as archives or acquired in bulk; online street imagery is not a nautical chart and is never substituted automatically. Existing loaded archives and private navigation records remain independent.
+
 ### Map Library (v1.6.0)
 In Info → Maps, select Search for saved maps, choose a verified NOAA or USGS archive, then Load. Sizes appear in the selector. Internet is needed only during catalog retrieval and download; cancel before installation to leave existing maps unchanged. The app checks the downloaded byte count and SHA-256 before using the normal local PMTiles import. Use normal Safari; browser storage limits apply. Downloaded maps remain local to this browser origin.
 
