@@ -56,6 +56,98 @@ function validOnlineTrack(record) {
       p[2] <= 8640000000000000 && (!i || p[2] >= record.points[i-1][2]));
 }
 
+// BEGIN shared track-v2 codec (browser and standalone Worker must match)
+function createTrackCodec(){
+  const encoding="e7-delta-varint+gzip+base64",scale=10000000,maxPoints=5000,maxTime=8640000000000000,maxWire=2000000,maxDecoded=maxPoints*18;
+  const exact=(v,keys)=>!!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+  const nameOK=n=>typeof n==="string"&&!!n.trim()&&n.length<=60&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(n);
+  const valid=r=>exact(r,["name","points"])&&nameOK(r.name)&&Array.isArray(r.points)&&r.points.length>0&&r.points.length<=maxPoints&&r.points.every((p,i)=>Array.isArray(p)&&p.length===3&&Number.isFinite(p[0])&&Math.abs(p[0])<=90&&Number.isFinite(p[1])&&Math.abs(p[1])<=180&&Number.isSafeInteger(p[2])&&p[2]>0&&p[2]<=maxTime&&(!i||p[2]>=r.points[i-1][2]));
+  const scaled=n=>Math.round(n*scale)||0;
+  const quantize=r=>({name:r.name,points:r.points.map(([lat,lon,t])=>[scaled(lat)/scale,scaled(lon)/scale,t])});
+  const same=(a,b)=>a.name.trim().toLowerCase()===b.name.trim().toLowerCase()&&JSON.stringify(a.points)===JSON.stringify(b.points);
+  function put(out,n){
+    if(!Number.isSafeInteger(n)||n<0)throw Error("Invalid track integer");
+    while(n>=128){out.push(n%128+128);n=Math.floor(n/128);}
+    out.push(n);
+  }
+  const zig=n=>n<0?-2*n-1:2*n;
+  const unzig=n=>n%2?-(n+1)/2:n/2;
+  function binary(r){
+    if(!valid(r))throw Error("Invalid saved track");
+    let a=0,b=0,t=0;const out=[];
+    for(const [lat,lon,time] of r.points){
+      const x=scaled(lat),y=scaled(lon);
+      put(out,zig(x-a));put(out,zig(y-b));put(out,time-t);
+      a=x;b=y;t=time;
+    }
+    return Uint8Array.from(out);
+  }
+  function unbinary(bytes,name,count){
+    let at=0,a=0,b=0,t=0;
+    function get(limit){
+      let n=0,factor=1;
+      for(let i=0;i<8;i++){
+        if(at>=bytes.length)throw Error("Truncated track data");
+        const byte=bytes[at++],part=byte%128;
+        if(part>Math.floor((limit-n)/factor))throw Error("Track integer overflow");
+        n+=part*factor;
+        if(byte<128){if(i&&part===0)throw Error("Noncanonical track integer");return n;}
+        factor*=128;
+      }
+      throw Error("Track integer overflow");
+    }
+    const points=[];
+    for(let i=0;i<count;i++){
+      a+=unzig(get(3600000000));b+=unzig(get(7200000000));t+=get(maxTime-t);
+      if(Math.abs(a)>900000000||Math.abs(b)>1800000000||t<=0)throw Error("Invalid decoded track point");
+      points.push([a/scale,b/scale,t]);
+    }
+    if(at!==bytes.length)throw Error("Trailing track data");
+    const r={name,points};if(!valid(r))throw Error("Invalid decoded track");return r;
+  }
+  function base64(bytes){
+    let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s);
+  }
+  function fromBase64(s){
+    if(typeof s!=="string"||!s.length||s.length>maxWire||s.length%4||!/^[A-Za-z0-9+/]*={0,2}$/.test(s))throw Error("Invalid track Base64");
+    const raw=atob(s),bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+    if(base64(bytes)!==s)throw Error("Noncanonical track Base64");
+    return bytes;
+  }
+  async function transform(bytes,compress,bound){
+    const Stream=compress?globalThis.CompressionStream:globalThis.DecompressionStream;
+    if(typeof Stream!=="function")throw Error("Track compression is unavailable in this browser.");
+    const reader=new Blob([bytes]).stream().pipeThrough(new Stream("gzip")).getReader();
+    const chunks=[];let size=0;
+    try{
+      while(true){
+        const {done,value}=await reader.read();if(done)break;
+        size+=value.byteLength;if(size>bound){await reader.cancel().catch(()=>{});throw Error("Decoded track exceeds size limit");}
+        chunks.push(value);
+      }
+    }finally{reader.releaseLock();}
+    const out=new Uint8Array(size);let at=0;for(const c of chunks){out.set(c,at);at+=c.byteLength;}return out;
+  }
+  async function encode(r){
+    const bytes=binary(r),data=base64(await transform(bytes,true,maxWire));
+    const text=JSON.stringify({format:"track",version:2,track:{name:r.name,pointCount:r.points.length,encoding,data}});
+    if(new TextEncoder().encode(text).byteLength>maxWire)throw Error("Track exceeds size limit");
+    return text;
+  }
+  async function decode(text){
+    if(typeof text!=="string"||new TextEncoder().encode(text).byteLength>maxWire)throw Error("Invalid or oversized track");
+    const d=JSON.parse(text);
+    if(!exact(d,["format","version","track"])||d.format!=="track")throw Error("Invalid saved track");
+    if(d.version===1){if(!valid(d.track))throw Error("Invalid saved track");return {version:1,record:d.track};}
+    const r=d.track;
+    if(d.version!==2||!exact(r,["name","pointCount","encoding","data"])||!nameOK(r.name)||r.encoding!==encoding||!Number.isSafeInteger(r.pointCount)||r.pointCount<1||r.pointCount>maxPoints)throw Error("Invalid compressed track");
+    const bytes=await transform(fromBase64(r.data),false,Math.min(maxDecoded,r.pointCount*18));
+    return {version:2,record:unbinary(bytes,r.name,r.pointCount)};
+  }
+  return {encoding,encode,decode,valid,quantize,same};
+}
+// END shared track-v2 codec
+const trackCodec=createTrackCodec();
 const waypointFields=["id","lat","lon","name","category","notes","created"];
 function exactKeys(value,keys){
   return !!value && typeof value==="object" && !Array.isArray(value) &&
@@ -157,7 +249,7 @@ function verifyMetadata(m,type,id){
     throw new StoredRecordError('invalid_record_metadata');
   if(type!=='views' && m.format==='gpx')
     throw new StoredRecordError('legacy_record_format');
-  if(m.format!==adapters[type].format || m.version!==adapters[type].version)
+  if(m.format!==adapters[type].format || !(m.version===1 || (type==='tracks' && m.version===2)))
     throw new StoredRecordError('unsupported_record_schema');
   if(typeof m.name!=='string' || !m.name.trim() ||
      !/^[0-9a-f]{64}$/.test(m.checksum) || !Number.isSafeInteger(m.size) ||
@@ -187,12 +279,16 @@ async function verifiedRecord(kv,key,adapter,type,id){
   verifyMetadata(m,type,id);
   if(value.byteLength!==m.size || await digest(value)!==m.checksum)
     throw new StoredRecordError('invalid_stored_record');
+  let track=null;
   try{
-    if(normalizedName(adapter.validate(value))!==normalizedName(m.name) ||
+    if(type==='tracks'){
+      track=await trackCodec.decode(new TextDecoder("utf-8",{fatal:true}).decode(value));
+      if(track.version!==m.version||normalizedName(track.record.name)!==normalizedName(m.name))throw Error('Invalid stored track');
+    }else if(normalizedName(adapter.validate(value))!==normalizedName(m.name) ||
        (type==='waypoints' && parseNativeJson(value,type).id!==m.waypointId))
       throw Error('Invalid stored record');
   }catch{throw new StoredRecordError('invalid_stored_record');}
-  return {value,m};
+  return {value,m,track};
 }
 function sameView(a,b){
   const parse=bytes=>JSON.parse(new TextDecoder().decode(bytes)).views[0];
@@ -257,19 +353,21 @@ async function navigation(request, env, url) {
   }
   if ((request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase() !== adapter.contentType)
     return reply({error:'Unsupported media type'},415);
-  let bytes, name;
+  let bytes, name, track=null;
   try {
     bytes = await readBounded(request,adapter.limit);
     if (bytes === null) return reply({error:'File too large'},413);
-    name = adapter.validate(bytes);
+    if(type==='tracks'){track=await trackCodec.decode(new TextDecoder('utf-8',{fatal:true}).decode(bytes));name=track.record.name.trim();}
+    else name = adapter.validate(bytes);
   } catch { return reply({error:'Invalid payload'},400); }
   try {
     const records=await ownedRecords(kv,prefix,type);
+    const same=existing=>type==='tracks'?trackCodec.same(existing.track.record,track.record):adapter.same(existing.value,bytes);
     const waypointId=type==='waypoints'?parseNativeJson(bytes,type).id:null;
     const matches=records.filter(m=>normalizedName(m.name)===normalizedName(name));
     if(request.method==='POST' && matches.length){
       const existing=matches.length===1?await verifiedRecord(kv,prefix+matches[0].id,adapter,type,matches[0].id):null;
-      return reply({error:matches.length>1?'duplicate_names':existing && adapter.same(existing.value,bytes)?'identical':'name_conflict',records:matches},409);
+      return reply({error:matches.length>1?'duplicate_names':existing && same(existing)?'identical':'name_conflict',records:matches},409);
     }
     if(request.method==='PUT'){
       const previous=await verifiedRecord(kv,key,adapter,type,id);
@@ -277,12 +375,12 @@ async function navigation(request, env, url) {
       if(normalizedName(previous.m.name)!==normalizedName(name) || matches.some(m=>m.id!==id))
         return reply({error:'duplicate_names',records:matches},409);
       if(url.searchParams.get('checksum')!==previous.m.checksum)return reply({error:'record_changed'},409);
-      if(adapter.same(previous.value,bytes))return reply({error:'identical',records:[previous.m]},409);
+      if(same(previous))return reply({error:'identical',records:[previous.m]},409);
     }
     if(waypointId && records.some(m=>m.id!==id && m.waypointId===waypointId))
       return reply({error:'duplicate_id'},409);
     const recordId=id||crypto.randomUUID();
-    const metadata = {id:recordId,type,name,format:adapter.format,version:adapter.version,createdAt:new Date().toISOString(),size:bytes.byteLength,checksum:await digest(bytes),...(waypointId?{waypointId}:{})};
+    const metadata = {id:recordId,type,name,format:adapter.format,version:track?.version??adapter.version,createdAt:new Date().toISOString(),size:bytes.byteLength,checksum:await digest(bytes),...(waypointId?{waypointId}:{})};
     if (encoder.encode(JSON.stringify(metadata)).byteLength > 1024) return reply({error:'Metadata too large'},400);
     await kv.put(prefix+recordId,bytes.buffer,{metadata});
     return reply(metadata,request.method==='PUT'?200:201);

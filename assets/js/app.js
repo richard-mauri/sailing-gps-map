@@ -449,17 +449,11 @@ function validOnlineTrack(record) {
     record.points.every((p,i) => trackPointValid(p) && Number.isSafeInteger(p[2]) &&
       p[2] <= 8640000000000000 && (!i || p[2] >= record.points[i-1][2]));
 }
-function savedTrackToJson(record) {
-  return validOnlineTrack(record) ? JSON.stringify({format:"track",version:1,track:record}) : null;
+async function savedTrackToJson(record) {
+  return validOnlineTrack(record) ? globalThis.NavigationLibrary.trackCodec.encode(record) : null;
 }
-function parseSavedTrackJson(text) {
-  if (typeof text !== "string" || new TextEncoder().encode(text).byteLength > 2000000)
-    throw Error("Invalid or oversized track");
-  const data = JSON.parse(text);
-  if (!data || typeof data !== "object" || Array.isArray(data) || Object.keys(data).length !== 3 ||
-      data.format !== "track" || data.version !== 1 || !validOnlineTrack(data.track))
-    throw Error("Invalid saved track");
-  return data.track;
+async function parseSavedTrackJson(text) {
+  return (await globalThis.NavigationLibrary.trackCodec.decode(text)).record;
 }
 
 function isSavedTrackDisplayed(name) {
@@ -2093,6 +2087,7 @@ const navigationNameKey=name=>name.trim().toLowerCase();
 function trackOnlineAdapter(){
   return {type:"tracks",label:"track",plural:"Saved tracks",section:"tracks",limit:SAVED_TRACK_LIMIT,read:readOnlineTracks,
     serialize:savedTrackToJson,parse:parseSavedTrackJson,
+    sameSaved:(local,remote,meta)=>globalThis.NavigationLibrary.trackCodec.same(meta.version===2?globalThis.NavigationLibrary.trackCodec.quantize(local):local,remote),
     equal:(a,b)=>navigationNameKey(a.name)===navigationNameKey(b.name)&&JSON.stringify(a.points)===JSON.stringify(b.points),
     conflict:(a,b)=>navigationNameKey(a.name)===navigationNameKey(b.name),
     import(record,before){
@@ -2111,7 +2106,7 @@ async function findOnlineDeletionMatch(online,adapter,record){
   if(!online?.hasToken()||online.isPending())return null;
   const candidates=(await online.listRecords(adapter.type)).filter(r=>navigationNameKey(r.name)===navigationNameKey(record.name));
   if(candidates.length!==1)return null;
-  const remote=adapter.parse(await online.getRecord(adapter.type,candidates[0]));
+  const remote=await adapter.parse(await online.getRecord(adapter.type,candidates[0]));
   return adapter.equal(record,remote)?candidates[0]:null;
 }
 async function deleteLocalWithOnline(adapter,record,before,options={}){
@@ -2159,14 +2154,14 @@ async function saveNavigationOnline(adapter,record,savedLocally=false,directNewS
     if(!online.hasToken())throw Error("Set your access token in Settings first.");
     const before=adapter.read();
     if(!before.ok||!before.records.some(r=>JSON.stringify(r)===JSON.stringify(record)))throw Error("Loaded record changed or device storage is unreadable.");
-    const payload=adapter.serialize(record);if(!payload)throw Error("Cannot prepare record for saving.");
+    const payload=await (adapter.type==="tracks"?onlineProgress("Preparing track…",()=>adapter.serialize(record)):adapter.serialize(record));if(!payload)throw Error("Cannot prepare record for saving.");
     const matches=await onlineProgress("Checking "+adapter.plural.toLowerCase()+"…",()=>online.listRecords(adapter.type));
     const named=matches.filter(r=>navigationNameKey(r.name)===navigationNameKey(record.name));
     let action="export",label="Available to save",target=null;
     if(named.length>1){action=null;label="Multiple saved records use this name";}
     else if(named.length===1){
-      target=named[0];const existing=adapter.parse(await onlineProgress("Checking record…",()=>online.getRecord(adapter.type,target)));
-      if(adapter.equal(record,existing)){action=null;label="Already saved";}
+      target=named[0];const existing=await onlineProgress("Checking record…",async()=>adapter.parse(await online.getRecord(adapter.type,target)));
+      if(adapter.sameSaved?adapter.sameSaved(record,existing,target):adapter.equal(record,existing)){action=null;label="Already saved";}
       else{action="replace";label="A saved copy exists. Update it?";}
     }
     if(directNewSave&&!action){await onlineNotice("Saved copy unchanged",label,"info");reopenNavigationInfo(adapter);return;}
@@ -2191,7 +2186,7 @@ async function manageNavigationOnline(adapter){
     const picked=await gpsDialog({title:adapter.plural,input:"select",inputOptions:choices,showCancelButton:true,confirmButtonText:"Select",footer});
     if(!picked.isConfirmed)return;
     const selected=records.find(r=>r.id===picked.value);if(!selected)throw Error("Invalid selection");
-    const record=adapter.parse(await onlineProgress("Checking record…",()=>online.getRecord(adapter.type,selected)));
+    const record=await onlineProgress("Checking record…",async()=>adapter.parse(await online.getRecord(adapter.type,selected)));
     const snapshot=adapter.read(),status=navigationOnlineLocalStatus(adapter,record,snapshot);
     const operation=await gpsDialog({title:"Saved "+adapter.label,text:selected.name+" — "+status.label,showCancelButton:true,showDenyButton:true,confirmButtonText:"Load",denyButtonText:"Delete",didOpen:()=>{if(!status.canImport)Swal.getConfirmButton().disabled=true;}});
     if(operation.isConfirmed&&status.canImport){

@@ -246,7 +246,7 @@ test("two legacy tracks give actionable conflict; valid records and other owners
   assert.equal((await post(env,{path:base+"/"+goodMeta.id,method:"GET"})).status,200);
   assert.equal(writes.length,before);
   const fakeList=metadata=>({...kv,async list(){return {keys:[{name:prefix+goodMeta.id,metadata}],list_complete:true};}});
-  for(const [metadata,code] of [[{...goodMeta,version:2},"unsupported_record_schema"],[{...goodMeta,size:-1},"invalid_record_metadata"]]){
+  for(const [metadata,code] of [[{...goodMeta,version:3},"unsupported_record_schema"],[{...goodMeta,size:-1},"invalid_record_metadata"]]){
     const res=await post({...env,NAVIGATION_DATA:fakeList(metadata)},{path:base,method:"GET"});
     assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:code});
   }

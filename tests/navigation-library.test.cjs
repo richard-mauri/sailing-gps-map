@@ -184,7 +184,7 @@ test("retrieval rejects obsolete formats, wrong schema version, media type and c
   const body='{"format":"track","version":1,"track":{"name":"T","points":[[0,0,1000]]}}';
   const m={...record,type:"tracks",size:Buffer.byteLength(body),checksum:createHash("sha256").update(body).digest("hex")};
   const reply=contentType=>new Response(body,{headers:{"Content-Type":contentType}});
-  for(const bad of [{...m,format:"gpx"},{...m,version:2},{...m,size:0}])
+  for(const bad of [{...m,format:"gpx"},{...m,version:3},{...m,size:0}])
    await assert.rejects(api.getRecord("tracks",bad,async()=>{throw Error("unexpected request");}),/Invalid saved record/);
   await assert.rejects(api.getRecord("tracks",m,async()=>reply("application/gpx+xml")),/Unsupported saved record format/);
   await assert.rejects(api.getRecord("tracks",{...m,checksum:"b".repeat(64)},async()=>reply("application/json")),/changed/);

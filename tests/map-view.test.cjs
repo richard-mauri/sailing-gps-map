@@ -47,7 +47,7 @@ function harness(raw) {
   const context = {
     L: {Browser: {mobile: false}, map() { return map; }},
     localforage: {createInstance() { return {}; }},
-    localStorage, TextEncoder
+    localStorage, TextEncoder, NavigationLibrary:require('../assets/js/navigation-library.js')
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
     '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
@@ -804,16 +804,17 @@ test('unsaved active/stopped recording cannot be replaced by viewing saved track
   assert.equal(api.showSavedGpsTrack('First'), true);
 });
 
-test("track JSON preserves recorded fix order, timestamps, name and gap metrics",()=>{
+test("track JSON preserves recorded fix order, timestamps, name and gap metrics",async()=>{
   const {api}=harness();
   const record={name:'Road & <Sea> "Sail"',points:[[38.01234,-121.99876,1000],[38.0125,-121.999,32000],[38.02,-121.98,120000]]};
-  const text=api.savedTrackToJson(record);
-  assert.deepEqual(JSON.parse(text),{format:"track",version:1,track:record});
-  const parsed=api.parseSavedTrackJson(text);
+  const text=await api.savedTrackToJson(record);
+  assert.equal(JSON.parse(text).version,2);
+  const parsed=await api.parseSavedTrackJson(text);
+  assert.deepEqual(await api.parseSavedTrackJson(JSON.stringify({format:"track",version:1,track:record})),record);
   assert.deepEqual(JSON.parse(JSON.stringify(parsed)),record);
   assert.deepEqual(api.savedTrackMetrics(parsed.points),api.savedTrackMetrics(record.points));
-  assert.equal(api.savedTrackToJson({name:"Bad",points:[[200,0,1000]]}),null);
-  assert.equal(api.savedTrackToJson({name:"Empty",points:[]}),null);
+  assert.equal(await api.savedTrackToJson({name:"Bad",points:[[200,0,1000]]}),null);
+  assert.equal(await api.savedTrackToJson({name:"Empty",points:[]}),null);
   assert.match(appSource,/id="track-show"/);
   assert.doesNotMatch(appSource,/id="track-export"/);
   assert.match(appSource,/showSaved\.disabled = !hasSaved \|\| trackState !== "idle"/);
@@ -843,7 +844,7 @@ test('shown saved track displays total statute miles and duration', () => {
   assert.match(appSource, /id="track-selected-summary"/);
 });
 
-test("strict track JSON rejects malformed or unsupported formats, coordinates, times and fields",()=>{
+test("strict track JSON rejects malformed or unsupported formats, coordinates, times and fields",async()=>{
   const {api}=harness();
   const valid={name:"Trip",points:[[38,-122,1000],[39,-121,2000]]};
   const text=track=>JSON.stringify({format:"track",version:1,track});
@@ -851,7 +852,7 @@ test("strict track JSON rejects malformed or unsupported formats, coordinates, t
     text({...valid,points:[[91,0,1000]]}),text({...valid,points:[[0,0,1000],[0,0,999]]}),
     text({...valid,points:[[0,0,1.5]]}),text({...valid,points:[[0,0,0]]}),
     JSON.stringify({format:"waypoint",version:1,track:valid}),JSON.stringify({format:"track",version:2,track:valid})])
-    assert.throws(()=>api.parseSavedTrackJson(input));
+    await assert.rejects(()=>api.parseSavedTrackJson(input));
 });
 
 test('online track import UI and mph SOG are wired to the saved track interface', () => {
@@ -1458,20 +1459,20 @@ test("Large Speed puts mph alongside digits and moves existing statuses below th
   assert.match(appSource,/summary\.hidden = !displayed/);
 });
 
-test("native online track Load preserves recording and stopped drafts, rejects conflicts and stale writes",()=>{
+test("native online track Load preserves recording and stopped drafts, rejects conflicts and stale writes",async()=>{
   const rawDraft=JSON.stringify({points:[[37,-121,1000],[37.1,-121.1,2000]]});
   const original={name:"Existing",points:[[38,-122,1000]]};
   const incoming={name:"Remote track",points:[[38,-122,1000],[38.1,-122.1,100000]]};
   const values=new Map([["gpsSavedTracks",JSON.stringify([original])],["gpsTrackDraft",rawDraft]]);
   let fail=false;
   const localStorage={getItem:k=>values.get(k)??null,setItem(k,v){if(fail)throw Error("quota");values.set(k,v);}};
-  const ctx={localStorage,TextEncoder,TRACK_POINT_LIMIT:5000,SAVED_TRACK_LIMIT:12,SAVED_TRACKS_KEY:"gpsSavedTracks",
+  const ctx={localStorage,TextEncoder,NavigationLibrary:require("../assets/js/navigation-library.js"),TRACK_POINT_LIMIT:5000,SAVED_TRACK_LIMIT:12,SAVED_TRACKS_KEY:"gpsSavedTracks",
     trackState:"recording",trackPoints:[[37,-121,1000],[37.1,-121.1,2000]]};
   const point=appSource.slice(appSource.indexOf("function trackPointValid("),appSource.indexOf("function readTrackDraft("));
   const native=appSource.slice(appSource.indexOf("function validOnlineTrack("),appSource.indexOf("function isSavedTrackDisplayed("));
   const adapter=appSource.slice(appSource.indexOf("function navigationOnlineLocalStatus("),appSource.indexOf("// Local deletion is independent;"));
   vm.runInNewContext(point+native+adapter+";globalThis.adapter=trackOnlineAdapter();",ctx);
-  const a=ctx.adapter, parsed=a.parse(a.serialize(incoming));
+  const a=ctx.adapter, parsed=await a.parse(await a.serialize(incoming));
   assert.equal(a.import(parsed,a.read()),true);
   assert.deepEqual(JSON.parse(values.get("gpsSavedTracks")),[original,incoming]);
   assert.equal(values.get("gpsTrackDraft"),rawDraft);
