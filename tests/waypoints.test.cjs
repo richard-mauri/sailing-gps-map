@@ -193,7 +193,7 @@ test("visibility uses one native checkbox per category and no all/none dropdown"
   assert.match(app,/<dialog[^>]*id="waypoint-filter-dialog"[^>]*>[\s\S]*?id="waypoint-filter-search"[\s\S]*?id="waypoint-filter"[\s\S]*?id="waypoint-filter-done"[\s\S]*?<\/dialog>/);
   assert.doesNotMatch(app,/info-pane-waypoint-visibility/);
   assert.doesNotMatch(app,/<select id="waypoint-filter"/);
-  assert.equal(Object.keys(W.categories).length,5);
+  assert.equal(Object.keys(W.categories).length,15);
   assert.match(ui,/Object.entries\(W.categories\).map/);
   assert.match(ui,/input.type = "checkbox"/);
   assert.match(ui,/if \(!filter.includes\(w.category\)\) continue;/);
@@ -325,12 +325,12 @@ test("category checkbox changes persist independently and roll back on failed st
  vm.runInNewContext(ui.slice(ui.indexOf("  function bindInfo("),ui.indexOf("  // Leaflet contextmenu"))+";globalThis.bind=bindInfo;",ctx);
  ctx.bind();
  const boxes=Object.fromEntries(nodes["waypoint-filter"].children.map(l=>[l.children[0].value,l.children[0]]));
- assert.equal(Object.keys(boxes).length,5);assert.equal(boxes.general.checked,true);assert.equal(boxes.anchorage.checked,false);
+ assert.equal(Object.keys(boxes).length,15);assert.equal(boxes.general.checked,true);assert.equal(boxes.anchorage.checked,false);
  boxes.anchorage.checked=true;boxes.anchorage.onchange();assert.deepEqual(W.readFilter(s),["anchorage","general"]);
  boxes.general.checked=false;boxes.general.onchange();assert.deepEqual(W.readFilter(s),["anchorage"]);
  boxes.anchorage.checked=false;boxes.anchorage.onchange();assert.deepEqual(W.readFilter(s),[]);
  s.fail=true;boxes.hazard.checked=true;boxes.hazard.onchange();assert.equal(boxes.hazard.checked,false);
- assert.match(nodes["waypoint-visibility-status"].textContent,/Could not save/);assert.equal(nodes["waypoint-filter-summary"].textContent,"0 of 5");
+ assert.match(nodes["waypoint-visibility-status"].textContent,/Could not save/);assert.equal(nodes["waypoint-filter-summary"].textContent,"0 of 15");
  assert.deepEqual(W.read(s).records,[]);assert.equal(renders,4);
 });
 
@@ -416,4 +416,33 @@ test("compact category picker handles 24 categories, search, persistent selectio
  assert.match(css,/\.info-picker-list\s*\{[^}]*overflow-y:auto/);
  assert.match(css,/\.info-picker-list label\s*\{[^}]*min-height:44px[^}]*margin:0[^}]*padding:0 4px/);
  assert.match(css,/\.info-picker-layout\s*\{[^}]*max-height:min\(72dvh/);
+});
+
+const staticCategoryKeys = ["anchorage","fishing","hazard","marina","general","boat_ramp","marine_fuel","pumpout","restaurant","coffee","grocery","fuel","ev_charging","parking","lodging"];
+test("static POI categories preserve legacy presentation and strict saved record round trips",()=>{
+  assert.deepEqual(Object.keys(W.categories),staticCategoryKeys);
+  assert.deepEqual(W.categories.marina,{label:"Marina",icon:"M",color:"#6d28d9"});
+  const s=storage({gpsWaypointFilter:JSON.stringify(["anchorage","marina"])});
+  const pref=s.data.get(W.FILTER_KEY);
+  for(const category of staticCategoryKeys){
+    const w=record(category,{name:category,category});
+    assert.deepEqual(W.parseJson(W.toJson(w)),w);
+    assert.ok(W.save(s,W.read(s),w).ok);
+    assert.match(W.categories[category].color,/^#[0-9a-f]{6}$/);
+    assert.ok(W.categories[category].icon && W.categories[category].label);
+  }
+  assert.equal(W.read(s).records.length,15);
+  assert.deepEqual(W.readFilter(s),["anchorage","marina"]);
+  assert.equal(s.data.get(W.FILTER_KEY),pref);
+  assert.throws(()=>W.parseJson(JSON.stringify({format:"waypoint",version:1,waypoint:{...record(),category:"future_category"}})));
+});
+test("future provider adapter preserves known keys and maps unknown valid keys to General only at import",()=>{
+  const w=record("provider",{category:"general",notes:"Existing note"});
+  for(const key of staticCategoryKeys){const mapped=W.fromProviderWaypoint(w,key);assert.deepEqual(mapped,{...w,category:key});}
+  assert.deepEqual(W.fromProviderWaypoint(w,"future_category"),{...w,category:"general",notes:"Existing note\nProvider category: future_category"});
+  const full={...w,notes:"x".repeat(1000)};
+  assert.deepEqual(W.fromProviderWaypoint(full,"future_category"),full);
+  for(const key of ["__proto__","<script>","",null,["fuel"],"x".repeat(65)])assert.equal(W.fromProviderWaypoint(w,key),null);
+  for(const bad of [{...w,lat:91},{...w,id:""},{...w,notes:null},{...w,symbol:"x"},{...w,category:null}])assert.equal(W.fromProviderWaypoint(bad,"fuel"),null);
+  assert.deepEqual(w,record("provider",{category:"general",notes:"Existing note"}));
 });

@@ -14,7 +14,7 @@ function gpsDialog(options) {
 const app = {
   version: "2.1.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: ""
+  build: "11.27.26.24"
 }
 
 function appBuildSuffix(build=app.build) {

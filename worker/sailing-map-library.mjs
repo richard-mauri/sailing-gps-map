@@ -34,7 +34,7 @@ async function digest(bytes) {
       time.replace(/(?:\.0{1,3})?Z$/, "Z").replace(/\.(\d{1,2})Z$/, (_, n) => "." + n.padEnd(3, "0") + "Z");
   function valid(w) {
     return !!w && validId(w.id) && coordinate(w.lat, w.lon) &&
-      validText(w.name, 80, true) && typeof w.category === "string" && ["anchorage","fishing","hazard","marina","general"].includes(w.category) &&
+      validText(w.name, 80, true) && typeof w.category === "string" && ["anchorage","fishing","hazard","marina","general","boat_ramp","marine_fuel","pumpout","restaurant","coffee","grocery","fuel","ev_charging","parking","lodging"].includes(w.category) &&
       validText(w.notes, 1000) && validTime(w.created);
   }
 
