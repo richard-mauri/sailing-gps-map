@@ -277,3 +277,26 @@ test("relocation panel shares the final ambient dialog surface without a local o
  const own=css.match(/(?:^|\n)\.waypoint-move-panel \{([^}]+)\}/)[1];
  assert.doesNotMatch(own,/(?:background|box-shadow|border(?:-radius)?):/);
 });
+
+test("waypoint inspection offers explicit Save only for a verifiable unsaved or changed copy",async()=>{
+ const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+ const w=record("inspect"),meta={name:w.name,waypointId:w.id},button={},status={};
+ const popup={querySelector:k=>k==="#wp-save"?button:status};
+ let active=popup,token=false,pending=false,list=[],remote=w,failed=false,saves=[],requests=0,closed=0;
+ const ctx={W,NavigationLibrary:{hasToken:()=>token,async listRecords(type){assert.equal(type,"waypoints");requests++;if(failed)throw Error("offline");return list;},async getRecord(type,m){assert.equal(m,meta);return W.toJson(remote);}},
+  canUseSavedRecords:()=>token&&!pending,navigationNameKey:n=>n.trim().toLowerCase(),
+  Swal:{getPopup:()=>active,close(){closed++;active=null;}},onlineAdapter:()=>({type:"waypoints"}),saveNavigationOnline:(...args)=>saves.push(args)};
+ vm.runInNewContext(ui.slice(ui.indexOf("  async function configureInspectionSave("),ui.indexOf("  async function inspect("))+";globalThis.run=configureInspectionSave;",ctx);
+ const run=()=>{active=popup;button.textContent="Save";button.onclick=null;status.textContent="";return ctx.run(popup,w);};
+ await run();assert.equal(button.disabled,true);assert.equal(requests,0);
+ token=true;await run();assert.equal(button.disabled,false);assert.equal(button.textContent,"Save");assert.equal(saves.length,0);
+ button.onclick();assert.equal(closed,1);assert.equal(saves.length,1);assert.equal(saves[0][1],w);
+ list=[meta];await run();assert.equal(button.disabled,true);assert.equal(button.textContent,"Already saved");
+ remote={...w,notes:"changed"};await run();assert.equal(button.disabled,false);assert.equal(button.textContent,"Update saved copy");
+ list=[meta,{...meta}];await run();assert.equal(button.disabled,true);
+ list=[{name:"Another",waypointId:w.id}];await run();assert.equal(button.disabled,true);
+ list=[];failed=true;await run();assert.equal(button.disabled,true);assert.match(status.textContent,/Could not check/);
+ failed=false;pending=true;await run();assert.equal(button.disabled,true);
+ pending=false;const task=run();active=null;await task;assert.equal(button.disabled,true);assert.equal(saves.length,1);
+ assert.match(ui,/id="wp-save" disabled>Save/);assert.match(ui,/configureInspectionSave\(popup,w\)/);
+});

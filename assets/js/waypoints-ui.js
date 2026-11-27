@@ -101,6 +101,46 @@
     if(result.isConfirmed && result.value?.online)await saveNavigationOnline(onlineAdapter(),result.value.record,true);
     return result.isConfirmed;
   }
+  // Inspect does not write remotely. Check the current copy without opening a
+  // second modal; the explicit Save action rechecks before any write.
+  async function configureInspectionSave(popup,w) {
+    const button=popup.querySelector("#wp-save"),status=popup.querySelector("#wp-save-status");
+    const current=()=>Swal.getPopup()===popup;
+    const online=globalThis.NavigationLibrary;
+    button.disabled=true;
+    if(!canUseSavedRecords()){
+      status.textContent=online?.hasToken()?"Saved records are busy. Reopen to check.":"Set an access token in Settings to save.";
+      return;
+    }
+    status.textContent="Checking saved copy…";
+    try{
+      const records=await online.listRecords("waypoints");
+      if(!current())return;
+      const named=records.filter(r=>navigationNameKey(r.name)===navigationNameKey(w.name));
+      if(named.length>1){status.textContent="Multiple saved records use this name.";return;}
+      if(records.some(r=>r.waypointId===w.id && navigationNameKey(r.name)!==navigationNameKey(w.name))){
+        status.textContent="Another saved waypoint uses this identity.";return;
+      }
+      if(named.length===1){
+        const saved=W.parseJson(await online.getRecord("waypoints",named[0]));
+        if(!current())return;
+        if(W.equal(w,saved)){
+          button.textContent="Already saved";status.textContent="Saved copy matches this waypoint.";return;
+        }
+        button.textContent="Update saved copy";
+        status.textContent="A different saved copy exists.";
+      }else status.textContent="Not saved online.";
+      button.disabled=!canUseSavedRecords();
+      button.onclick=()=>{
+        if(!current()||!canUseSavedRecords())return;
+        Swal.close();
+        saveNavigationOnline(onlineAdapter(),w);
+      };
+    }catch(_){
+      if(current())status.textContent="Could not check saved copy. Reopen to retry.";
+    }
+  }
+
   async function inspect(id) {
     if(moving)return;
     reload();
@@ -111,7 +151,8 @@
     const result = await gpsDialog({
       titleText: w.name,
       html: '<div class="waypoint-editor"><p id="wp-detail"></p><p id="wp-created"></p><p id="wp-description"></p>' +
-        '<button type="button" id="wp-move">Move</button></div>',
+        '<button type="button" id="wp-move">Move</button>' +
+        '<button type="button" id="wp-save" disabled>Save</button><p id="wp-save-status" role="status" aria-live="polite"></p></div>',
       showCancelButton: true, showDenyButton: true, showCloseButton: true,
       confirmButtonText: "Edit", denyButtonText: "Remove", cancelButtonText: "Close",
       didOpen: () => {
@@ -120,6 +161,7 @@
         popup.querySelector("#wp-created").textContent = "Created: " + w.created;
         popup.querySelector("#wp-description").textContent = w.notes;
         popup.querySelector("#wp-move").onclick = () => {Swal.close();moveWaypoint(w.id);};
+        configureInspectionSave(popup,w);
       }
     });
     if (result.isConfirmed) return edit(null, id);
