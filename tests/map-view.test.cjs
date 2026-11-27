@@ -699,6 +699,25 @@ test('Info displays a semantic version rather than an upstream calendar build', 
   assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
 });
 
+test("development build label matches cached app and guide; release has no suffix",()=>{
+  const source=appSource.slice(appSource.indexOf("const app = {"),appSource.indexOf("const mapStore ="));
+  const info=vm.runInNewContext(source+"\n;({version:app.version,build:app.build,suffix:appBuildSuffix(),release:appBuildSuffix('')})");
+  assert.match(info.version,/^\d+\.\d+\.\d+$/);
+  assert.equal(info.release,"");
+  assert.equal(info.suffix,info.build?" · Build "+info.build:"");
+  assert.match(appSource,/Version: <b>\$\{app\.version\}<\/b>\$\{appBuildSuffix\(\)\}/);
+  const guide=fs.readFileSync(path.join(__dirname,"../guide.html"),"utf8");
+  const sw=fs.readFileSync(path.join(__dirname,"../service-worker.js"),"utf8");
+  assert.ok(guide.includes("Sailing GPS Map user guide · v"+info.version+info.suffix+" ·"));
+  if(info.build){
+    assert.match(info.build,/^\d{2}\.\d{2}\.\d{2}\.\d+$/);
+    assert.ok(sw.includes("url: 'assets/js/app.js', revision: '"+info.build+"'"));
+    assert.ok(sw.includes("url: 'guide.html', revision: '"+info.build+"'"));
+  }else{
+    assert.doesNotMatch(guide,/Sailing GPS Map user guide · v[\d.]+ · Build /);
+  }
+});
+
 test('chart scale ceiling limits active chart at 300 feet in 100px at latitude', () => {
   const begin = appSource.indexOf('const CHART_MIN_SCALE_FEET = 300;');
   const end = appSource.indexOf('// Two independent, touch-sized', begin);
