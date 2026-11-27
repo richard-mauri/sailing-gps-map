@@ -125,15 +125,29 @@
   function equal(a,b) {
     return fields.every(k => k === "name" ? a.name.trim().toLowerCase() === b.name.trim().toLowerCase() : a[k] === b[k]);
   }
-  // Fixed visibility choices: all, none, or exactly one category.
+  // Independent category preferences; read older values without rewriting.
   const FILTER_KEY = "gpsWaypointFilter", AUTO_SHOW_KEY = "gpsWaypointAutoShow";
+  const categoryKeys = Object.keys(categories);
+  function normalizeFilter(value) {
+    if (!Array.isArray(value) || value.some(k => typeof k !== "string" || !owns(categories,k))) return null;
+    return categoryKeys.filter(k => value.includes(k));
+  }
   function readFilter(storage) {
     try {
       const raw = storage.getItem(FILTER_KEY);
-      if (raw === "all" || raw === "none" || owns(categories, raw)) return raw;
+      if (raw === "all" || raw === null) return [...categoryKeys];
+      if (raw === "none") return [];
+      if (owns(categories, raw)) return [raw];
+      const parsed = normalizeFilter(JSON.parse(raw));
+      if (parsed !== null) return parsed;
     } catch (_) {}
-    // Includes temporary combined filters from earlier development builds.
-    return "all";
+    return [...categoryKeys];
+  }
+  function saveFilter(storage, value) {
+    const next = normalizeFilter(value);
+    if (next === null) return {ok:false,filter:readFilter(storage)};
+    try { storage.setItem(FILTER_KEY, JSON.stringify(next)); return {ok:true,filter:next}; }
+    catch (_) { return {ok:false,filter:readFilter(storage)}; }
   }
   function autoShowEnabled(storage) {
     try { return storage.getItem(AUTO_SHOW_KEY) !== "false"; } catch (_) { return true; }
@@ -143,10 +157,8 @@
   }
   function revealNewCategory(storage, category) {
     const filter = readFilter(storage);
-    if (!autoShowEnabled(storage) || !owns(categories, category) || filter === category) return {ok:true, filter};
-    const next = category;
-    try { storage.setItem(FILTER_KEY,next); return {ok:true,filter:next}; }
-    catch (_) { return {ok:false,filter}; }
+    if (!autoShowEnabled(storage) || !owns(categories, category) || filter.includes(category)) return {ok:true,filter};
+    return saveFilter(storage,[...filter,category]);
   }
   function currentPosition(active, fix, received, now, maxAge) {
     const p = fix?.latlng;
@@ -154,5 +166,5 @@
       coordinate(p?.lat, p?.lng) ? {lat: p.lat, lon: p.lng} : null;
   }
   return {KEY, LIMIT, MAX_BYTES, categories, valid, read, write, create, save, remove, merge,
-    duplicateKey, toJson, parseJson, equal, currentPosition, coordinate, FILTER_KEY, AUTO_SHOW_KEY, readFilter, autoShowEnabled, saveAutoShow, revealNewCategory};
+    duplicateKey, toJson, parseJson, equal, currentPosition, coordinate, FILTER_KEY, AUTO_SHOW_KEY, readFilter, saveFilter, autoShowEnabled, saveAutoShow, revealNewCategory};
 });

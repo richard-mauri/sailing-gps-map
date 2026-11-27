@@ -2560,8 +2560,11 @@ function showInfo() {
           </div></details>
           <details class="info-section" id="info-section-waypoints"><summary>Waypoints</summary><div class="info-section-body">
             <div id="waypoint-status" role="status"></div>
-            <label for="waypoint-filter">Visibility</label>
-            <select id="waypoint-filter"><option value="all">Show all</option><option value="none">Hide all</option></select>
+            <fieldset class="info-checkbox-group">
+              <legend>Show on chart</legend>
+              <div id="waypoint-filter" class="info-checkbox-grid"></div>
+            </fieldset>
+            <div class="info-control-group">
             <label for="waypoint-select">Loaded waypoints</label>
             <select id="waypoint-select"></select>
             <select id="waypoint-action" aria-label="Loaded waypoint actions">
@@ -2571,10 +2574,12 @@ function showInfo() {
               <option value="move">Move</option>
               <option value="export-online">Save</option>
             </select>
-            <div class="navigation-picker">
+            <small>Right-click or hold the chart to add a pin.</small>
+            </div>
+            <div class="info-control-group">
+              <label for="waypoint-online-manage">Saved online</label>
               <button type="button" id="waypoint-online-manage">Browse saved waypoints</button>
             </div>
-            <small>Right-click or hold the chart to add a pin.</small>
           </div></details>
           <details class="info-section" id="info-section-views"><summary>Views</summary><div class="info-section-body">
             <div id="info-views-capacity" role="status"></div>

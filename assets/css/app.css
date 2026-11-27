@@ -573,7 +573,7 @@ th, td {
 .compact-info-popup.suite-ui .swal2-close { color: var(--suite-muted); min-width:44px; min-height:44px; }
 .compact-info-popup.suite-ui .info-section {
   background: var(--suite-surface); border: 1px solid var(--suite-line);
-  border-radius: var(--suite-radius); margin: 6px 0;
+  border-radius: var(--suite-radius); margin: var(--info-section-space, 10px) 0;
 }
 .compact-info-popup.suite-ui .info-section > summary {
   color: var(--suite-text); font: 650 15px/22px var(--suite-font);
@@ -581,7 +581,21 @@ th, td {
 }
 .compact-info-popup.suite-ui .info-section > summary::marker { color:var(--suite-accent); }
 .compact-info-popup.suite-ui .info-section[open] > summary { border-bottom-color:var(--suite-line); }
-.compact-info-popup.suite-ui .info-section-body { padding: 10px; }
+.compact-info-popup.suite-ui .info-section-body { padding: 14px; display:grid; gap:var(--info-control-space); }
+.compact-info-popup.suite-ui {--info-section-space:10px;--info-control-space:10px;--info-group-space:16px;}
+.compact-info-popup.suite-ui .info-section-body > :is(.info-setting-row,.track-saved-manager,.navigation-picker,.info-view-export) {margin:0;}
+.compact-info-popup.suite-ui .info-section-body > small {margin:0;}
+.compact-info-popup.suite-ui .info-section-body > :empty:not(select):not(input):not(button):not(fieldset) {display:none;}
+/* Reusable Info layout: separate task groups without changing button styles. */
+.info-control-group {display:grid;gap:var(--info-control-space);min-width:0;border-top:1px solid var(--suite-line);padding-top:var(--info-group-space);}
+.info-checkbox-group {min-width:0;margin:0;padding:0;border:0;}
+.info-checkbox-group legend {padding:0;color:var(--suite-text);font:650 14px/1.4 var(--suite-font);}
+.info-checkbox-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:2px;}
+.info-checkbox-grid label {display:flex;align-items:center;gap:9px;min-height:44px;min-width:0;cursor:pointer;}
+.info-checkbox-grid input[type=checkbox] {flex:none;width:20px;height:20px;margin:0;accent-color:var(--suite-accent);}
+.info-checkbox-grid input:focus-visible {outline:2px solid var(--suite-accent);outline-offset:3px;}
+@media(max-width:360px){.info-checkbox-grid{grid-template-columns:1fr;}}
+
 .compact-info-popup.suite-ui .track-saved-manager { gap: 8px; }
 .compact-info-popup.suite-ui .info-setting-row { gap:8px; margin-bottom:8px; }
 .compact-info-popup.suite-ui .compact-info-form label {

@@ -10,7 +10,7 @@
     group.clearLayers();
     for (const w of state.records) {
       if (moving?.id===w.id) continue;
-      if (filter === "none" || (filter !== "all" && filter !== w.category)) continue;
+      if (!filter.includes(w.category)) continue;
       const category = W.categories[w.category];
       const icon = L.divIcon({className: "gps-waypoint-icon",
         html: '<span style="background:' + category.color + '">' + category.icon + '</span>',
@@ -28,9 +28,9 @@
     state = {ok: true, records: result.records}; refresh(); return true;
   }
   function setFilter(value) {
-    try { localStorage.setItem(W.FILTER_KEY, value); }
-    catch (_) { return false; }
-    filter = value; refresh(); return true;
+    const result = W.saveFilter(localStorage, value);
+    if (!result.ok) return false;
+    filter = result.filter; refresh(); return true;
   }
 
   function onlineAdapter(){
@@ -241,12 +241,29 @@
       }
       status.textContent = state.ok ? state.records.length + (state.records.length===1?" loaded waypoint":" loaded waypoints") : state.error;
     };
-    for (const [key, cat] of Object.entries(W.categories)) visibility.add(new Option(cat.label, key));
-    visibility.value = filter;
-    visibility.onchange = () => {
-      if (!setFilter(visibility.value)) {
-        visibility.value = filter; status.textContent = "Could not save visibility preference";
+    visibility.replaceChildren();
+    const boxes = Object.entries(W.categories).map(([key,cat]) => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox"; input.value = key; input.checked = filter.includes(key);
+      const name = document.createElement("span");
+      name.textContent = cat.label;
+      label.append(input,name); visibility.append(label);
+      return input;
+    });
+    const syncVisibility = () => {
+      for (const box of boxes) box.checked = filter.includes(box.value);
+    };
+    for (const box of boxes) box.onchange = () => {
+      const current = W.readFilter(localStorage);
+      const next = box.checked ? [...current,box.value] : current.filter(k => k !== box.value);
+      if (!setFilter(next)) {
+        filter = W.readFilter(localStorage); refresh();
+        status.textContent = "Could not save visibility preference";
+      } else {
+        status.textContent = state.ok ? state.records.length + (state.records.length===1?" loaded waypoint":" loaded waypoints") : state.error;
       }
+      syncVisibility();
     };
     action.onchange = () => {
       const value = action.value; action.value = "";

@@ -123,35 +123,34 @@ test("JSON retains small coordinates and manual file transfer is absent",()=>{
   assert.match(ui,/serialize:W.toJson, parse:W.parseJson, equal:W.equal/);
   assert.match(ui,/manageNavigationOnline\(onlineAdapter\(\)\)/);
 });
-test("automatic waypoint visibility defaults on and selects exactly the new category", () => {
+test("category visibility supports independent choices, legacy preferences and additive automatic reveal", () => {
   const s=storage({gpsWaypointFilter:"marina",gpsSavedTracks:"unchanged"});
+  const keys=Object.keys(W.categories);
+  assert.deepEqual(W.readFilter(s),["marina"]);
+  assert.equal(s.data.get(W.FILTER_KEY),"marina");
   assert.equal(W.autoShowEnabled(s),true);
-  assert.equal(W.readFilter(s),"marina");
   assert.equal(W.revealNewCategory(s,"anchorage").ok,true);
-  assert.equal(W.readFilter(s),"anchorage");
+  assert.deepEqual(W.readFilter(s),["anchorage","marina"]);
   W.revealNewCategory(s,"hazard");
-  assert.equal(W.readFilter(s),"hazard");
+  assert.deepEqual(W.readFilter(s),["anchorage","hazard","marina"]);
   const previous=s.data.get(W.FILTER_KEY);
-  assert.equal(W.saveAutoShow(s,false),true);
-  assert.equal(W.autoShowEnabled(s),false);
-  W.revealNewCategory(s,"fishing");
+  W.saveAutoShow(s,false);W.revealNewCategory(s,"fishing");
   assert.equal(s.data.get(W.FILTER_KEY),previous);
   assert.equal(s.data.get("gpsSavedTracks"),"unchanged");
-  assert.equal(W.saveAutoShow(s,true),true);
+  W.saveAutoShow(s,true);
   s.data.set(W.FILTER_KEY,"none");
-  W.revealNewCategory(s,"general");
-  assert.equal(W.readFilter(s),"general");
-  s.data.set(W.FILTER_KEY,"all");
-  W.revealNewCategory(s,"hazard");
-  assert.equal(W.readFilter(s),"hazard");
-  s.data.set(W.FILTER_KEY,JSON.stringify(["anchorage","fishing"]));
-  assert.equal(W.readFilter(s),"all");
-  W.revealNewCategory(s,"marina");
-  assert.equal(s.data.get(W.FILTER_KEY),"marina");
-  s.data.set(W.FILTER_KEY,"none");s.fail=true;
-  assert.equal(W.revealNewCategory(s,"marina").ok,false);
-  assert.equal(W.readFilter(s),"none");
+  assert.deepEqual(W.readFilter(s),[]);
+  W.revealNewCategory(s,"general");assert.deepEqual(W.readFilter(s),["general"]);
+  s.data.set(W.FILTER_KEY,"all");W.revealNewCategory(s,"hazard");
+  assert.deepEqual(W.readFilter(s),keys);assert.equal(s.data.get(W.FILTER_KEY),"all");
+  assert.deepEqual(W.saveFilter(s,["fishing","anchorage","fishing"]).filter,["anchorage","fishing"]);
+  assert.deepEqual(W.readFilter(s),["anchorage","fishing"]);
+  const raw=s.data.get(W.FILTER_KEY);
+  assert.equal(W.saveFilter(s,["unknown"]).ok,false);assert.equal(s.data.get(W.FILTER_KEY),raw);
+  assert.equal(W.saveFilter(s,[]).ok,true);assert.deepEqual(W.readFilter(s),[]);
+  s.fail=true;assert.equal(W.revealNewCategory(s,"marina").ok,false);assert.deepEqual(W.readFilter(s),[]);
   assert.equal(W.saveAutoShow(s,false),false);
+  s.fail=false;s.data.set(W.FILTER_KEY,"broken");assert.deepEqual(W.readFilter(s),keys);assert.equal(s.data.get(W.FILTER_KEY),"broken");
 });
 test("new waypoint editor reveals category only after successful create, not cancel, failure, edit or import", async () => {
   const vm=require("node:vm");
@@ -161,39 +160,41 @@ test("new waypoint editor reveals category only after successful create, not can
   const inputs={"#wp-category":{value:"anchorage"},"#wp-name":{value:"New anchor"},"#wp-notes":{value:""},"#wp-save-online":{checked:false},"#wp-lat":{value:"38"},"#wp-lon":{value:"-121"}};
   let cancel=true,id=0;
   const actualW={...W,create(fields,key,created){return W.create(fields,key||"id"+(++id),created||time);}};
-  const context={W:actualW,canUseSavedRecords:()=>false,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){context.state=W.read(s);},
+  const context={W:actualW,canUseSavedRecords:()=>false,localStorage:s,state:W.read(s),filter:[],refresh(){},report(){},reload(){context.state=W.read(s);},
     Swal:{getPopup(){return {querySelector:k=>inputs[k]};},showValidationMessage(){},async fire(opts){if(cancel)return {isConfirmed:false};const value=opts.preConfirm();return {isConfirmed:!!value,value};}}};
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   const dialogSource=app.slice(app.indexOf("function gpsDialog("),app.indexOf("const app ="));
   vm.runInNewContext(dialogSource+"\n"+ui.slice(start,end)+";globalThis.editWaypoint=edit;",context);
   await context.editWaypoint({lat:38,lon:-121});
-  assert.equal(W.readFilter(s),"none");assert.equal(W.read(s).records.length,0);
+  assert.deepEqual(W.readFilter(s),[]);assert.equal(W.read(s).records.length,0);
   cancel=false;s.fail=true;
   await context.editWaypoint({lat:38,lon:-121});
-  assert.equal(W.readFilter(s),"none");assert.equal(W.read(s).records.length,0);
+  assert.deepEqual(W.readFilter(s),[]);assert.equal(W.read(s).records.length,0);
   s.fail=false;
   await context.editWaypoint({lat:38,lon:-121});
-  assert.equal(W.readFilter(s),"anchorage");
+  assert.deepEqual(W.readFilter(s),["anchorage"]);
   inputs["#wp-category"].value="marina";
   await context.editWaypoint(null,W.read(s).records[0].id);
-  assert.equal(W.readFilter(s),"anchorage");
+  assert.deepEqual(W.readFilter(s),["anchorage"]);
   W.merge(s,W.read(s),[record("import",{category:"hazard",name:"Imported"})]);
-  assert.equal(W.readFilter(s),"anchorage");
+  assert.deepEqual(W.readFilter(s),["anchorage"]);
   await context.editWaypoint({lat:38,lon:-121});
-  assert.equal(W.readFilter(s),"marina");
+  assert.deepEqual(W.readFilter(s),["anchorage","marina"]);
   W.saveAutoShow(s,false);
   inputs["#wp-category"].value="fishing";
   await context.editWaypoint({lat:38,lon:-121});
-  assert.equal(W.readFilter(s),"marina");
+  assert.deepEqual(W.readFilter(s),["anchorage","marina"]);
 });
 
-test("visibility selector has only the original fixed choices", () => {
+test("visibility uses one native checkbox per category and no all/none dropdown", () => {
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
-  assert.match(app, /<select id="waypoint-filter"><option value="all">Show all<\/option><option value="none">Hide all<\/option><\/select>/);
+  assert.match(app,/class="info-checkbox-group">\s*<legend>Show on chart<\/legend>\s*<div id="waypoint-filter"/);
+  assert.doesNotMatch(app,/<select id="waypoint-filter"/);
   assert.equal(Object.keys(W.categories).length,5);
-  assert.equal((ui.match(/visibility\.add\(/g)||[]).length,1);
-  assert.doesNotMatch(ui,/visibleCategories/);
+  assert.match(ui,/Object.entries\(W.categories\).map/);
+  assert.match(ui,/input.type = "checkbox"/);
+  assert.match(ui,/if \(!filter.includes\(w.category\)\) continue;/);
 });
 
 test("waypoint names are editable only at creation and preserved during edits",async()=>{
@@ -206,7 +207,7 @@ test("waypoint names are editable only at creation and preserved during edits",a
   const name={value:"",addEventListener(event,fn){assert.equal(event,"input");listener=fn;}};
   const inputs={"#wp-name":name,"#wp-coordinates":{},"#wp-category":{add(){}},"#wp-notes":{},"#wp-save-online":{checked:false},"#wp-lat":{},"#wp-lon":{}};
   let editing=false;
-  const ctx={W,defaultOnlineSave:()=>false,canUseSavedRecords:()=>false,configureSaveAlso(input){input.checked=false;input.disabled=true;},localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){ctx.state=W.read(s);},Option:function(){},
+  const ctx={W,defaultOnlineSave:()=>false,canUseSavedRecords:()=>false,configureSaveAlso(input){input.checked=false;input.disabled=true;},localStorage:s,state:W.read(s),filter:[],refresh(){},report(){},reload(){ctx.state=W.read(s);},Option:function(){},
     Swal:{getPopup(){return {querySelector:k=>inputs[k]};},showValidationMessage(){},getConfirmButton(){return button;},async fire(opts){
       opts.didOpen();assert.equal(button.disabled,!editing);assert.equal(name.readOnly,editing);
       if(!editing){for(const [value,disabled] of [["  ",true],["Anchor",false],["",true],["Renamed",false]]){name.value=value;listener();assert.equal(button.disabled,disabled);}return {isConfirmed:false};}
