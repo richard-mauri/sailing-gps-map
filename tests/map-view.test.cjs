@@ -10,7 +10,7 @@ const appSource = fs.readFileSync(path.join(__dirname, '../assets/js/app.js'), '
 
 // Exercise the actual view-state functions and listener in app.js with a
 // minimal Leaflet/storage harness; no browser, npm packages or map data needed.
-function harness(raw) {
+function harness(raw, dialog) {
   const events = new Map();
   const items = new Map();
   if (raw !== undefined) items.set('savedMapView', raw);
@@ -47,10 +47,10 @@ function harness(raw) {
   const context = {
     L: {Browser: {mobile: false}, map() { return map; }},
     localforage: {createInstance() { return {}; }},
-    localStorage, TextEncoder, NavigationLibrary:require('../assets/js/navigation-library.js')
+    localStorage, TextEncoder, Swal:{fire:dialog}, NavigationLibrary:require('../assets/js/navigation-library.js')
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
+    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, stopTrackFromInfo, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -549,6 +549,62 @@ test('Info manages track Start Stop Save; REC indicator only when recording', ()
   assert.match(appSource, /trackPolyline = L\.polyline/);
   assert.match(appSource, /restoreTrackDraft\(\)/);
   assert.doesNotMatch(appSource, /navigator\.geolocation\.watchPosition/);
+});
+
+test("explicit Stop offers Load, Discard and Cancel only for a nonempty stopped draft", async () => {
+  for (const choice of ["load","discard","cancel","escape","cancel-load","cancel-discard"]) {
+    let promptCount=0, redraws=0, loadCalls=0, discardCalls=0;
+    const {api,events,items}=harness(undefined,async options=>{
+      promptCount++;
+      assert.equal(options.title,"Recording stopped");
+      assert.equal(options.confirmButtonText,"Load");
+      assert.equal(options.denyButtonText,"Discard");
+      assert.equal(options.cancelButtonText,"Cancel");
+      assert.equal(options.showDenyButton,true);
+      assert.equal(options.showCancelButton,true);
+      assert.equal(options.focusCancel,true);
+      assert.equal(options.returnFocus,false);
+      assert.equal(options.allowOutsideClick,false);
+      assert.match(options.text,/Cancel keeps the stopped recording/);
+      assert.match(options.customClass.denyButton,/gps-dialog-danger/);
+      assert.equal(api.startGpsTrack(),false,"draft protection before choice");
+      return {isConfirmed:choice==="load"||choice==="cancel-load",
+        isDenied:choice==="discard"||choice==="cancel-discard",isDismissed:choice==="cancel"||choice==="escape"};
+    });
+    events.get("locateactivate")();
+    api.startGpsTrack();api.recordGpsTrackFix({latlng:{lat:38,lng:-121}});api.stopGpsTrack();api.saveGpsTrack("Existing");
+    api.startGpsTrack();api.recordGpsTrackFix({latlng:{lat:39,lng:-122}});
+    const draft=items.get("gpsTrackDraft"), prior=items.get("gpsSavedTracks");
+    await api.stopTrackFromInfo(async()=>{loadCalls++;if(choice==="load")assert.equal(api.saveGpsTrack("New"),true);},
+      async()=>{discardCalls++;if(choice==="discard")assert.equal(api.discardGpsTrack(),true);},()=>redraws++);
+    assert.equal(promptCount,1);assert.equal(redraws,1);
+    assert.equal(loadCalls,choice==="load"||choice==="cancel-load"?1:0);
+    assert.equal(discardCalls,choice==="discard"||choice==="cancel-discard"?1:0);
+    if(choice==="load"){
+      assert.equal(items.has("gpsTrackDraft"),false);
+      assert.deepEqual(JSON.parse(items.get("gpsSavedTracks")).map(t=>t.name),["Existing","New"]);
+      assert.equal(api.isSavedTrackDisplayed("New"),true);
+    }else if(choice==="discard"){
+      assert.equal(items.has("gpsTrackDraft"),false);assert.equal(items.get("gpsSavedTracks"),prior);
+    }else{
+      assert.equal(items.get("gpsTrackDraft"),draft);assert.equal(items.get("gpsSavedTracks"),prior);
+      assert.equal(api.startGpsTrack(),false);
+      assert.ok(api.displayedTrackSummary(),"stopped track remains visible");
+      const before=items.get("gpsTrackDraft");
+      api.recordGpsTrackFix({latlng:{lat:40,lng:-123}});
+      assert.equal(items.get("gpsTrackDraft"),before,"no recording resumes");
+      assert.equal(api.saveGpsTrack("Later"),true,"explicit later Load remains possible");
+    }
+  }
+  let redraws=0;
+  const {api,events}=harness(undefined,()=>{assert.fail("empty recording must not prompt");});
+  events.get("locateactivate")();api.startGpsTrack();
+  await api.stopTrackFromInfo(()=>assert.fail("unexpected Load"),()=>assert.fail("unexpected Discard"),()=>redraws++);
+  assert.equal(redraws,1);assert.equal(api.startGpsTrack(),true);
+  assert.match(appSource,/bindAction\(save, loadStoppedTrack\)/);
+  assert.match(appSource,/bindAction\(discard, discardStoppedTrack\)/);
+  assert.match(appSource,/bindAction\(stop, \(\) => stopTrackFromInfo\(loadStoppedTrack, discardStoppedTrack, redrawTrack\)\)/);
+  assert.match(appSource,/const discardStoppedTrack = async \(\) => \{\s*const result = await gpsDialog\(\{\s*icon: "warning", title: "Discard recording\?"/);
 });
 
 test('GPS deactivation stops an active recording without discarding its draft', () => {

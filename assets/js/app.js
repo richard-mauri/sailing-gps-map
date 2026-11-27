@@ -14,7 +14,7 @@ function gpsDialog(options) {
 const app = {
   version: "2.0.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.27.26.18"
+  build: "11.27.26.19"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -528,6 +528,23 @@ function stopGpsTrack() {
   syncScreenWake();
   updateGpsPanel();
   return true;
+}
+
+// Only an explicit Stop from Info prompts for disposition. Automatic stops
+// (GPS deactivation, limits, storage failure) retain their existing behavior.
+async function stopTrackFromInfo(load, discard, redraw) {
+  if (!stopGpsTrack()) return;
+  redraw();
+  if (trackState !== "stopped" || !trackPoints.length) return;
+  const result = await gpsDialog({
+    title: "Recording stopped",
+    text: "Load this recording, discard it, or cancel to review it on the chart. Cancel keeps the stopped recording.",
+    showDenyButton: true, showCancelButton: true,
+    confirmButtonText: "Load", denyButtonText: "Discard", cancelButtonText: "Cancel",
+    focusCancel: true, returnFocus: false, allowOutsideClick: false
+  });
+  if (result.isConfirmed) await load();
+  else if (result.isDenied) await discard();
 }
 
 // A fix is recorded after >=10m movement OR >=30s, subject to accuracy.
@@ -2737,8 +2754,7 @@ function showInfo() {
       bindAction(document.getElementById("track-export-online"),()=>{const r=readOnlineTracks().records.find(t=>t.name===savedSelect.value);if(r)saveNavigationOnline(trackOnlineAdapter(),r);});
       document.getElementById("track-online-manage").onclick=()=>manageNavigationOnline(trackOnlineAdapter());
       bindAction(start, () => { startGpsTrack(); redrawTrack(); });
-      bindAction(stop, () => { stopGpsTrack(); redrawTrack(); });
-      bindAction(discard, async () => {
+      const discardStoppedTrack = async () => {
         const result = await gpsDialog({
           icon: "warning", title: "Discard recording?",
           text: "This discards only the recording. Loaded tracks are retained.",
@@ -2748,14 +2764,15 @@ function showInfo() {
           discardGpsTrack();
           // SweetAlert replaces Info; user can reopen it to continue.
         }
-      });
+      };
+      bindAction(discard, discardStoppedTrack);
       bindAction(deleteSaved, async () => {
         const name=savedSelect.value,adapter=trackOnlineAdapter(),before=adapter.read();
         const record=before.records.find(t=>t.name===name);if(!record)return;
         await deleteLocalWithOnline(adapter,record,before,{title:"Remove loaded track?",text:`Remove loaded track "${name}"?`});
         reopenNavigationInfo(adapter);
       });
-      bindAction(save, async () => {
+      const loadStoppedTrack = async () => {
         const suggested = `Track ${new Date().toLocaleString()}`;
         const result = await gpsDialog({
           title: "Load track",
@@ -2768,7 +2785,9 @@ function showInfo() {
           if(!saveGpsTrack(result.value.name))await gpsDialog({icon:"warning",text:trackStatusText()});
           else if(result.value.online){const r=readOnlineTracks().records.find(t=>t.name===result.value.name);if(r)await saveNavigationOnline(trackOnlineAdapter(),r,true);else await onlineNotice("Loaded","Unable to read loaded track for saving.","warning");}
         }
-      });
+      };
+      bindAction(save, loadStoppedTrack);
+      bindAction(stop, () => stopTrackFromInfo(loadStoppedTrack, discardStoppedTrack, redrawTrack));
       redrawTrack();
       document.getElementById("pocket-mode-enter").addEventListener("click",()=>{
         if(trackState !== "recording") return;
