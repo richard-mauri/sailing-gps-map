@@ -607,6 +607,10 @@ th, td {
 .info-picker-list {min-height:0;overflow-y:auto;overscroll-behavior:contain;flex:0 1 auto;padding:0 3px;}
 .info-picker-list label {display:flex;align-items:center;gap:9px;min-height:44px;box-sizing:border-box;margin:0;padding:0 4px;min-width:0;cursor:pointer;}
 .info-picker-list label span {overflow-wrap:anywhere;}
+.info-picker-list label[hidden] {display:none;}
+.waypoint-picker-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.waypoint-picker-toolbar button {flex:none;min-height:44px;white-space:nowrap;}
+.info-picker-list .waypoint-category-icon {display:flex;flex:none;align-items:center;justify-content:center;box-sizing:border-box;width:30px;height:30px;border:2px solid white;border-radius:50%;color:white;font:bold 17px system-ui,sans-serif;box-shadow:0 1px 4px #0009;overflow-wrap:normal;}
 .info-picker-list input[type=checkbox] {flex:none;width:20px;height:20px;margin:0;accent-color:var(--suite-accent);}
 .info-picker-list input:focus-visible,.info-picker-search:focus-visible {outline:2px solid var(--suite-accent);outline-offset:2px;}
 .info-picker-layout > :not(.info-picker-list) {flex:none;}
