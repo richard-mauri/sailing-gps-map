@@ -1457,3 +1457,37 @@ test("Large Speed puts mph alongside digits and moves existing statuses below th
   assert.match(css,/\.gps-panel-rec\[hidden\] \{ display: none; \}/);
   assert.match(appSource,/summary\.hidden = !displayed/);
 });
+
+test("native online track Load preserves recording and stopped drafts, rejects conflicts and stale writes",()=>{
+  const rawDraft=JSON.stringify({points:[[37,-121,1000],[37.1,-121.1,2000]]});
+  const original={name:"Existing",points:[[38,-122,1000]]};
+  const incoming={name:"Remote track",points:[[38,-122,1000],[38.1,-122.1,100000]]};
+  const values=new Map([["gpsSavedTracks",JSON.stringify([original])],["gpsTrackDraft",rawDraft]]);
+  let fail=false;
+  const localStorage={getItem:k=>values.get(k)??null,setItem(k,v){if(fail)throw Error("quota");values.set(k,v);}};
+  const ctx={localStorage,TextEncoder,TRACK_POINT_LIMIT:5000,SAVED_TRACK_LIMIT:12,SAVED_TRACKS_KEY:"gpsSavedTracks",
+    trackState:"recording",trackPoints:[[37,-121,1000],[37.1,-121.1,2000]]};
+  const point=appSource.slice(appSource.indexOf("function trackPointValid("),appSource.indexOf("function readTrackDraft("));
+  const native=appSource.slice(appSource.indexOf("function validOnlineTrack("),appSource.indexOf("function isSavedTrackDisplayed("));
+  const adapter=appSource.slice(appSource.indexOf("function navigationOnlineLocalStatus("),appSource.indexOf("// Local deletion is independent;"));
+  vm.runInNewContext(point+native+adapter+";globalThis.adapter=trackOnlineAdapter();",ctx);
+  const a=ctx.adapter, parsed=a.parse(a.serialize(incoming));
+  assert.equal(a.import(parsed,a.read()),true);
+  assert.deepEqual(JSON.parse(values.get("gpsSavedTracks")),[original,incoming]);
+  assert.equal(values.get("gpsTrackDraft"),rawDraft);
+  assert.equal(ctx.trackState,"recording");
+  assert.deepEqual(ctx.trackPoints,JSON.parse(rawDraft).points);
+  assert.equal(a.import(parsed,a.read()),false);
+  assert.equal(a.import({...parsed,name:" remote track "},a.read()),false);
+  ctx.trackState="stopped";
+  const before=a.read(),next={name:"Next",points:[[39,-123,2000]]};
+  fail=true;assert.equal(a.import(next,before),false);fail=false;
+  assert.equal(a.import(next,before),true);
+  assert.equal(a.import({name:"Stale",points:next.points},before),false);
+  assert.equal(values.get("gpsTrackDraft"),rawDraft);assert.equal(ctx.trackState,"stopped");
+  assert.deepEqual(ctx.trackPoints,JSON.parse(rawDraft).points);
+  const full=Array.from({length:12},(_,i)=>({name:"Full "+i,points:[[0,0,1000]]}));
+  values.set("gpsSavedTracks",JSON.stringify(full));
+  assert.equal(a.import(next,a.read()),false);
+  assert.deepEqual(JSON.parse(values.get("gpsSavedTracks")),full);
+});

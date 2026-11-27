@@ -204,3 +204,23 @@ test('all private navigation types enforce guest rejection, ownership, rotation 
  }
  assert.equal(writes.length,9);
 });
+
+test("legacy remote metadata and corrupted JSON fail closed without modifying stored records",async()=>{
+  const {env,writes}=setup();
+  const base="/navigation/v1/waypoints";
+  const created=await post(env,{path:base,body:wpt});assert.equal(created.status,201);
+  const metadata=await created.json(), path=base+"/"+metadata.id;
+  const original=env.NAVIGATION_DATA;
+  const legacy={...metadata,format:"gpx"};
+  const listed=await original.list({prefix:"navigation/v1/users/u1/waypoints/"});
+  const legacyKV={...original,async list(){return {...listed,keys:listed.keys.map(k=>({...k,metadata:legacy}))};},async getWithMetadata(key){const r=await original.getWithMetadata(key);return {...r,metadata:legacy};}};
+  assert.equal((await post({...env,NAVIGATION_DATA:legacyKV},{path:base,method:"GET"})).status,502);
+  assert.equal((await post({...env,NAVIGATION_DATA:legacyKV},{path,method:"GET"})).status,502);
+  assert.equal((await post({...env,NAVIGATION_DATA:legacyKV},{path:base,body:wpt})).status,502);
+  const corrupted={...original,async getWithMetadata(key){const r=await original.getWithMetadata(key);return {...r,value:new TextEncoder().encode(changedWaypoint).buffer};}};
+  assert.equal((await post({...env,NAVIGATION_DATA:corrupted},{path,method:"GET"})).status,502);
+  const wrongIdentity={...original,async getWithMetadata(key){const r=await original.getWithMetadata(key);return {...r,metadata:{...r.metadata,waypointId:"another-id"}};}};
+  assert.equal((await post({...env,NAVIGATION_DATA:wrongIdentity},{path,method:"GET"})).status,502);
+  assert.equal(writes.length,1);
+  assert.equal(await (await post(env,{path,method:"GET"})).text(),wpt);
+});
