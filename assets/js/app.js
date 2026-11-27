@@ -14,7 +14,7 @@ function gpsDialog(options) {
 const app = {
   version: "2.0.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.27.26.19"
+  build: "11.27.26.20"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -351,17 +351,34 @@ function writeTrackDraft(points) {
   }
 }
 
+function validLoadedTrack(t) {
+  return t && typeof t.name === "string" &&
+    t.name.length > 0 && t.name.length <= 60 &&
+    Array.isArray(t.points) && t.points.length > 0 &&
+    t.points.length <= TRACK_POINT_LIMIT && t.points.every(trackPointValid);
+}
+
 function readSavedTracks() {
   try {
     const records = JSON.parse(localStorage.getItem(SAVED_TRACKS_KEY));
     if (!Array.isArray(records)) return [];
-    return records.filter(t => t && typeof t.name === "string" &&
-      t.name.length > 0 && t.name.length <= 60 &&
-      Array.isArray(t.points) && t.points.length > 0 &&
-      t.points.length <= TRACK_POINT_LIMIT && t.points.every(trackPointValid))
-      .slice(0, SAVED_TRACK_LIMIT);
+    return records.filter(validLoadedTrack).slice(0, SAVED_TRACK_LIMIT);
   } catch (error) {
     return [];
+  }
+}
+
+// Loading must not replace an unreadable or invalid existing collection.
+function readSavedTracksForLoad() {
+  try {
+    const raw = localStorage.getItem(SAVED_TRACKS_KEY);
+    const records = raw === null ? [] : JSON.parse(raw);
+    if (!Array.isArray(records) || records.length > SAVED_TRACK_LIMIT ||
+        !records.every(validLoadedTrack) ||
+        new Set(records.map(t => t.name)).size !== records.length) return null;
+    return records;
+  } catch (error) {
+    return null;
   }
 }
 
@@ -530,21 +547,24 @@ function stopGpsTrack() {
   return true;
 }
 
-// Only an explicit Stop from Info prompts for disposition. Automatic stops
-// (GPS deactivation, limits, storage failure) retain their existing behavior.
-async function stopTrackFromInfo(load, discard, redraw) {
-  if (!stopGpsTrack()) return;
-  redraw();
-  if (trackState !== "stopped" || !trackPoints.length) return;
-  const result = await gpsDialog({
-    title: "Recording stopped",
-    text: "Load this recording, discard it, or cancel to review it on the chart. Cancel keeps the stopped recording.",
-    showDenyButton: true, showCancelButton: true,
-    confirmButtonText: "Load", denyButtonText: "Discard", cancelButtonText: "Cancel",
-    focusCancel: true, returnFocus: false, allowOutsideClick: false
-  });
-  if (result.isConfirmed) await load();
-  else if (result.isDenied) await discard();
+// Explicit Stop loads locally, never uploads. Automatic safety stops retain
+// the draft and their existing notices for manual recovery.
+function stopTrackFromInfo() {
+  if (!stopGpsTrack() || trackState !== "stopped") return null;
+  const saved = readSavedTracksForLoad();
+  if (!saved) {
+    trackNotice = "Track collection unreadable — draft retained; Load or Discard";
+    return null;
+  }
+  if (saved.length >= SAVED_TRACK_LIMIT) {
+    trackNotice = "Loaded track list full — draft retained; remove a track then Load, or Discard";
+    return null;
+  }
+  const base = `Track ${new Date(trackPoints[0][2]).toISOString().slice(0,19).replace("T"," ")} UTC`;
+  const names = new Set(saved.map(t => t.name.trim().toLowerCase()));
+  let name = base;
+  for (let n = 2; names.has(name.toLowerCase()); n++) name = `${base} (${n})`;
+  return saveGpsTrack(name) ? name : null;
 }
 
 // A fix is recorded after >=10m movement OR >=30s, subject to accuracy.
@@ -638,7 +658,11 @@ function saveGpsTrack(name) {
   if (trackState !== "stopped" || !trackPoints.length ||
       typeof name !== "string" || !name.trim() || name.trim().length > 60) return false;
   const cleanName = name.trim();
-  const saved = readSavedTracks();
+  const saved = readSavedTracksForLoad();
+  if (!saved) {
+    trackNotice = "Track collection unreadable — draft retained; Load or Discard";
+    return false;
+  }
   if (saved.length >= SAVED_TRACK_LIMIT || saved.some(t => t.name === cleanName)) {
     trackNotice = "Track list full or name already exists"; return false;
   }
@@ -2570,7 +2594,7 @@ function showInfo() {
             </div>
             <dialog class="gps-suite-dialog info-recording-help-dialog" id="recording-help-dialog" aria-labelledby="recording-help-title">
               <h2 id="recording-help-title">Track Recording &amp; Pocket Mode</h2>
-              <p><strong>Recording</strong><br>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground. Do not manually lock the iPhone or switch away: GPS fixes may stop. Dashed gaps indicate missing observations; distance excludes gap connectors.</p>
+              <p><strong>Recording</strong><br>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground. Do not manually lock the iPhone or switch away: GPS fixes may stop. Dashed gaps indicate missing observations; distance excludes gap connectors. Stop loads the recording locally with a date/time name. Use Loaded Tracks to Show, Hide, Save or Remove it. Load and Discard in Recording actions are for recovered or failed-to-load drafts.</p>
               <p><strong>Pocket Mode</strong><br>Darkens the screen and protects against accidental app interactions while GPS and recording continue in foreground Safari. Check screen wake status; do not manually lock the iPhone or switch away. Press and hold the exit button for 1.5 seconds to return to the map. Keyboard Enter or Escape also exits Pocket Mode. Browser and system controls remain available; background GPS and prevention of all system prompts are not guaranteed.</p>
               <button type="button" id="recording-help-close" autofocus>Close</button>
             </dialog>
@@ -2700,7 +2724,7 @@ function showInfo() {
       const savedSelect = document.getElementById("track-saved-select");
       const selectedSummary = document.getElementById("track-selected-summary");
       const visibilityStatus = document.getElementById("track-visibility-status");
-      const redrawTrack = () => {
+      const redrawTrack = (preferredName) => {
         trackStatus.textContent = trackStatusText();
         document.getElementById("pocket-mode-enter").disabled = trackState !== "recording";
         updateWakeStatus();
@@ -2708,7 +2732,8 @@ function showInfo() {
         stop.disabled = trackState !== "recording";
         save.disabled = trackState !== "stopped" || trackPoints.length === 0;
         discard.disabled = trackState !== "stopped" || trackPoints.length === 0;
-        const selected = savedSelect.value || displayedSavedTrackName;
+        const selected = typeof preferredName === "string" && preferredName ?
+          preferredName : savedSelect.value || displayedSavedTrackName;
         savedSelect.replaceChildren();
         for (const entry of readSavedTracks()) {
           const option = document.createElement("option");
@@ -2728,7 +2753,7 @@ function showInfo() {
         hideSaved.disabled = !hasSaved || trackState !== "idle" || !selectedDisplayed;
         visibilityStatus.hidden = !hasSaved || trackState === "idle";
         visibilityStatus.textContent = visibilityStatus.hidden ? "" :
-          (trackState === "recording" ? "Stop recording, then Load or Discard it to show a loaded track." :
+          (trackState === "recording" ? "Stop recording to load it before showing a loaded track." :
             "Load or Discard the unsaved recording to show a loaded track.");
         selectedSummary.textContent = selectedTrackSummary(savedSelect.value);
       };
@@ -2787,7 +2812,7 @@ function showInfo() {
         }
       };
       bindAction(save, loadStoppedTrack);
-      bindAction(stop, () => stopTrackFromInfo(loadStoppedTrack, discardStoppedTrack, redrawTrack));
+      bindAction(stop, () => redrawTrack(stopTrackFromInfo()));
       redrawTrack();
       document.getElementById("pocket-mode-enter").addEventListener("click",()=>{
         if(trackState !== "recording") return;

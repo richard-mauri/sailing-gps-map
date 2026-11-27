@@ -551,60 +551,59 @@ test('Info manages track Start Stop Save; REC indicator only when recording', ()
   assert.doesNotMatch(appSource, /navigator\.geolocation\.watchPosition/);
 });
 
-test("explicit Stop offers Load, Discard and Cancel only for a nonempty stopped draft", async () => {
-  for (const choice of ["load","discard","cancel","escape","cancel-load","cancel-discard"]) {
-    let promptCount=0, redraws=0, loadCalls=0, discardCalls=0;
-    const {api,events,items}=harness(undefined,async options=>{
-      promptCount++;
-      assert.equal(options.title,"Recording stopped");
-      assert.equal(options.confirmButtonText,"Load");
-      assert.equal(options.denyButtonText,"Discard");
-      assert.equal(options.cancelButtonText,"Cancel");
-      assert.equal(options.showDenyButton,true);
-      assert.equal(options.showCancelButton,true);
-      assert.equal(options.focusCancel,true);
-      assert.equal(options.returnFocus,false);
-      assert.equal(options.allowOutsideClick,false);
-      assert.match(options.text,/Cancel keeps the stopped recording/);
-      assert.match(options.customClass.denyButton,/gps-dialog-danger/);
-      assert.equal(api.startGpsTrack(),false,"draft protection before choice");
-      return {isConfirmed:choice==="load"||choice==="cancel-load",
-        isDenied:choice==="discard"||choice==="cancel-discard",isDismissed:choice==="cancel"||choice==="escape"};
-    });
-    events.get("locateactivate")();
-    api.startGpsTrack();api.recordGpsTrackFix({latlng:{lat:38,lng:-121}});api.stopGpsTrack();api.saveGpsTrack("Existing");
-    api.startGpsTrack();api.recordGpsTrackFix({latlng:{lat:39,lng:-122}});
-    const draft=items.get("gpsTrackDraft"), prior=items.get("gpsSavedTracks");
-    await api.stopTrackFromInfo(async()=>{loadCalls++;if(choice==="load")assert.equal(api.saveGpsTrack("New"),true);},
-      async()=>{discardCalls++;if(choice==="discard")assert.equal(api.discardGpsTrack(),true);},()=>redraws++);
-    assert.equal(promptCount,1);assert.equal(redraws,1);
-    assert.equal(loadCalls,choice==="load"||choice==="cancel-load"?1:0);
-    assert.equal(discardCalls,choice==="discard"||choice==="cancel-discard"?1:0);
-    if(choice==="load"){
-      assert.equal(items.has("gpsTrackDraft"),false);
-      assert.deepEqual(JSON.parse(items.get("gpsSavedTracks")).map(t=>t.name),["Existing","New"]);
-      assert.equal(api.isSavedTrackDisplayed("New"),true);
-    }else if(choice==="discard"){
-      assert.equal(items.has("gpsTrackDraft"),false);assert.equal(items.get("gpsSavedTracks"),prior);
-    }else{
-      assert.equal(items.get("gpsTrackDraft"),draft);assert.equal(items.get("gpsSavedTracks"),prior);
-      assert.equal(api.startGpsTrack(),false);
-      assert.ok(api.displayedTrackSummary(),"stopped track remains visible");
-      const before=items.get("gpsTrackDraft");
-      api.recordGpsTrackFix({latlng:{lat:40,lng:-123}});
-      assert.equal(items.get("gpsTrackDraft"),before,"no recording resumes");
-      assert.equal(api.saveGpsTrack("Later"),true,"explicit later Load remains possible");
-    }
-  }
-  let redraws=0;
-  const {api,events}=harness(undefined,()=>{assert.fail("empty recording must not prompt");});
-  events.get("locateactivate")();api.startGpsTrack();
-  await api.stopTrackFromInfo(()=>assert.fail("unexpected Load"),()=>assert.fail("unexpected Discard"),()=>redraws++);
-  assert.equal(redraws,1);assert.equal(api.startGpsTrack(),true);
+test("explicit Stop automatically loads locally, selects a unique name and preserves the line", () => {
+  const {api,events,items}=harness(undefined,()=>assert.fail("Stop must not open a dialog"));
+  events.get("locateactivate")();
+  assert.equal(api.startGpsTrack(),true);
+  api.recordGpsTrackFix({latlng:{lat:38,lng:-121}});
+  const first=JSON.parse(items.get("gpsTrackDraft")).points;
+  const base="Track "+new Date(first[0][2]).toISOString().slice(0,19).replace("T"," ")+" UTC";
+  const original={name:base,points:[[37,-121,1000]]};
+  items.set("gpsSavedTracks",JSON.stringify([original,{name:base.toLowerCase()+" (2)",points:[[37,-120,1000]]}]));
+  const name=api.stopTrackFromInfo();
+  assert.equal(name,base+" (3)");
+  const loaded=JSON.parse(items.get("gpsSavedTracks"));
+  assert.deepEqual(loaded[0],original);assert.equal(loaded.length,3);
+  assert.deepEqual(loaded[2],{name,points:first});
+  assert.equal(items.has("gpsTrackDraft"),false);
+  assert.equal(api.isSavedTrackDisplayed(name),true);
+  assert.match(api.trackStatusText(),/Loaded track:/);
+  assert.equal(api.hideGpsTrack(),true);assert.equal(api.showSavedGpsTrack(name),true);
+  assert.equal(api.startGpsTrack(),true);
+  assert.equal(api.stopTrackFromInfo(),null,"zero fixes produce no record");
+  assert.equal(api.readSavedTracks().length,3);
+  assert.equal(api.startGpsTrack(),true);
+  assert.match(appSource,/bindAction\(stop, \(\) => redrawTrack\(stopTrackFromInfo\(\)\)\)/);
+  assert.match(appSource,/const selected = typeof preferredName === "string" && preferredName/);
   assert.match(appSource,/bindAction\(save, loadStoppedTrack\)/);
   assert.match(appSource,/bindAction\(discard, discardStoppedTrack\)/);
-  assert.match(appSource,/bindAction\(stop, \(\) => stopTrackFromInfo\(loadStoppedTrack, discardStoppedTrack, redrawTrack\)\)/);
-  assert.match(appSource,/const discardStoppedTrack = async \(\) => \{\s*const result = await gpsDialog\(\{\s*icon: "warning", title: "Discard recording\?"/);
+  assert.doesNotMatch(appSource,/title: "Recording stopped"/);
+});
+
+test("automatic local Load fails closed on full, unreadable or blocked storage and retains recovery",()=>{
+  for(const mode of ["full","malformed","read-error","write-error"]){
+    const {api,events,items,localStorage}=harness(undefined,()=>assert.fail("no implicit dialog"));
+    events.get("locateactivate")();
+    api.startGpsTrack();api.recordGpsTrackFix({latlng:{lat:39,lng:-122}});
+    const draft=items.get("gpsTrackDraft");
+    const existing={name:"Existing",points:[[38,-121,1000]]};
+    const raw=mode==="full"?JSON.stringify(Array.from({length:12},(_,i)=>({...existing,name:"Existing "+i}))):mode==="malformed"?"{invalid":JSON.stringify([existing]);
+    items.set("gpsSavedTracks",raw);
+    const get=localStorage.getItem,set=localStorage.setItem;
+    if(mode==="read-error")localStorage.getItem=k=>{if(k==="gpsSavedTracks")throw Error("blocked read");return get(k);};
+    if(mode==="write-error")localStorage.setItem=(k,v)=>{if(k==="gpsSavedTracks")throw Error("blocked write");set(k,v);};
+    assert.equal(api.stopTrackFromInfo(),null);
+    assert.match(api.trackStatusText(),/draft retained/);
+    assert.equal(items.get("gpsTrackDraft"),draft);assert.equal(items.get("gpsSavedTracks"),raw);
+    assert.equal(api.startGpsTrack(),false);
+    assert.ok(api.displayedTrackSummary());
+    api.recordGpsTrackFix({latlng:{lat:40,lng:-123}});assert.equal(items.get("gpsTrackDraft"),draft);
+    localStorage.getItem=get;localStorage.setItem=set;
+    if(mode==="full"||mode==="malformed")items.set("gpsSavedTracks",JSON.stringify([existing]));
+    assert.equal(api.saveGpsTrack("Recovered"),true);
+    assert.equal(items.has("gpsTrackDraft"),false);
+    assert.equal(api.isSavedTrackDisplayed("Recovered"),true);
+  }
 });
 
 test('GPS deactivation stops an active recording without discarding its draft', () => {
@@ -937,7 +936,7 @@ test("loaded-track menu Show and Hide are local, selection-specific and draft-sa
     ctx.trackState=state;ctx.redrawTrack();
     assert.equal(showSaved.disabled,true);assert.equal(hideSaved.disabled,true);
     assert.equal(visibilityStatus.hidden,false);
-    assert.match(visibilityStatus.textContent,/Load or Discard/);
+    assert.match(visibilityStatus.textContent,state==="recording"?/Stop recording to load/:/Load or Discard/);
     choose(showSaved);choose(hideSaved);assert.equal(showCalls,3);assert.equal(hideCalls,1);
   }
   ctx.trackState="idle";ctx.hasSaved=false;ctx.redrawTrack();
