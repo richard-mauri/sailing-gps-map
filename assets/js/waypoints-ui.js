@@ -74,7 +74,7 @@
         syncSave();
         popup.querySelector("#wp-notes").value = existing?.notes || "";
         const select = popup.querySelector("#wp-category");
-        for (const [key, cat] of Object.entries(W.categories)) select.add(new Option(cat.label, key));
+        for (const [key, cat] of Object.entries(W.categories).sort(([,a],[,b])=>a.label.localeCompare(b.label,"en"))) select.add(new Option(cat.icon + "  " + cat.label, key));
         select.value = existing?.category || "general";
       },
       preConfirm: () => {
@@ -234,6 +234,7 @@
     const pickerDone = document.getElementById("waypoint-filter-done");
     const pickerSearch = document.getElementById("waypoint-filter-search");
     const pickerCount = document.getElementById("waypoint-filter-count");
+    const pickerToggleAll = document.getElementById("waypoint-filter-toggle-all");
     const pickerEmpty = document.getElementById("waypoint-filter-empty");
     const pickerTitle = document.getElementById("waypoint-filter-title");
     const savedStatus = document.getElementById("waypoint-save-status");
@@ -300,19 +301,25 @@
       status.textContent = state.ok ? state.records.length + (state.records.length===1?" Loaded waypoint":" Loaded waypoints") : state.error;
     };
     visibility.replaceChildren();
-    const boxes = Object.entries(W.categories).map(([key,cat]) => {
+    const boxes = Object.entries(W.categories).sort(([,a],[,b])=>a.label.localeCompare(b.label,"en")).map(([key,cat]) => {
       const label = document.createElement("label");
       const input = document.createElement("input");
       input.type = "checkbox"; input.value = key; input.checked = filter.includes(key);
+      const icon = document.createElement("span");
+      icon.className = "waypoint-category-icon";
+      icon.setAttribute("aria-hidden","true");
+      icon.style.backgroundColor = cat.color;
+      icon.textContent = cat.icon;
       const name = document.createElement("span");
       name.textContent = cat.label;
-      label.append(input,name); visibility.append(label);
+      label.append(input,icon,name); visibility.append(label);
       return {input,label,searchText:cat.label.toLowerCase()};
     });
     const syncVisibility = () => {
       for (const {input} of boxes) input.checked = filter.includes(input.value);
       summary.textContent = filter.length + " of " + boxes.length;
       pickerCount.textContent = filter.length + " of " + boxes.length + " selected";
+      pickerToggleAll.textContent = filter.length === boxes.length ? "Deselect all" : "Select all";
     };
     const searchCategories = () => {
       const query = pickerSearch.value.trim().toLowerCase();
@@ -339,14 +346,20 @@
     picker.onclose=()=>pickerOpen.focus();
     picker.onkeydown=event=>event.stopPropagation();
     syncVisibility();
-    for (const {input:box} of boxes) box.onchange = () => {
-      const current = W.readFilter(localStorage);
-      const next = box.checked ? [...current,box.value] : current.filter(k => k !== box.value);
+    const applyVisibility = next => {
       if (!setFilter(next)) {
         filter = W.readFilter(localStorage); refresh();
         visibilityStatus.textContent = "Could not save visibility preference";
       } else visibilityStatus.textContent = "";
       syncVisibility();
+    };
+    pickerToggleAll.onclick = () => {
+      const current = W.readFilter(localStorage);
+      applyVisibility(current.length === boxes.length ? [] : boxes.map(({input})=>input.value));
+    };
+    for (const {input:box} of boxes) box.onchange = () => {
+      const current = W.readFilter(localStorage);
+      applyVisibility(box.checked ? [...current,box.value] : current.filter(k => k !== box.value));
     };
     action.onchange = () => {
       const value = action.value; action.value = "";

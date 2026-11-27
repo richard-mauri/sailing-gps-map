@@ -292,3 +292,28 @@ test("standalone Worker shares exact codec and serves mixed v1/v2 tracks without
  assert.equal((await post(env,{path:base+"/"+m.id,method:"DELETE"})).status,204);
  assert.equal(await (await post(env,{path:base+"/"+old.id,method:"GET"})).text(),v1);
 });
+
+// Exact acceptance parity with the static browser registry, including new POIs.
+test("all static browser categories round trip through the private Worker; unknown rejected",async()=>{
+  const {default: W}=await import("../assets/js/waypoints.js");
+  const keys=["anchorage","fishing","hazard","marina","general","boat_ramp","marine_fuel","pumpout","restaurant","coffee","grocery","fuel","ev_charging","parking","lodging"];
+  assert.deepEqual(Object.keys(W.categories),keys);
+  const {env,writes}=setup(),base="/navigation/v1/waypoints";
+  for(const category of keys){
+    const waypoint={...JSON.parse(wpt).waypoint,id:"test-"+category,name:"Pin "+category,category};
+    const body=W.toJson(waypoint);
+    assert.ok(body);
+    const response=await post(env,{path:base,body});assert.equal(response.status,201,category);
+    const m=await response.json(),path=base+"/"+m.id;
+    const got=await post(env,{path,method:"GET"});assert.equal(got.status,200);
+    assert.deepEqual(W.parseJson(await got.text()),waypoint);
+    assert.equal((await post(env,{path,method:"GET",auth:other})).status,404);
+  }
+  const before=writes.length;
+  for(const category of ["future_category","__proto__","constructor",null,["fuel"]]){
+    const body=JSON.stringify({format:"waypoint",version:1,waypoint:{...JSON.parse(wpt).waypoint,id:"bad-id",name:"Bad",category}});
+    assert.equal((await post(env,{path:base,body})).status,400);
+  }
+  assert.equal(writes.length,before);
+  assert.equal((await (await post(env,{path:base,method:"GET"})).json()).records.length,15);
+});

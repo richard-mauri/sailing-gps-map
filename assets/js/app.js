@@ -12,7 +12,7 @@ function gpsDialog(options) {
   }});
 }
 const app = {
-  version: "2.1.0",
+  version: "2.2.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
   build: ""
 }
@@ -2734,7 +2734,10 @@ function showInfo() {
             <dialog class="gps-suite-dialog info-picker-dialog" id="waypoint-filter-dialog" aria-labelledby="waypoint-filter-title">
               <div class="info-picker-layout">
                 <h2 id="waypoint-filter-title" tabindex="-1">Show on chart</h2>
-                <div id="waypoint-filter-count" class="navigation-result" aria-live="polite"></div>
+                <div class="waypoint-picker-toolbar">
+                  <div id="waypoint-filter-count" class="navigation-result" aria-live="polite"></div>
+                  <button type="button" class="gps-dialog-button" id="waypoint-filter-toggle-all">Select all</button>
+                </div>
                 <input type="search" id="waypoint-filter-search" class="info-picker-search" aria-label="Find category" placeholder="Find category" autocomplete="off" hidden>
                 <div id="waypoint-filter" class="info-picker-list" role="group" aria-label="Visible waypoint categories"></div>
                 <div id="waypoint-filter-empty" class="navigation-result" hidden>No matching categories.</div>

@@ -13,7 +13,17 @@
     fishing: {label: "Fishing spot", icon: "🐟", color: "#166534"},
     hazard: {label: "Hazard", icon: "!", color: "#b91c1c"},
     marina: {label: "Marina", icon: "M", color: "#6d28d9"},
-    general: {label: "General waypoint", icon: "◆", color: "#374151"}
+    general: {label: "General waypoint", icon: "◆", color: "#374151"},
+    boat_ramp: {label: "Boat ramp", icon: "🚤", color: "#0891b2"},
+    marine_fuel: {label: "Marine fuel", icon: "⛽", color: "#0369a1"},
+    pumpout: {label: "Pumpout", icon: "🚰", color: "#0d9488"},
+    restaurant: {label: "Restaurant", icon: "🍴", color: "#9333ea"},
+    coffee: {label: "Coffee shop", icon: "☕", color: "#92400e"},
+    grocery: {label: "Grocery store", icon: "🛒", color: "#15803d"},
+    fuel: {label: "Gas station", icon: "⛽", color: "#c2410c"},
+    ev_charging: {label: "EV charging", icon: "🔌", color: "#166534"},
+    parking: {label: "Parking", icon: "🅿️", color: "#475569"},
+    lodging: {label: "Lodging", icon: "🏨", color: "#4f46e5"}
   });
   const owns = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
   const validText = (s, max, required = false) => typeof s === "string" &&
@@ -113,6 +123,22 @@
     const waypoint = Object.fromEntries(fields.map(k => [k,record[k]]));
     return JSON.stringify({format:"waypoint",version:1,waypoint});
   }
+  // Future SailingGo importer boundary only; personal saved JSON remains strict.
+  // The provider's category key is authoritative, not its display metadata.
+  function fromProviderWaypoint(waypoint, providerCategory) {
+    if (!exactKeys(waypoint, fields) || typeof providerCategory !== "string" ||
+        !/^[a-z][a-z0-9_]{0,63}$/.test(providerCategory) ||
+        !validText(waypoint.notes, 1000) ||
+        typeof waypoint.category !== "string" ||
+        !/^[a-z][a-z0-9_]{0,63}$/.test(waypoint.category)) return null;
+    const known = owns(categories, providerCategory);
+    const category = known ? providerCategory : "general";
+    const suffix = "Provider category: " + providerCategory;
+    const appended = waypoint.notes ? waypoint.notes + "\n" + suffix : suffix;
+    const notes = !known && validText(appended, 1000) ? appended : waypoint.notes;
+    const result = {...waypoint, category, notes};
+    return valid(result) ? result : null;
+  }
   function parseJson(text) {
     if (typeof text !== "string" || new TextEncoder().encode(text).byteLength > 65536)
       throw Error("Invalid or oversized waypoint");
@@ -166,5 +192,5 @@
       coordinate(p?.lat, p?.lng) ? {lat: p.lat, lon: p.lng} : null;
   }
   return {KEY, LIMIT, MAX_BYTES, categories, valid, read, write, create, save, remove, merge,
-    duplicateKey, toJson, parseJson, equal, currentPosition, coordinate, FILTER_KEY, AUTO_SHOW_KEY, readFilter, saveFilter, autoShowEnabled, saveAutoShow, revealNewCategory};
+    duplicateKey, toJson, parseJson, fromProviderWaypoint, equal, currentPosition, coordinate, FILTER_KEY, AUTO_SHOW_KEY, readFilter, saveFilter, autoShowEnabled, saveAutoShow, revealNewCategory};
 });
