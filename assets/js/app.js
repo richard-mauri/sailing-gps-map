@@ -2017,7 +2017,25 @@ function writeDefaultOnlineSave(enabled){try{localStorage.setItem('gpsDefaultOnl
 function defaultOnlineSave(){return !!globalThis.NavigationLibrary?.hasToken() && readDefaultOnlineSave();}
 function canUseSavedRecords(){const api=globalThis.NavigationLibrary;return !!api?.hasToken() && !api.isPending();}
 function configureSaveAlso(input){input.disabled=!canUseSavedRecords();input.checked=!input.disabled && defaultOnlineSave();input.title=input.disabled?"Set an access token in Settings to save.":"";}
-function refreshSavedRecordControls(){const enabled=canUseSavedRecords();for(const id of ["track-online-manage","waypoint-online-manage","info-views-online-manage"]){const button=document.getElementById(id);if(button){button.disabled=!enabled;button.title=enabled?"":"Set an access token in Settings to browse saved records.";}}for(const id of ["saved-track-action","info-view-action"]){const action=document.getElementById(id);if(!action)continue;const option=Array.from(action.options).find(o=>o.value==="export-online");const select=document.getElementById({"saved-track-action":"track-saved-select","info-view-action":"info-view-select"}[id]);if(option){option.disabled=!enabled||!select||select.disabled||!select.options.length;option.title=enabled?"":"Set an access token in Settings to save.";}}const preference=document.getElementById("default-online-save");if(preference){preference.disabled=!enabled;preference.checked=readDefaultOnlineSave();}const moving=document.querySelector(".waypoint-move-online input");if(moving){moving.disabled=!enabled;if(!enabled)moving.checked=false;}globalThis.refreshWaypointInfoSavedStatus?.();}
+// Refresh control availability independently of requesting another saved-copy check.
+function refreshSavedRecordControls(refreshWaypointStatus=true){
+  const api=globalThis.NavigationLibrary,hasToken=!!api?.hasToken(),pending=!!api?.isPending(),enabled=hasToken&&!pending;
+  const unavailable=hasToken?"Another saved-record operation is in progress.":"Set an access token in Settings first.";
+  for(const id of ["track-online-manage","waypoint-online-manage","info-views-online-manage"]){
+    const button=document.getElementById(id);if(button){button.disabled=!enabled;button.title=enabled?"":unavailable;}
+  }
+  for(const [id,selectId] of [["saved-track-action","track-saved-select"],["info-view-action","info-view-select"]]){
+    const action=document.getElementById(id);if(!action)continue;
+    const option=Array.from(action.options).find(o=>o.value==="export-online"),select=document.getElementById(selectId);
+    if(option){option.disabled=!enabled||!select||select.disabled||!select.options.length;option.title=enabled?"":unavailable;}
+  }
+  const set=document.getElementById("online-token-set"),clear=document.getElementById("online-token-clear"),status=document.getElementById("online-token-status");
+  if(set)set.disabled=pending;if(clear)clear.disabled=!hasToken||pending;
+  if(status)status.textContent=hasToken?"Access token set for this session":"No access token set";
+  const preference=document.getElementById("default-online-save");if(preference){preference.disabled=!enabled;preference.checked=readDefaultOnlineSave();}
+  const moving=document.querySelector(".waypoint-move-online input");if(moving){moving.disabled=!enabled;if(!enabled)moving.checked=false;}
+  if(refreshWaypointStatus)globalThis.refreshWaypointInfoSavedStatus?.();
+}
 
 // Library credentials are independent of all local navigation data.
 function bindOnlineLibrarySettings() {
@@ -2028,11 +2046,7 @@ function bindOnlineLibrarySettings() {
   const preference=document.getElementById("default-online-save");
   preference.checked=readDefaultOnlineSave();
   preference.addEventListener("change",()=>{if(!canUseSavedRecords()){preference.checked=readDefaultOnlineSave();return;}if(!writeDefaultOnlineSave(preference.checked)){preference.checked=readDefaultOnlineSave();status.textContent="Could not retain Save by default preference";}});
-  const redraw=()=>{
-    status.textContent=api.hasToken()?"Access token set for this session":"No access token set";
-    set.disabled=api.isPending(); clear.disabled=!api.hasToken() || api.isPending();
-    refreshSavedRecordControls();
-  };
+  const redraw=()=>refreshSavedRecordControls();
   set.addEventListener("click",async()=>{
     if(api.isPending())return;
     const response=await gpsDialog({title:"Access token",input:"password",
@@ -2046,7 +2060,8 @@ function bindOnlineLibrarySettings() {
     const pane=document.getElementById("info-pane-general-settings");if(pane)pane.open=true;
   });
   clear.addEventListener("click",()=>{api.signOut();redraw();});
-  redraw();
+  // Waypoint binding already requested its initial status; do not restart it.
+  refreshSavedRecordControls(false);
 }
 
 // Info is the sole Saved Views interface; existing storage and navigation functions remain.

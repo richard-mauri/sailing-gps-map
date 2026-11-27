@@ -251,7 +251,9 @@
       if(!canUseSavedRecords()){savedStatus.textContent="Saved records are busy. Reopen to check.";return;}
       checking=true;
       try{
-        const result=await checkWaypointSavedCopy(w,current);
+        const pendingCheck=checkWaypointSavedCopy(w,current);
+        refreshSavedRecordControls(false);
+        const result=await pendingCheck;
         if(!result||!current())return;
         savedStatus.textContent=result.label;
         saveOption.textContent=result.saved?"Already saved":result.action==="replace"?"Update saved copy":"Save";
@@ -260,6 +262,9 @@
         if(current())savedStatus.textContent="Could not check saved copy. Reopen to retry.";
       }finally{
         checking=false;
+        // The transport has released its pending flag. Restore ALL online controls
+        // without requesting another status check (which would loop indefinitely).
+        refreshSavedRecordControls(false);
         if(stillHere()&&section.open&&generation!==version&&selected()&&globalThis.NavigationLibrary?.hasToken())checkSelected();
       }
     }

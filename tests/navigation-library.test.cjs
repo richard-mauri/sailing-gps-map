@@ -160,6 +160,9 @@ test('guest controls and optional saves follow token presence without clearing p
  const c=ctx.controls;const checkbox={};
  for(const mode of ['guest','token','busy','signed out']){hasToken=mode==='token'||mode==='busy';pending=mode==='busy';const enabled=mode==='token';c.refreshSavedRecordControls();c.configureSaveAlso(checkbox);for(const id of ['track-online-manage','waypoint-online-manage','info-views-online-manage','default-online-save'])assert.equal(elements[id].disabled,!enabled);for(const id of ['saved-track-action','info-view-action']){assert.equal(elements[id].options[0].disabled,!enabled);assert.equal(elements[id].options[1].disabled,false);}assert.equal(checkbox.disabled,!enabled);assert.equal(checkbox.checked,enabled);assert.equal(elements['default-online-save'].checked,true);}
  assert.equal(values.get('gpsDefaultOnlineSave'),'true');assert.equal(moving.checked,false);
+ let statusChecks=0;ctx.refreshWaypointInfoSavedStatus=()=>statusChecks++;
+ c.refreshSavedRecordControls(false);assert.equal(statusChecks,0);
+ c.refreshSavedRecordControls();assert.equal(statusChecks,1);
 });
 
 test('guest transport rejects every private operation locally and rejected tokens clear across types',async()=>{
