@@ -4,7 +4,7 @@ Owner NEXT authorized implementation on feature/issue-54-navigation-json, target
 
 Implemented browser/Worker native JSON waypoint and track contracts, category-derived appearance, no executable GPX adapters, strict validation, stable waypoint identity in equality and owner-scoped duplicate identity metadata, exact-byte integrity and cache revision changes. Existing local JSON with symbol remains readable and is not automatically rewritten; newly created/edited records omit symbol. Saved views remain unchanged. Public map services and authorization configuration untouched.
 
-Work in progress: update regression tests and documentation; exact-head CI and Mac/iPhone acceptance outstanding. Worker and Pages must be coordinated after owner removes legacy remote GPX records; no production data/configuration changes or deployment authorized. No merge/release/tag/issue close. Refs #54.
+Regression fixtures converted to JSON, including wrong type, unsupported XML, identity conflict, exact-byte and owner-isolation coverage. Initial source-only head a1c96f2 failed CI (expected stale GPX fixtures); next head ee41adf failed both runs 46031273035/46031262847 on a remaining obsolete map-library CSS assertion. Corrected that assertion and restored shared Info styles while removing dead file-picker rules. Current docs and exact-head CI, Mac/iPhone acceptance outstanding. Worker and Pages must be coordinated after owner removes legacy remote GPX records; no production data/configuration changes or deployment authorized. No merge/release/tag/issue close. Refs #54.
 
 ## Previous integration baseline
 
