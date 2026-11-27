@@ -10,7 +10,7 @@ const appSource = fs.readFileSync(path.join(__dirname, '../assets/js/app.js'), '
 
 // Exercise the actual view-state functions and listener in app.js with a
 // minimal Leaflet/storage harness; no browser, npm packages or map data needed.
-function harness(raw) {
+function harness(raw, dialog) {
   const events = new Map();
   const items = new Map();
   if (raw !== undefined) items.set('savedMapView', raw);
@@ -47,10 +47,10 @@ function harness(raw) {
   const context = {
     L: {Browser: {mobile: false}, map() { return map; }},
     localforage: {createInstance() { return {}; }},
-    localStorage, TextEncoder, NavigationLibrary:require('../assets/js/navigation-library.js')
+    localStorage, TextEncoder, Swal:{fire:dialog}, NavigationLibrary:require('../assets/js/navigation-library.js')
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
+    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, readGpsAcquisitionPreference, setGpsAcquisition, startGpsOnStartup, prepareBullseyeTap, gpsAcquisitionSettingState, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, stopTrackFromInfo, startTrackFromControl, recordingControlState, bindBullseyeRecordingShortcut, confirmTrackShortcut, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -122,6 +122,60 @@ test('default follow mode is edge and persists independently of saved map view',
   assert.equal(items.has('savedMapView'), false);
 });
 
+test("GPS defaults on at startup without recording, honors follow Off and remembers explicit Off",()=>{
+  const {api,events,items,map}=harness();
+  let starts=0,stops=0;
+  const control={_event:null,start(){starts++;events.get("locateactivate")();},stop(){stops++;events.get("locatedeactivate")();}};
+  api.setGpsFollowMode("off");
+  assert.equal(api.gpsAcquisitionSettingState().enabled,true);
+  assert.equal(api.startGpsOnStartup(control),true);
+  assert.equal(starts,1);
+  assert.equal(api.recordingControlState().label,"Start");
+  assert.equal(items.has("gpsTrackDraft"),false);
+  api.handleGpsPosition({lat:38,lng:-121});assert.equal(map.pans.length,0);
+  assert.equal(api.startGpsOnStartup(control),false);assert.equal(starts,1);
+  assert.equal(api.setGpsAcquisition(false,control),true);assert.equal(stops,1);
+  assert.equal(items.get("gpsAcquisitionEnabled"),"false");
+  assert.equal(api.readGpsAcquisitionPreference(),false);
+  assert.equal(api.gpsAcquisitionSettingState().enabled,false);
+  assert.equal(api.prepareBullseyeTap(control),true);
+  assert.equal(starts,2);assert.equal(items.get("gpsAcquisitionEnabled"),"true");
+  assert.equal(api.prepareBullseyeTap(control),true,"acquiring tap must not reach plugin toggle-off");
+  assert.equal(stops,1);assert.equal(starts,2);
+  control._event={latlng:{lat:38,lng:-121}};
+  assert.equal(api.prepareBullseyeTap(control),false,"normal cached recenter stays with plugin");
+  api.startTrackFromControl(()=>assert.fail("active watch reused"));
+  assert.equal(api.gpsAcquisitionSettingState().disabled,true);
+  assert.equal(api.setGpsAcquisition(false,control),false);assert.equal(stops,1);
+  api.stopTrackFromInfo();
+  assert.equal(api.gpsAcquisitionSettingState().disabled,false);
+  assert.equal(api.setGpsAcquisition(false,control),true);assert.equal(stops,2);
+});
+
+test("startup respects saved Off, never retries permission failure automatically, and recording stays explicit",()=>{
+  const {api,events,items}=harness();
+  const control={start(){events.get("locateactivate")();},stop(){events.get("locatedeactivate")();}};
+  api.setGpsAcquisition(false,control);
+  assert.equal(api.startGpsOnStartup(control),false);
+  assert.equal(api.gpsBullseyeState(),"inactive");
+  api.setGpsAcquisition(true,control);events.get("locatedeactivate")();
+  assert.equal(api.gpsAcquisitionSettingState().enabled,true);
+  assert.match(api.gpsAcquisitionSettingState().status,/unavailable/);
+  assert.equal(api.startGpsOnStartup(control),false);
+  assert.equal(api.recordingControlState().label,"Start");
+  assert.equal(items.has("gpsTrackDraft"),false);
+  assert.match(appSource,/\.finally\(\(\) => startGpsOnStartup\(controls\.locateCtrl\)\)/);
+});
+
+test("acquiring bullseye clicks are consumed before LocateControl can stop",()=>{
+  const {api}=harness();
+  const handlers={};let taps=0,shortcuts=0,now=1000;
+  api.bindBullseyeRecordingShortcut({addEventListener(type,fn){handlers[type]=fn;}},()=>{taps++;return true;},()=>shortcuts++,()=>now);
+  const click=()=>{const e={detail:1,preventDefault(){this.prevented=true;},stopImmediatePropagation(){this.stopped=true;}};handlers.click(e);return e;};
+  assert.equal(click().stopped,true);now+=200;assert.equal(click().stopped,true);
+  assert.equal(taps,1);assert.equal(shortcuts,1);
+});
+
 test('edge following pans only near 10% inset; no zoom changes', () => {
   const {map, events, api} = harness();
   api.setGpsFollowMode('edge');
@@ -163,7 +217,7 @@ test('GPS library is not allowed to auto-recenter; locates remain active', () =>
   assert.match(locateConfig, /inView:\s*"setView"/);
   assert.match(locateConfig, /outOfView:\s*"setView"/);
   assert.doesNotMatch(locateConfig, /setView:\s*"untilPan"/);
-  assert.match(appSource, /controls\.locateCtrl\._link\.addEventListener\("click"/);
+  assert.match(appSource, /bindBullseyeRecordingShortcut\(controls\.locateCtrl\._link/);
   assert.doesNotMatch(appSource, /map\.setMaxBounds\(/);
   assert.doesNotMatch(appSource, /_isOutsideMapBounds\s*=\s*function/);
 });
@@ -439,7 +493,7 @@ test('bullseye status updates class, tooltips and accessible label without extra
   assert.match(css, /background-color:\s*#c62828/);
   assert.match(css, /content:\s*"Ⅱ"/);
   assert.match(appSource, /map\.on\("locatedeactivate"/);
-  assert.match(appSource, /controls\.locateCtrl\._link\.addEventListener\("click"/);
+  assert.match(appSource, /bindBullseyeRecordingShortcut\(controls\.locateCtrl\._link/);
 });
 
 test('bottom GPS strip formats geographic coordinates and converts m/s to mph', () => {
@@ -539,16 +593,139 @@ test('track rejects invalid fixes and handles localStorage failure without losin
 });
 
 test('Info manages track Start Stop Save; REC indicator only when recording', () => {
-  assert.match(appSource, /id="track-start"/);
-  assert.match(appSource, /id="track-stop"/);
+  assert.match(appSource, /id="track-toggle">Start<\/button>/);
+  assert.match(appSource, /id="recording-recovery" hidden/);
   assert.match(appSource, /id="track-save"/);
-  assert.match(appSource, /bindAction\(start,/);
-  assert.match(appSource, /bindAction\(stop,/);
-  assert.match(appSource, /bindAction\(save,/);
+  assert.match(appSource, /toggle\.addEventListener\("click"/);
+  assert.match(appSource, /redrawTrack\(stopTrackFromInfo\(\)\)/);
+  assert.match(appSource, /save\.addEventListener\("click"/);
   assert.match(appSource, /rec\.hidden = trackState !== "recording"/);
   assert.match(appSource, /trackPolyline = L\.polyline/);
   assert.match(appSource, /restoreTrackDraft\(\)/);
   assert.doesNotMatch(appSource, /navigator\.geolocation\.watchPosition/);
+});
+
+test("Start activates GPS once, panning continues fixes, Stop leaves GPS active and recovery controls are conditional",()=>{
+  const {api,events,items}=harness();
+  let activations=0;
+  const activate=()=>{activations++;events.get("locateactivate")();};
+  assert.deepEqual(JSON.parse(JSON.stringify(api.recordingControlState())),{label:"Start",recovery:false,disabled:false});
+  assert.equal(api.startTrackFromControl(activate),true);
+  assert.equal(activations,1);
+  assert.equal(api.recordingControlState().label,"Stop");
+  assert.equal(api.recordingControlState().recovery,false);
+  events.get("locationfound")({latlng:{lat:38,lng:-121}});
+  events.get("dragstart")();
+  assert.equal(api.gpsBullseyeState(),"suspended");
+  events.get("locationfound")({latlng:{lat:38.01,lng:-121}});
+  assert.equal(api.readTrackDraft().length,2);
+  assert.match(api.trackStatusText(),/^Recording/);
+  assert.ok(api.stopTrackFromInfo());
+  assert.notEqual(api.gpsBullseyeState(),"inactive");
+  assert.equal(api.recordingControlState().label,"Start");
+  assert.equal(api.startTrackFromControl(activate),true);
+  assert.equal(activations,1);
+  events.get("locationfound")({latlng:{lat:38.02,lng:-121}});
+  events.get("locatedeactivate")();
+  assert.equal(api.recordingControlState().recovery,true);
+  assert.equal(api.recordingControlState().disabled,true);
+  assert.equal(api.startTrackFromControl(activate),false);
+  assert.equal(activations,1);
+  assert.equal(api.discardGpsTrack(),true);
+  assert.equal(api.recordingControlState().recovery,false);
+  assert.match(appSource,/activateRecordingGps = \(\) => setGpsAcquisition\(true, controls\.locateCtrl\)/);
+  assert.match(appSource,/recovery\.hidden = !state\.recovery/);
+});
+
+test("bullseye double tap consumes second click without delaying single or keyboard clicks",()=>{
+  const {api}=harness();
+  let now=1000,recenters=0,shortcuts=0;
+  const handlers={};
+  const link={addEventListener(type,fn,capture){assert.equal(capture,true);handlers[type]=fn;}};
+  api.bindBullseyeRecordingShortcut(link,()=>recenters++,()=>shortcuts++,()=>now);
+  const click=(detail=1)=>{const event={detail,preventDefault(){this.prevented=true;},stopImmediatePropagation(){this.stopped=true;}};handlers.click(event);return event;};
+  assert.equal(click().prevented,undefined);assert.equal(recenters,1);
+  now+=250;const second=click();assert.equal(second.prevented,true);assert.equal(second.stopped,true);assert.equal(shortcuts,1);assert.equal(recenters,1);
+  now+=600;click();now+=500;click();assert.equal(recenters,3);assert.equal(shortcuts,1);
+  now+=100;click(0);now+=100;click(0);assert.equal(recenters,5);assert.equal(shortcuts,1);
+  const double={preventDefault(){this.prevented=true;},stopImmediatePropagation(){this.stopped=true;}};handlers.dblclick(double);assert.equal(double.prevented,true);assert.equal(double.stopped,true);assert.equal(shortcuts,1);
+});
+
+test("shortcut confirmation uses suite styling and shared local Start/Stop; cancellation preserves state",async()=>{
+  let confirmed=false,calls=0;
+  const {api,events,items}=harness(undefined,async options=>{
+    calls++;
+    assert.equal(options.buttonsStyling,false);
+    assert.match(options.customClass.popup,/gps-suite-dialog/);
+    assert.match(options.customClass.confirmButton,/gps-dialog-button/);
+    assert.match(options.customClass.cancelButton,/gps-dialog-button/);
+    assert.equal(options.showCancelButton,true);
+    assert.equal(options.focusCancel,true);
+    assert.match(options.title,/^(Start|Stop) track recording\?$/);
+    return {isConfirmed:confirmed};
+  });
+  let starts=0;const activate=()=>{starts++;events.get("locateactivate")();};
+  await api.confirmTrackShortcut(activate);assert.equal(starts,0);assert.equal(api.recordingControlState().label,"Start");
+  confirmed=true;await api.confirmTrackShortcut(activate);assert.equal(starts,1);
+  events.get("locationfound")({latlng:{lat:38,lng:-121}});
+  confirmed=false;await api.confirmTrackShortcut(activate);assert.equal(api.recordingControlState().label,"Stop");assert.ok(items.has("gpsTrackDraft"));
+  confirmed=true;await api.confirmTrackShortcut(activate);assert.equal(api.recordingControlState().label,"Start");assert.equal(api.readSavedTracks().length,1);assert.equal(items.has("gpsTrackDraft"),false);assert.notEqual(api.gpsBullseyeState(),"inactive");
+  assert.equal(starts,1);assert.equal(calls,4);
+});
+
+test("explicit Stop automatically loads locally, selects a unique name and preserves the line", () => {
+  const {api,events,items}=harness(undefined,()=>assert.fail("Stop must not open a dialog"));
+  events.get("locateactivate")();
+  assert.equal(api.startGpsTrack(),true);
+  api.recordGpsTrackFix({latlng:{lat:38,lng:-121}});
+  const first=JSON.parse(items.get("gpsTrackDraft")).points;
+  const base="Track "+new Date(first[0][2]).toISOString().slice(0,19).replace("T"," ")+" UTC";
+  const original={name:base,points:[[37,-121,1000]]};
+  items.set("gpsSavedTracks",JSON.stringify([original,{name:base.toLowerCase()+" (2)",points:[[37,-120,1000]]}]));
+  const name=api.stopTrackFromInfo();
+  assert.equal(name,base+" (3)");
+  const loaded=JSON.parse(items.get("gpsSavedTracks"));
+  assert.deepEqual(loaded[0],original);assert.equal(loaded.length,3);
+  assert.deepEqual(loaded[2],{name,points:first});
+  assert.equal(items.has("gpsTrackDraft"),false);
+  assert.equal(api.isSavedTrackDisplayed(name),true);
+  assert.match(api.trackStatusText(),/Loaded track:/);
+  assert.equal(api.hideGpsTrack(),true);assert.equal(api.showSavedGpsTrack(name),true);
+  assert.equal(api.startGpsTrack(),true);
+  assert.equal(api.stopTrackFromInfo(),null,"zero fixes produce no record");
+  assert.equal(api.readSavedTracks().length,3);
+  assert.equal(api.startGpsTrack(),true);
+  assert.match(appSource,/if \(trackState === "recording"\) redrawTrack\(stopTrackFromInfo\(\)\)/);
+  assert.match(appSource,/const selected = typeof preferredName === "string" && preferredName/);
+  assert.match(appSource,/if \(!save.disabled\) loadStoppedTrack\(\)/);
+  assert.match(appSource,/if \(!discard.disabled\) discardStoppedTrack\(\)/);
+  assert.doesNotMatch(appSource,/title: "Recording stopped"/);
+});
+
+test("automatic local Load fails closed on full, unreadable or blocked storage and retains recovery",()=>{
+  for(const mode of ["full","malformed","read-error","write-error"]){
+    const {api,events,items,localStorage}=harness(undefined,()=>assert.fail("no implicit dialog"));
+    events.get("locateactivate")();
+    api.startGpsTrack();api.recordGpsTrackFix({latlng:{lat:39,lng:-122}});
+    const draft=items.get("gpsTrackDraft");
+    const existing={name:"Existing",points:[[38,-121,1000]]};
+    const raw=mode==="full"?JSON.stringify(Array.from({length:12},(_,i)=>({...existing,name:"Existing "+i}))):mode==="malformed"?"{invalid":JSON.stringify([existing]);
+    items.set("gpsSavedTracks",raw);
+    const get=localStorage.getItem,set=localStorage.setItem;
+    if(mode==="read-error")localStorage.getItem=k=>{if(k==="gpsSavedTracks")throw Error("blocked read");return get(k);};
+    if(mode==="write-error")localStorage.setItem=(k,v)=>{if(k==="gpsSavedTracks")throw Error("blocked write");set(k,v);};
+    assert.equal(api.stopTrackFromInfo(),null);
+    assert.match(api.trackStatusText(),/draft retained/);
+    assert.equal(items.get("gpsTrackDraft"),draft);assert.equal(items.get("gpsSavedTracks"),raw);
+    assert.equal(api.startGpsTrack(),false);
+    assert.ok(api.displayedTrackSummary());
+    api.recordGpsTrackFix({latlng:{lat:40,lng:-123}});assert.equal(items.get("gpsTrackDraft"),draft);
+    localStorage.getItem=get;localStorage.setItem=set;
+    if(mode==="full"||mode==="malformed")items.set("gpsSavedTracks",JSON.stringify([existing]));
+    assert.equal(api.saveGpsTrack("Recovered"),true);
+    assert.equal(items.has("gpsTrackDraft"),false);
+    assert.equal(api.isSavedTrackDisplayed("Recovered"),true);
+  }
 });
 
 test('GPS deactivation stops an active recording without discarding its draft', () => {
@@ -688,13 +865,19 @@ test('stopping with accepted GPS fixes still preserves Save and Discard', () => 
 });
 
 test('Info sample wording and zero-fix Discard visibility reflect the idle state', () => {
-  assert.match(appSource, /discard\.disabled = trackState !== "stopped" \|\| trackPoints\.length === 0/);
+  assert.match(appSource, /recovery:trackState === "stopped" && trackPoints\.length > 0/);
+  assert.match(appSource, /recovery\.hidden = !state\.recovery/);
+  assert.match(appSource, /save\.disabled = discard\.disabled = !state\.recovery/);
+  const {api,events}=harness();
+  events.get("locateactivate")();
+  api.startGpsTrack();api.stopTrackFromInfo();
+  assert.equal(api.recordingControlState().recovery,false);
   assert.match(appSource, /Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground\./);
   assert.doesNotMatch(appSource, /10 m movement or 30 s; fixes with reported accuracy/);
 });
 
 test('Info displays a semantic version rather than an upstream calendar build', () => {
-  assert.match(appSource, /version: "2\.0\.0"/);
+  assert.match(appSource, /version: "2\.1\.0"/);
   assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
   assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
 });
@@ -834,11 +1017,59 @@ test("track JSON preserves recorded fix order, timestamps, name and gap metrics"
   assert.deepEqual(api.savedTrackMetrics(parsed.points),api.savedTrackMetrics(record.points));
   assert.equal(await api.savedTrackToJson({name:"Bad",points:[[200,0,1000]]}),null);
   assert.equal(await api.savedTrackToJson({name:"Empty",points:[]}),null);
-  assert.match(appSource,/id="track-show"/);
+  assert.match(appSource,/<option id="track-show" value="show">Show<\/option>/);
+  assert.match(appSource,/<option id="track-hide" value="hide">Hide<\/option>/);
+  assert.doesNotMatch(appSource,/<button[^>]*id="track-(?:show|hide)"/);
   assert.doesNotMatch(appSource,/id="track-export"/);
-  assert.match(appSource,/showSaved\.disabled = !hasSaved \|\| trackState !== "idle"/);
+  assert.match(appSource,/showSaved\.disabled = !hasSaved \|\| trackState !== "idle" \|\| selectedDisplayed/);
+  assert.match(appSource,/hideSaved\.disabled = !hasSaved \|\| trackState !== "idle" \|\| !selectedDisplayed/);
   assert.match(appSource,/document.getElementById\("track-export-online"\).disabled = !hasSaved/);
   assert.match(appSource,/isSavedTrackDisplayed\(savedSelect\.value\)/);
+});
+
+test("loaded-track menu Show and Hide are local, selection-specific and draft-safe", () => {
+  const start = appSource.indexOf('        const selectedDisplayed = hasSaved');
+  const end = appSource.indexOf('        selectedSummary.textContent', start);
+  assert.ok(start >= 0 && end > start);
+  const listenerStart = appSource.indexOf('      const actionHandlers = new Map();',end);
+  const listenerEnd = appSource.indexOf('      bindAction(document.getElementById("track-export-online")', listenerStart);
+  assert.ok(listenerStart >= 0 && listenerEnd > listenerStart);
+  let displayed = null, showCalls = 0, hideCalls = 0;
+  const showSaved = {value:"show"}, hideSaved = {value:"hide"}, visibilityStatus = {};
+  const menu = () => ({selectedOptions:[],value:"",addEventListener(type, fn) {assert.equal(type,"change");this.change=fn;}});
+  const action = menu(), recording = menu(), savedSelect = {value:"Trip",addEventListener(type,fn){this.change=fn;}};
+  const ctx = {hasSaved:true,trackState:"idle",showSaved,hideSaved,visibilityStatus,savedSelect,
+    document:{getElementById:id=>id==="recording-action"?recording:action},
+    isSavedTrackDisplayed:name=>name===displayed,
+    showSavedGpsTrack:name=>{displayed=name;showCalls++;},
+    hideGpsTrack:()=>{displayed=null;hideCalls++;}};
+  ctx.redrawTrack=()=>vm.runInNewContext("(()=>{"+appSource.slice(start,end)+"})()",ctx);
+  vm.runInNewContext(appSource.slice(listenerStart,listenerEnd),ctx);
+  function choose(option){action.selectedOptions=[option];action.value=option.value;action.change();assert.equal(action.value,"");}
+  // No token, network API or NavigationLibrary is available to these local actions.
+  ctx.redrawTrack();
+  assert.equal(showSaved.disabled,false);assert.equal(hideSaved.disabled,true);
+  assert.equal(visibilityStatus.hidden,true);
+  choose(hideSaved);assert.equal(hideCalls,0);
+  choose(showSaved);assert.equal(displayed,"Trip");assert.equal(showSaved.disabled,true);assert.equal(hideSaved.disabled,false);
+  choose(showSaved);assert.equal(showCalls,1);
+  savedSelect.value="Other";savedSelect.change();
+  assert.equal(showSaved.disabled,false);assert.equal(hideSaved.disabled,true);
+  choose(hideSaved);assert.equal(displayed,"Trip");
+  choose(showSaved);assert.equal(displayed,"Other");assert.equal(showCalls,2);
+  choose(hideSaved);assert.equal(displayed,null);assert.equal(hideCalls,1);
+  assert.equal(showSaved.disabled,false);assert.equal(hideSaved.disabled,true);
+  choose(showSaved);assert.equal(showCalls,3);
+  for(const state of ["recording","stopped"]){
+    ctx.trackState=state;ctx.redrawTrack();
+    assert.equal(showSaved.disabled,true);assert.equal(hideSaved.disabled,true);
+    assert.equal(visibilityStatus.hidden,false);
+    assert.match(visibilityStatus.textContent,state==="recording"?/Stop recording to load/:/Load or Discard/);
+    choose(showSaved);choose(hideSaved);assert.equal(showCalls,3);assert.equal(hideCalls,1);
+  }
+  ctx.trackState="idle";ctx.hasSaved=false;ctx.redrawTrack();
+  assert.equal(showSaved.disabled,true);assert.equal(hideSaved.disabled,true);assert.equal(visibilityStatus.hidden,true);
+  choose(showSaved);choose(hideSaved);assert.equal(showCalls,3);assert.equal(hideCalls,1);
 });
 
 test('shown saved track displays total statute miles and duration', () => {
@@ -911,7 +1142,8 @@ test('Track-up smooths course across north by the shortest angular path', () => 
   assert.ok(Math.abs(map.bearing - 0.4) < 1e-8);
 });
 test('compact selectors preserve disabled-action guard and offline rotation loading', () => {
-  assert.match(appSource,/id="recording-action"/);
+  assert.doesNotMatch(appSource,/id="recording-action"/);
+  assert.match(appSource,/id="track-toggle"/);
   assert.match(appSource,/id="saved-track-action"/);
   assert.match(appSource,/if \(option && !option\.disabled\) actionHandlers\.get\(option\)\?\.\(\)/);
   const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
@@ -1067,7 +1299,7 @@ test("Info has five independent initially collapsed sections and nested panes re
   assert.equal(stack.length,0);
   assert.deepEqual(sections,["info-section-maps","info-section-tracks","info-section-waypoints","info-section-views","info-section-settings"]);
   assert.deepEqual(panes,[["info-section-tracks","info-section-recording"],["info-section-tracks","info-pane-saved-tracks"],["info-section-settings","info-section-gps"],["info-section-settings","info-pane-general-settings"]]);
-  const expected={"info-section-maps":["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],"info-section-gps":["gpsFollowMode","map-orientation"],"info-section-recording":["track-status","recording-action","track-start","track-stop","track-save","track-discard","recording-wake-status","pocket-mode-enter"],"info-pane-saved-tracks":["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],"info-section-waypoints":["waypoint-filter","waypoint-select","waypoint-action","waypoint-online-manage"],"info-section-views":["info-view-select","info-view-action","info-views-online-manage","info-views-result"],"info-pane-general-settings":["wakelockCheckbox","waypoint-auto-show","default-online-save","online-token-set","online-token-clear","reset-instrument-position"]};
+  const expected={"info-section-maps":["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],"info-section-gps":["gps-acquisition","gps-acquisition-status","gpsFollowMode","map-orientation"],"info-section-recording":["track-status","track-toggle","recording-recovery","track-save","track-discard","recording-wake-status","pocket-mode-enter"],"info-pane-saved-tracks":["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],"info-section-waypoints":["waypoint-filter","waypoint-select","waypoint-action","waypoint-online-manage"],"info-section-views":["info-view-select","info-view-action","info-views-online-manage","info-views-result"],"info-pane-general-settings":["wakelockCheckbox","waypoint-auto-show","default-online-save","online-token-set","online-token-clear","reset-instrument-position"]};
   for(const [pane,ids] of Object.entries(expected)) for(const id of ids) assert.ok(bodies[pane].includes('id="'+id+'"'),id);
   assert.doesNotMatch(bodies["info-section-recording"],/Records are collected/);
   assert.match(info,/<button type="button" id="recording-help-open"[^>]*aria-haspopup="dialog"/);
@@ -1358,7 +1590,12 @@ test('Saved Views accepts imports beyond eight and enforces 100 without eviction
 });
 
 test("navigation collection selectors explicitly identify local records",()=>{
- for(const [id,label] of [["track-saved-select","Loaded tracks"],["waypoint-select","Loaded waypoints"],["info-view-select","Loaded views"]])assert.ok(appSource.includes('<label for="'+id+'">'+label+'</label>'));
+ assert.match(appSource,/<details class="info-pane" id="info-pane-saved-tracks"><summary>Loaded Tracks<\/summary>/);
+ assert.match(appSource,/<select id="track-saved-select" aria-label="Select a loaded track">/);
+ assert.doesNotMatch(appSource,/<label for="track-saved-select">/);
+ const menu=appSource.match(/<select id="saved-track-action"[^>]*>([\s\S]*?)<\/select>/)[1];
+ assert.deepEqual(Array.from(menu.matchAll(/<option[^>]*>([^<]+)<\/option>/g),m=>m[1]),["Loaded track actions","Show","Hide","Save","Remove"]);
+ for(const [id,label] of [["waypoint-select","Loaded waypoints"],["info-view-select","Loaded views"]])assert.ok(appSource.includes('<label for="'+id+'">'+label+'</label>'));
 });
 
 
