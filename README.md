@@ -126,3 +126,6 @@ Current UI vocabulary (supersedes earlier terminology): Load creates or updates 
 Guest UI: Browse saved and Save are disabled without a session token; Save also and Save by default are unavailable. The saved default preference is retained on sign-out. Local actions and public maps are unchanged. A token entered is not proof of authentication; the Worker verifies every private request.
 
 Large Speed's existing grip has a larger 44px touch target inside the panel without increasing its visual height. The movable instrument avoids bottom-right map attribution when their footprints intersect (above preferred, left fallback in short viewports). Reset restores the native anchor subject to this avoidance; no preference is written merely to avoid a credit.
+
+### Online waypoint browsing
+Info → Waypoints → Browse online waypoints displays temporary online markers for up to four available categories within the current chart area. Select Load waypoint on one marker to keep it locally for offline use. No token is required to browse or load; remote Save remains separate. Zoom in if the area or result count is too large. Stop browsing removes temporary markers, not loaded records. Internet required; marine categories unavailable. Data sources and licenses linked on chart; locations, access and hours unverified.

@@ -20,6 +20,7 @@
       marker.on("click", () => inspect(w.id));
       marker.addTo(group);
     }
+    window.dispatchEvent(new Event("gps-loaded-waypoints-changed"));
   };
   const report = text => gpsDialog({icon: "warning", title: "Waypoints", text});
   function reload() { state = W.read(localStorage); filter = W.readFilter(localStorage); refresh(); }
@@ -414,5 +415,6 @@
     if (event.key === W.KEY || event.key === W.FILTER_KEY) reload();
   });
   globalThis.bindWaypointInfo = bindInfo;
+  globalThis.refreshLoadedWaypoints = reload;
   refresh();
 })();
