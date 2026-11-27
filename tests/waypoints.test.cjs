@@ -207,11 +207,17 @@ test("waypoint names are editable only at creation and preserved during edits",a
   const dialogSource=app.slice(app.indexOf("function gpsDialog("),app.indexOf("const app ="));
   const s=storage(); const button={disabled:false}; let listener;
   const name={value:"",addEventListener(event,fn){assert.equal(event,"input");listener=fn;}};
-  const inputs={"#wp-name":name,"#wp-coordinates":{},"#wp-category":{add(){}},"#wp-notes":{},"#wp-save-online":{checked:false},"#wp-lat":{},"#wp-lon":{}};
+  const options=[];
+  const inputs={"#wp-name":name,"#wp-coordinates":{},"#wp-category":{add(option){options.push(option);}},"#wp-notes":{},"#wp-save-online":{checked:false},"#wp-lat":{},"#wp-lon":{}};
   let editing=false;
-  const ctx={W,defaultOnlineSave:()=>false,canUseSavedRecords:()=>false,configureSaveAlso(input){input.checked=false;input.disabled=true;},localStorage:s,state:W.read(s),filter:[],refresh(){},report(){},reload(){ctx.state=W.read(s);},Option:function(){},
+  const ctx={W,defaultOnlineSave:()=>false,canUseSavedRecords:()=>false,configureSaveAlso(input){input.checked=false;input.disabled=true;},localStorage:s,state:W.read(s),filter:[],refresh(){},report(){},reload(){ctx.state=W.read(s);},Option:function(label,value){this.label=label;this.value=value;},
     Swal:{getPopup(){return {querySelector:k=>inputs[k]};},showValidationMessage(){},getConfirmButton(){return button;},async fire(opts){
-      opts.didOpen();assert.equal(button.disabled,!editing);assert.equal(name.readOnly,editing);
+      options.length=0;opts.didOpen();assert.equal(button.disabled,!editing);assert.equal(name.readOnly,editing);
+      const expected=Object.entries(W.categories).sort(([,a],[,b])=>a.label.localeCompare(b.label,"en"));
+      assert.equal(options.length,15);
+      assert.deepEqual(options.map(o=>o.value),expected.map(([key])=>key));
+      assert.deepEqual(options.map(o=>o.label),expected.map(([,cat])=>cat.icon+"  "+cat.label));
+      assert.equal(inputs["#wp-category"].value,editing?"anchorage":"general");
       if(!editing){for(const [value,disabled] of [["  ",true],["Anchor",false],["",true],["Renamed",false]]){name.value=value;listener();assert.equal(button.disabled,disabled);}return {isConfirmed:false};}
       name.value="Attempted rename";listener();assert.equal(button.disabled,false);
       inputs["#wp-lat"].value="";assert.equal(opts.preConfirm(),false);

@@ -74,7 +74,7 @@
         syncSave();
         popup.querySelector("#wp-notes").value = existing?.notes || "";
         const select = popup.querySelector("#wp-category");
-        for (const [key, cat] of Object.entries(W.categories).sort(([,a],[,b])=>a.label.localeCompare(b.label,"en"))) select.add(new Option(cat.label, key));
+        for (const [key, cat] of Object.entries(W.categories).sort(([,a],[,b])=>a.label.localeCompare(b.label,"en"))) select.add(new Option(cat.icon + "  " + cat.label, key));
         select.value = existing?.category || "general";
       },
       preConfirm: () => {
