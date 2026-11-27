@@ -189,7 +189,9 @@ test("new waypoint editor reveals category only after successful create, not can
 test("visibility uses one native checkbox per category and no all/none dropdown", () => {
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
-  assert.match(app,/class="info-pane info-category-picker" id="info-pane-waypoint-visibility">\s*<summary>Show on chart <span id="waypoint-filter-summary"><\/span><\/summary>\s*<div id="waypoint-filter"/);
+  assert.match(app,/id="waypoint-filter-open" aria-haspopup="dialog"/);
+  assert.match(app,/<dialog[^>]*id="waypoint-filter-dialog"[^>]*>[\s\S]*?id="waypoint-filter-search"[\s\S]*?id="waypoint-filter"[\s\S]*?id="waypoint-filter-done"[\s\S]*?<\/dialog>/);
+  assert.doesNotMatch(app,/info-pane-waypoint-visibility/);
   assert.doesNotMatch(app,/<select id="waypoint-filter"/);
   assert.equal(Object.keys(W.categories).length,5);
   assert.match(ui,/Object.entries\(W.categories\).map/);
@@ -316,7 +318,7 @@ test("category checkbox changes persist independently and roll back on failed st
  const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
  const s=storage({[W.FILTER_KEY]:"general"});
  const node=()=>({value:"",children:[],options:[],append(...v){this.children.push(...v);},replaceChildren(){this.children=[];this.options=[];},add(v){this.options.push(v);}});
- const ids=["waypoint-select","waypoint-filter","waypoint-action","waypoint-status","waypoint-online-manage","info-section-waypoints","waypoint-filter-summary","waypoint-visibility-status","waypoint-save-status"];
+ const ids=["waypoint-select","waypoint-filter","waypoint-action","waypoint-status","waypoint-online-manage","info-section-waypoints","waypoint-filter-summary","waypoint-visibility-status","waypoint-save-status","waypoint-filter-dialog","waypoint-filter-open","waypoint-filter-done","waypoint-filter-search","waypoint-filter-count","waypoint-filter-empty","waypoint-filter-title"];
  const nodes=Object.fromEntries(ids.map(k=>[k,node()]));nodes["waypoint-action"].options=[{value:"export-online"}];nodes["info-section-waypoints"].open=false;
  let renders=0;
  const ctx={W,localStorage:s,state:W.read(s),filter:W.readFilter(s),document:{getElementById:k=>nodes[k],createElement:node},Option:function(label,value){this.label=label;this.value=value;},reload(){},refresh(){renders++;},canUseSavedRecords:()=>false,setFilter(value){const next=W.saveFilter(s,value);if(!next.ok)return false;ctx.filter=next.filter;ctx.refresh();return true;},report(){}};
@@ -337,7 +339,7 @@ test("loaded waypoint saved status follows selection, preserves local actions an
  const first=record("first",{name:"First"}),second=record("second",{name:"Second"});
  const s=storage({[W.KEY]:JSON.stringify({version:1,records:[first,second]})});
  const node=()=>({value:"",children:[],options:[],append(...v){this.children.push(...v);},replaceChildren(){this.children=[];this.options=[];},add(v){this.options.push(v);if(!this.value)this.value=v.value;}});
- const ids=["waypoint-select","waypoint-filter","waypoint-action","waypoint-status","waypoint-online-manage","info-section-waypoints","waypoint-filter-summary","waypoint-visibility-status","waypoint-save-status"];
+ const ids=["waypoint-select","waypoint-filter","waypoint-action","waypoint-status","waypoint-online-manage","info-section-waypoints","waypoint-filter-summary","waypoint-visibility-status","waypoint-save-status","waypoint-filter-dialog","waypoint-filter-open","waypoint-filter-done","waypoint-filter-search","waypoint-filter-count","waypoint-filter-empty","waypoint-filter-title"];
  const nodes=Object.fromEntries(ids.map(k=>[k,node()]));
  const save={value:"export-online"},inspect={value:"inspect"};nodes["waypoint-action"].options=[save,inspect];
  let token=true,resolveFirst,lists=0,fail=false,busy=false,reads=[],written=[];
@@ -370,7 +372,7 @@ test("cancel Browse and reopen Info restores all authenticated controls after wa
  const w=record("home",{name:"HOME"}),s=storage({[W.KEY]:JSON.stringify({version:1,records:[w]})});
  const meta={id:"remote",name:w.name,createdAt:time,waypointId:w.id};
  const node=()=>({value:"",children:[],options:[],append(...v){this.children.push(...v);},replaceChildren(){this.children=[];this.options=[];this.value="";},add(v){this.options.push(v);if(!this.value)this.value=v.value;}});
- const ids=["waypoint-select","waypoint-filter","waypoint-action","waypoint-status","waypoint-online-manage","info-section-waypoints","waypoint-filter-summary","waypoint-visibility-status","waypoint-save-status","track-online-manage","info-views-online-manage","online-token-set","online-token-clear","online-token-status","default-online-save"];
+ const ids=["waypoint-select","waypoint-filter","waypoint-action","waypoint-status","waypoint-online-manage","info-section-waypoints","waypoint-filter-summary","waypoint-visibility-status","waypoint-save-status","waypoint-filter-dialog","waypoint-filter-open","waypoint-filter-done","waypoint-filter-search","waypoint-filter-count","waypoint-filter-empty","waypoint-filter-title","track-online-manage","info-views-online-manage","online-token-set","online-token-clear","online-token-status","default-online-save"];
  let nodes={},busy=false,lists=0,release,dialogs=0,reopened=0,reads=0;
  const reset=()=>{nodes=Object.fromEntries(ids.map(k=>[k,node()]));nodes["waypoint-action"].options=[{value:"export-online"}];nodes["info-section-waypoints"].open=true;};
  const online={hasToken:()=>true,isPending:()=>busy,async listRecords(){busy=true;try{lists++;if(lists===2)await new Promise(resolve=>{release=resolve;});return [meta];}finally{busy=false;}},async getRecord(){reads++;return W.toJson(w);}};
@@ -385,4 +387,33 @@ test("cancel Browse and reopen Info restores all authenticated controls after wa
  for(const id of ["waypoint-online-manage","track-online-manage","info-views-online-manage","online-token-set","online-token-clear","default-online-save"])assert.equal(nodes[id].disabled,false,id);
  assert.equal(nodes["waypoint-online-manage"].title,"");assert.equal(reads,1);assert.equal(lists,2);
  assert.equal(nodes["waypoint-action"].options[0].disabled,true);
+});
+
+test("compact category picker handles 24 categories, search, persistent selections and close without rebuilding Info",()=>{
+ const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+ const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+ const categories=Object.fromEntries(Array.from({length:24},(_,i)=>["c"+i,{label:"Category "+String(i+1).padStart(2,"0")}]));
+ let stored=["c0","c23"],focus="",opened=0,closed=0;
+ const node=()=>({value:"",children:[],options:[],append(...v){this.children.push(...v);},replaceChildren(){this.children=[];this.options=[];},add(v){this.options.push(v);}});
+ const ids=["waypoint-select","waypoint-filter","waypoint-action","waypoint-status","waypoint-online-manage","info-section-waypoints","waypoint-filter-summary","waypoint-visibility-status","waypoint-save-status","waypoint-filter-dialog","waypoint-filter-open","waypoint-filter-done","waypoint-filter-search","waypoint-filter-count","waypoint-filter-empty","waypoint-filter-title"];
+ const nodes=Object.fromEntries(ids.map(k=>[k,node()]));
+ nodes["waypoint-action"].options=[{value:"export-online"}];nodes["info-section-waypoints"].open=false;
+ const dialog=nodes["waypoint-filter-dialog"],search=nodes["waypoint-filter-search"];
+ dialog.showModal=()=>{opened++;dialog.open=true;};dialog.close=()=>{closed++;dialog.open=false;dialog.onclose();};
+ nodes["waypoint-filter-title"].focus=()=>{focus="title";};nodes["waypoint-filter-open"].focus=()=>{focus="opener";};
+ const ctx={W:{...W,categories,readFilter:()=>[...stored]},localStorage:{},state:{ok:true,records:[]},filter:[...stored],document:{getElementById:k=>nodes[k],createElement:node},Option:function(){},reload(){},refresh(){},canUseSavedRecords:()=>false,setFilter(value){stored=Object.keys(categories).filter(k=>value.includes(k));ctx.filter=[...stored];return true;}};
+ vm.runInNewContext(ui.slice(ui.indexOf("  function bindInfo("),ui.indexOf("  // Leaflet contextmenu"))+";globalThis.bind=bindInfo;",ctx);
+ ctx.bind();assert.equal(search.hidden,false);assert.equal(nodes["waypoint-filter-summary"].textContent,"2 of 24");
+ nodes["waypoint-filter-open"].onclick();assert.equal(opened,1);assert.equal(focus,"title");
+ const rows=nodes["waypoint-filter"].children;assert.equal(rows.length,24);
+ search.value="24";search.oninput();assert.equal(rows.filter(r=>!r.hidden).length,1);assert.equal(rows[23].children[0].checked,true);
+ rows[23].children[0].checked=false;rows[23].children[0].onchange();assert.deepEqual(stored,["c0"]);
+ assert.equal(nodes["waypoint-filter-count"].textContent,"1 of 24 selected");
+ search.value="not found";search.oninput();assert.equal(nodes["waypoint-filter-empty"].hidden,false);
+ search.value="";search.oninput();assert.equal(rows.filter(r=>!r.hidden).length,24);assert.equal(rows[0].children[0].checked,true);
+ let stopped=false;dialog.onkeydown({stopPropagation(){stopped=true;}});assert.equal(stopped,true);
+ nodes["waypoint-filter-done"].onclick();assert.equal(closed,1);assert.equal(focus,"opener");assert.deepEqual(stored,["c0"]);
+ assert.match(css,/\.info-picker-list\s*\{[^}]*overflow-y:auto/);
+ assert.match(css,/\.info-picker-list label\s*\{[^}]*min-height:44px[^}]*margin:0[^}]*padding:0 4px/);
+ assert.match(css,/\.info-picker-layout\s*\{[^}]*max-height:min\(72dvh/);
 });

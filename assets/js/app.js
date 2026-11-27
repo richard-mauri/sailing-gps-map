@@ -2574,11 +2574,18 @@ function showInfo() {
           </div></details>
           </div></details>
           <details class="info-section" id="info-section-waypoints"><summary>Waypoints</summary><div class="info-section-body">
-            <details class="info-pane info-category-picker" id="info-pane-waypoint-visibility">
-              <summary>Show on chart <span id="waypoint-filter-summary"></span></summary>
-              <div id="waypoint-filter" class="info-checkbox-grid" role="group" aria-label="Visible waypoint categories"></div>
-              <div id="waypoint-visibility-status" class="navigation-result" role="status"></div>
-            </details>
+            <button type="button" class="gps-dialog-button info-picker-open" id="waypoint-filter-open" aria-haspopup="dialog"><span>Show on chart</span><span id="waypoint-filter-summary"></span></button>
+            <dialog class="gps-suite-dialog info-picker-dialog" id="waypoint-filter-dialog" aria-labelledby="waypoint-filter-title">
+              <div class="info-picker-layout">
+                <h2 id="waypoint-filter-title" tabindex="-1">Show on chart</h2>
+                <div id="waypoint-filter-count" class="navigation-result" aria-live="polite"></div>
+                <input type="search" id="waypoint-filter-search" class="info-picker-search" aria-label="Find category" placeholder="Find category" autocomplete="off" hidden>
+                <div id="waypoint-filter" class="info-picker-list" role="group" aria-label="Visible waypoint categories"></div>
+                <div id="waypoint-filter-empty" class="navigation-result" hidden>No matching categories.</div>
+                <div id="waypoint-visibility-status" class="navigation-result" role="status"></div>
+                <button type="button" class="gps-dialog-button" id="waypoint-filter-done">Done</button>
+              </div>
+            </dialog>
             <div class="info-control-group">
               <label for="waypoint-select">Loaded waypoints</label>
               <div id="waypoint-status" role="status"></div>

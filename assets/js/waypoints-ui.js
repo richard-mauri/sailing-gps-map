@@ -229,6 +229,13 @@
     const section = document.getElementById("info-section-waypoints");
     const summary = document.getElementById("waypoint-filter-summary");
     const visibilityStatus = document.getElementById("waypoint-visibility-status");
+    const picker = document.getElementById("waypoint-filter-dialog");
+    const pickerOpen = document.getElementById("waypoint-filter-open");
+    const pickerDone = document.getElementById("waypoint-filter-done");
+    const pickerSearch = document.getElementById("waypoint-filter-search");
+    const pickerCount = document.getElementById("waypoint-filter-count");
+    const pickerEmpty = document.getElementById("waypoint-filter-empty");
+    const pickerTitle = document.getElementById("waypoint-filter-title");
     const savedStatus = document.getElementById("waypoint-save-status");
     const saveOption = Array.from(action.options).find(o=>o.value==="export-online");
     let generation=0, checking=false;
@@ -300,14 +307,39 @@
       const name = document.createElement("span");
       name.textContent = cat.label;
       label.append(input,name); visibility.append(label);
-      return input;
+      return {input,label,searchText:cat.label.toLowerCase()};
     });
     const syncVisibility = () => {
-      for (const box of boxes) box.checked = filter.includes(box.value);
+      for (const {input} of boxes) input.checked = filter.includes(input.value);
       summary.textContent = filter.length + " of " + boxes.length;
+      pickerCount.textContent = filter.length + " of " + boxes.length + " selected";
     };
+    const searchCategories = () => {
+      const query = pickerSearch.value.trim().toLowerCase();
+      let matches=0;
+      for (const row of boxes) {
+        row.label.hidden = !row.searchText.includes(query);
+        if(!row.label.hidden)matches++;
+      }
+      pickerEmpty.hidden=matches!==0;
+      visibility.scrollTop=0;
+    };
+    pickerSearch.hidden=boxes.length<8;
+    pickerSearch.oninput=searchCategories;
+    pickerOpen.onclick=()=>{
+      filter=W.readFilter(localStorage);
+      syncVisibility();
+      pickerSearch.value="";
+      visibilityStatus.textContent="";
+      searchCategories();
+      picker.showModal();
+      pickerTitle.focus();
+    };
+    pickerDone.onclick=()=>picker.close();
+    picker.onclose=()=>pickerOpen.focus();
+    picker.onkeydown=event=>event.stopPropagation();
     syncVisibility();
-    for (const box of boxes) box.onchange = () => {
+    for (const {input:box} of boxes) box.onchange = () => {
       const current = W.readFilter(localStorage);
       const next = box.checked ? [...current,box.value] : current.filter(k => k !== box.value);
       if (!setFilter(next)) {

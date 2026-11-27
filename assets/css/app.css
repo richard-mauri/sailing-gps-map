@@ -588,18 +588,28 @@ th, td {
 .compact-info-popup.suite-ui .info-section-body > [role=status]:empty {display:none;}
 /* Reusable Info layout: separate task groups without changing button styles. */
 .info-control-group {display:grid;gap:var(--info-control-space);min-width:0;border-top:1px solid var(--suite-line);padding-top:var(--info-group-space);}
-.compact-info-popup.suite-ui .info-category-picker {margin:0;}
-.info-category-picker summary span {float:right;color:var(--suite-muted);font-weight:400;}
-.info-category-picker .info-checkbox-grid {padding:4px 10px;max-height:176px;overflow-y:auto;}
-.info-category-picker .navigation-result:not(:empty) {padding:4px 10px 10px;}
-.info-category-picker .navigation-result:empty {display:none;}
 .info-control-group [role=status] {color:var(--suite-muted);font:400 13px/1.4 var(--suite-font);}
 .info-control-group [role=status]:empty {display:none;}
-.info-checkbox-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:2px;}
-.info-checkbox-grid label {display:flex;align-items:center;gap:9px;min-height:44px;min-width:0;cursor:pointer;}
-.info-checkbox-grid input[type=checkbox] {flex:none;width:20px;height:20px;margin:0;accent-color:var(--suite-accent);}
-.info-checkbox-grid input:focus-visible {outline:2px solid var(--suite-accent);outline-offset:3px;}
-@media(max-width:360px){.info-checkbox-grid{grid-template-columns:1fr;}}
+/* Reusable compact picker: one scroll region, no growing Info pane. */
+.compact-info-popup.suite-ui .info-picker-open {display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;}
+.info-picker-open > span:last-child {color:var(--suite-muted);font-weight:400;white-space:nowrap;}
+.compact-info-popup.suite-ui .info-picker-dialog {
+  box-sizing:border-box;width:min(420px,calc(100vw - 28px));max-height:calc(100dvh - 28px);
+  padding:12px;text-align:left;overflow:hidden;color:var(--suite-text);background:var(--suite-bg);
+}
+.info-picker-dialog::backdrop {background:rgba(0,0,0,.55);}
+.info-picker-layout {display:flex;flex-direction:column;gap:8px;max-height:min(72dvh,calc(100dvh - 56px));min-height:0;}
+.info-picker-layout h2 {margin:0;font:700 19px/1.3 var(--suite-font);}
+.info-picker-layout h2:focus {outline:none;}
+.info-picker-list {min-height:0;overflow-y:auto;overscroll-behavior:contain;flex:0 1 auto;padding:0 3px;}
+.info-picker-list label {display:flex;align-items:center;gap:9px;min-height:44px;box-sizing:border-box;margin:0;padding:0 4px;min-width:0;cursor:pointer;}
+.info-picker-list label span {overflow-wrap:anywhere;}
+.info-picker-list input[type=checkbox] {flex:none;width:20px;height:20px;margin:0;accent-color:var(--suite-accent);}
+.info-picker-list input:focus-visible,.info-picker-search:focus-visible {outline:2px solid var(--suite-accent);outline-offset:2px;}
+.info-picker-layout > :not(.info-picker-list) {flex:none;}
+.info-picker-layout > [role=status]:empty {display:none;}
+.info-picker-layout > button {width:100%;}
+
 
 .compact-info-popup.suite-ui .track-saved-manager { gap: 8px; }
 .compact-info-popup.suite-ui .info-setting-row { gap:8px; margin-bottom:8px; }
@@ -678,6 +688,7 @@ th, td {
 }
 .gps-suite-dialog .swal2-input,
 .gps-suite-dialog .swal2-textarea,
+.gps-suite-dialog .info-picker-search,
 .gps-suite-dialog .waypoint-editor input,
 .gps-suite-dialog .waypoint-editor select,
 .gps-suite-dialog .waypoint-editor textarea {
