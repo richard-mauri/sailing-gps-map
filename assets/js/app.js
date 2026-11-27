@@ -2559,7 +2559,7 @@ function showInfo() {
           </div></details>
           </div></details>
           <details class="info-section" id="info-section-waypoints"><summary>Waypoints</summary><div class="info-section-body">
-            <details class="info-pane info-category-picker">
+            <details class="info-pane info-category-picker" id="info-pane-waypoint-visibility">
               <summary>Show on chart <span id="waypoint-filter-summary"></span></summary>
               <div id="waypoint-filter" class="info-checkbox-grid" role="group" aria-label="Visible waypoint categories"></div>
               <div id="waypoint-visibility-status" class="navigation-result" role="status"></div>

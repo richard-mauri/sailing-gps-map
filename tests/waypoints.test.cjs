@@ -189,7 +189,7 @@ test("new waypoint editor reveals category only after successful create, not can
 test("visibility uses one native checkbox per category and no all/none dropdown", () => {
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
-  assert.match(app,/class="info-pane info-category-picker">\s*<summary>Show on chart <span id="waypoint-filter-summary"><\/span><\/summary>\s*<div id="waypoint-filter"/);
+  assert.match(app,/class="info-pane info-category-picker" id="info-pane-waypoint-visibility">\s*<summary>Show on chart <span id="waypoint-filter-summary"><\/span><\/summary>\s*<div id="waypoint-filter"/);
   assert.doesNotMatch(app,/<select id="waypoint-filter"/);
   assert.equal(Object.keys(W.categories).length,5);
   assert.match(ui,/Object.entries\(W.categories\).map/);
@@ -267,7 +267,7 @@ test("single relocation panel supports direct save and cancel without another co
  nodes.length=0;ctx.move(w.id);assert.equal(nodes.find(n=>n.tag==="input").disabled,true);position={lat:39,lng:-122};nodes.find(n=>n.tag==="input").checked=true;await nodes.find(n=>n.textContent==="Load").onclick();assert.equal(saves.length,1);assert.equal(saves[0][2].lat,39);assert.equal(saves[0][3],false);assert.equal(removed,2);
  tokenPresent=true;nodes.length=0;ctx.move(w.id);assert.equal(nodes.find(n=>n.tag==="input").disabled,false);nodes.find(n=>n.tag==="input").checked=true;await nodes.find(n=>n.textContent==="Load").onclick();assert.equal(saves.length,2);assert.equal(saves[1][3],true);assert.equal(removed,3);
  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");assert.equal((css.match(/#save-map-button, \.waypoint-move-panel \{/g)||[]).length,2);
- assert.match(ui,/loaded waypoints/);assert.doesNotMatch(ui,/confirmWaypointMove|Confirm position/);
+ assert.match(ui,/Loaded waypoints/);assert.doesNotMatch(ui,/confirmWaypointMove|Confirm position/);
 });
 
 test("relocation panel shares the final ambient dialog surface without a local override",()=>{
