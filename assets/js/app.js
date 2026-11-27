@@ -14,7 +14,7 @@ function gpsDialog(options) {
 const app = {
   version: "2.0.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.27.26.20"
+  build: "11.27.26.21"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -215,8 +215,8 @@ function updateGpsBullseye() {
     "GPS following suspended — tap to resume and recenter" :
     state === "active" ? "GPS active — tap to recenter" :
       "GPS inactive — tap to activate";
-  link.setAttribute("aria-label", description);
-  link.title = description;
+  link.setAttribute("aria-label", description + "; double-tap for track recording");
+  link.title = description + "; double-click for track recording";
 }
 
 function setGpsFollowMode(mode) {
@@ -545,6 +545,70 @@ function stopGpsTrack() {
   syncScreenWake();
   updateGpsPanel();
   return true;
+}
+
+// Activate the existing Locate control; never create a second GPS watch.
+function startTrackFromControl(activateGps) {
+  if (trackState !== "idle") return false;
+  if (!gpsLocateActive) activateGps();
+  return startGpsTrack();
+}
+
+function recordingControlState() {
+  return {label:trackState === "recording" ? "Stop" : "Start",
+    recovery:trackState === "stopped" && trackPoints.length > 0,
+    disabled:trackState !== "idle" && trackState !== "recording"};
+}
+
+// First click runs the Locate handler immediately; consume only the second.
+function bindBullseyeRecordingShortcut(link, recenter, shortcut, now=()=>Date.now()) {
+  let lastTap = null;
+  link.addEventListener("click", event => {
+    const time = now();
+    if (event.detail > 0 && lastTap !== null && time >= lastTap && time-lastTap <= 400) {
+      lastTap = null;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      shortcut();
+      return;
+    }
+    lastTap = event.detail > 0 ? time : null;
+    recenter();
+  }, true);
+  link.addEventListener("dblclick", event => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+}
+
+let trackShortcutPending = false;
+async function confirmTrackShortcut(activateGps) {
+  if (trackShortcutPending) return;
+  trackShortcutPending = true;
+  try {
+    const before = trackState;
+    if (before === "stopped") {
+      await gpsDialog({icon:"info",title:"Recording needs attention",
+        text:"Open Info → Tracks → Track Recording to Load or Discard the stopped draft."});
+      return;
+    }
+    const stopping = before === "recording";
+    const result = await gpsDialog({
+      title:stopping ? "Stop track recording?" : "Start track recording?",
+      text:stopping ? "Stop and load the completed recording locally." : "Record your movement while GPS is active.",
+      showCancelButton:true, confirmButtonText:stopping ? "Stop" : "Start",
+      cancelButtonText:"Cancel", focusCancel:true
+    });
+    if (!result.isConfirmed || trackState !== before) return;
+    if (stopping) {
+      stopTrackFromInfo();
+      if (trackState === "stopped") await gpsDialog({icon:"warning",text:trackStatusText()});
+    } else if (!startTrackFromControl(activateGps)) {
+      await gpsDialog({icon:"warning",text:trackStatusText()});
+    }
+  } finally {
+    trackShortcutPending = false;
+  }
 }
 
 // Explicit Stop loads locally, never uploads. Automatic safety stops retain
@@ -1526,7 +1590,8 @@ updateGpsPanel();
 // Re-render stale status as time passes, even if GPS fixes stop arriving.
 setInterval(updateGpsPanel, 5000);
 // Derive live elapsed time from timestamps, never from accumulated timer ticks.
-setInterval(()=>{ if(trackState==="recording") updateGpsPanel(); updatePocketStatus(); },1000);
+let refreshOpenTrackInfo = null;
+setInterval(()=>{ if(trackState==="recording") updateGpsPanel(); updatePocketStatus(); refreshOpenTrackInfo?.(); },1000);
 
 // A bullseye click always requests a one-shot recenter, while the position
 // marker continues to update. The plugin's clickBehavior handles cached fixes.
@@ -1544,11 +1609,12 @@ if (typeof ResizeObserver === "function") {
   observer.observe(chart);
 }
 
-controls.locateCtrl._link.addEventListener("click", () => {
+const activateRecordingGps = () => controls.locateCtrl.start();
+bindBullseyeRecordingShortcut(controls.locateCtrl._link, () => {
   gpsFollowSuspended = false;
   gpsRecenterOnNextFix = !controls.locateCtrl._event;
   updateGpsBullseye();
-}, true);
+}, () => confirmTrackShortcut(activateRecordingGps));
 updateGpsBullseye();
 
 function renderMapSourceStatus() {
@@ -2580,13 +2646,11 @@ function showInfo() {
             <div class="info-pane-with-help">
           <details class="info-pane" id="info-section-recording"><summary>Track Recording</summary><div class="info-section-body">
             <div id="track-status" role="status"></div>
-            <select id="recording-action" aria-label="Recording actions">
-              <option value="">Recording actions</option>
-              <option id="track-start" value="start">Start</option>
-              <option id="track-stop" value="stop">Stop</option>
-              <option id="track-save" value="save">Load</option>
-              <option id="track-discard" value="discard">Discard</option>
-            </select>
+            <button type="button" class="gps-dialog-button" id="track-toggle">Start</button>
+            <div id="recording-recovery" hidden>
+              <button type="button" class="gps-dialog-button" id="track-save">Load</button>
+              <button type="button" class="gps-dialog-button gps-dialog-danger" id="track-discard">Discard</button>
+            </div>
             <div id="recording-wake-status" role="status"></div>
             <button type="button" class="info-view-export" id="pocket-mode-enter">Pocket Mode</button>
           </div></details>
@@ -2594,7 +2658,7 @@ function showInfo() {
             </div>
             <dialog class="gps-suite-dialog info-recording-help-dialog" id="recording-help-dialog" aria-labelledby="recording-help-title">
               <h2 id="recording-help-title">Track Recording &amp; Pocket Mode</h2>
-              <p><strong>Recording</strong><br>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground. Do not manually lock the iPhone or switch away: GPS fixes may stop. Dashed gaps indicate missing observations; distance excludes gap connectors. Stop loads the recording locally with a date/time name. Use Loaded Tracks to Show, Hide, Save or Remove it. Load and Discard in Recording actions are for recovered or failed-to-load drafts.</p>
+              <p><strong>Recording</strong><br>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground. Do not manually lock the iPhone or switch away: GPS fixes may stop. Dashed gaps indicate missing observations; distance excludes gap connectors. Stop loads the recording locally with a date/time name. Use Loaded Tracks to Show, Hide, Save or Remove it. Start activates GPS if needed. Panning pauses following, not recording. Double-tap the GPS bullseye to confirm Start or Stop. Load and Discard appear only for stopped recovery drafts.</p>
               <p><strong>Pocket Mode</strong><br>Darkens the screen and protects against accidental app interactions while GPS and recording continue in foreground Safari. Check screen wake status; do not manually lock the iPhone or switch away. Press and hold the exit button for 1.5 seconds to return to the map. Keyboard Enter or Escape also exits Pocket Mode. Browser and system controls remain available; background GPS and prevention of all system prompts are not guaranteed.</p>
               <button type="button" id="recording-help-close" autofocus>Close</button>
             </dialog>
@@ -2714,8 +2778,8 @@ function showInfo() {
       helpDialog.addEventListener("keydown",event=>event.stopPropagation());
       helpDialog.addEventListener("close",()=>helpButton.focus());
       const trackStatus = document.getElementById("track-status");
-      const start = document.getElementById("track-start");
-      const stop = document.getElementById("track-stop");
+      const toggle = document.getElementById("track-toggle");
+      const recovery = document.getElementById("recording-recovery");
       const save = document.getElementById("track-save");
       const discard = document.getElementById("track-discard");
       const deleteSaved = document.getElementById("track-delete");
@@ -2728,10 +2792,11 @@ function showInfo() {
         trackStatus.textContent = trackStatusText();
         document.getElementById("pocket-mode-enter").disabled = trackState !== "recording";
         updateWakeStatus();
-        start.disabled = trackState !== "idle";
-        stop.disabled = trackState !== "recording";
-        save.disabled = trackState !== "stopped" || trackPoints.length === 0;
-        discard.disabled = trackState !== "stopped" || trackPoints.length === 0;
+        const state = recordingControlState();
+        toggle.textContent = state.label;
+        toggle.disabled = state.disabled;
+        recovery.hidden = !state.recovery;
+        save.disabled = discard.disabled = !state.recovery;
         const selected = typeof preferredName === "string" && preferredName ?
           preferredName : savedSelect.value || displayedSavedTrackName;
         savedSelect.replaceChildren();
@@ -2759,7 +2824,7 @@ function showInfo() {
       };
       const actionHandlers = new Map();
       const bindAction = (option, handler) => actionHandlers.set(option, handler);
-      for (const id of ["recording-action", "saved-track-action"]) {
+      for (const id of ["saved-track-action"]) {
         const select = document.getElementById(id);
         select.addEventListener("change", () => {
           const option = select.selectedOptions[0];
@@ -2778,7 +2843,11 @@ function showInfo() {
       });
       bindAction(document.getElementById("track-export-online"),()=>{const r=readOnlineTracks().records.find(t=>t.name===savedSelect.value);if(r)saveNavigationOnline(trackOnlineAdapter(),r);});
       document.getElementById("track-online-manage").onclick=()=>manageNavigationOnline(trackOnlineAdapter());
-      bindAction(start, () => { startGpsTrack(); redrawTrack(); });
+      toggle.addEventListener("click", () => {
+        if (toggle.disabled) return;
+        if (trackState === "recording") redrawTrack(stopTrackFromInfo());
+        else if (trackState === "idle") { startTrackFromControl(activateRecordingGps); redrawTrack(); }
+      });
       const discardStoppedTrack = async () => {
         const result = await gpsDialog({
           icon: "warning", title: "Discard recording?",
@@ -2790,7 +2859,7 @@ function showInfo() {
           // SweetAlert replaces Info; user can reopen it to continue.
         }
       };
-      bindAction(discard, discardStoppedTrack);
+      discard.addEventListener("click", () => { if (!discard.disabled) discardStoppedTrack(); });
       bindAction(deleteSaved, async () => {
         const name=savedSelect.value,adapter=trackOnlineAdapter(),before=adapter.read();
         const record=before.records.find(t=>t.name===name);if(!record)return;
@@ -2811,9 +2880,19 @@ function showInfo() {
           else if(result.value.online){const r=readOnlineTracks().records.find(t=>t.name===result.value.name);if(r)await saveNavigationOnline(trackOnlineAdapter(),r,true);else await onlineNotice("Loaded","Unable to read loaded track for saving.","warning");}
         }
       };
-      bindAction(save, loadStoppedTrack);
-      bindAction(stop, () => redrawTrack(stopTrackFromInfo()));
+      save.addEventListener("click", () => { if (!save.disabled) loadStoppedTrack(); });
       redrawTrack();
+      let lastTrackState = trackState;
+      refreshOpenTrackInfo = () => {
+        if (document.getElementById("track-toggle") !== toggle) {
+          refreshOpenTrackInfo = null;
+          return;
+        }
+        if (trackState !== lastTrackState) {
+          lastTrackState = trackState;
+          redrawTrack();
+        } else trackStatus.textContent = trackStatusText();
+      };
       document.getElementById("pocket-mode-enter").addEventListener("click",()=>{
         if(trackState !== "recording") return;
         Swal.close();

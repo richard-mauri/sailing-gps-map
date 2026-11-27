@@ -50,7 +50,7 @@ function harness(raw, dialog) {
     localStorage, TextEncoder, Swal:{fire:dialog}, NavigationLibrary:require('../assets/js/navigation-library.js')
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, stopTrackFromInfo, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
+    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, stopTrackFromInfo, startTrackFromControl, recordingControlState, bindBullseyeRecordingShortcut, confirmTrackShortcut, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -163,7 +163,7 @@ test('GPS library is not allowed to auto-recenter; locates remain active', () =>
   assert.match(locateConfig, /inView:\s*"setView"/);
   assert.match(locateConfig, /outOfView:\s*"setView"/);
   assert.doesNotMatch(locateConfig, /setView:\s*"untilPan"/);
-  assert.match(appSource, /controls\.locateCtrl\._link\.addEventListener\("click"/);
+  assert.match(appSource, /bindBullseyeRecordingShortcut\(controls\.locateCtrl\._link/);
   assert.doesNotMatch(appSource, /map\.setMaxBounds\(/);
   assert.doesNotMatch(appSource, /_isOutsideMapBounds\s*=\s*function/);
 });
@@ -439,7 +439,7 @@ test('bullseye status updates class, tooltips and accessible label without extra
   assert.match(css, /background-color:\s*#c62828/);
   assert.match(css, /content:\s*"Ⅱ"/);
   assert.match(appSource, /map\.on\("locatedeactivate"/);
-  assert.match(appSource, /controls\.locateCtrl\._link\.addEventListener\("click"/);
+  assert.match(appSource, /bindBullseyeRecordingShortcut\(controls\.locateCtrl\._link/);
 });
 
 test('bottom GPS strip formats geographic coordinates and converts m/s to mph', () => {
@@ -539,16 +539,84 @@ test('track rejects invalid fixes and handles localStorage failure without losin
 });
 
 test('Info manages track Start Stop Save; REC indicator only when recording', () => {
-  assert.match(appSource, /id="track-start"/);
-  assert.match(appSource, /id="track-stop"/);
+  assert.match(appSource, /id="track-toggle">Start<\/button>/);
+  assert.match(appSource, /id="recording-recovery" hidden/);
   assert.match(appSource, /id="track-save"/);
-  assert.match(appSource, /bindAction\(start,/);
-  assert.match(appSource, /bindAction\(stop,/);
-  assert.match(appSource, /bindAction\(save,/);
+  assert.match(appSource, /toggle\.addEventListener\("click"/);
+  assert.match(appSource, /redrawTrack\(stopTrackFromInfo\(\)\)/);
+  assert.match(appSource, /save\.addEventListener\("click"/);
   assert.match(appSource, /rec\.hidden = trackState !== "recording"/);
   assert.match(appSource, /trackPolyline = L\.polyline/);
   assert.match(appSource, /restoreTrackDraft\(\)/);
   assert.doesNotMatch(appSource, /navigator\.geolocation\.watchPosition/);
+});
+
+test("Start activates GPS once, panning continues fixes, Stop leaves GPS active and recovery controls are conditional",()=>{
+  const {api,events,items}=harness();
+  let activations=0;
+  const activate=()=>{activations++;events.get("locateactivate")();};
+  assert.deepEqual(JSON.parse(JSON.stringify(api.recordingControlState())),{label:"Start",recovery:false,disabled:false});
+  assert.equal(api.startTrackFromControl(activate),true);
+  assert.equal(activations,1);
+  assert.equal(api.recordingControlState().label,"Stop");
+  assert.equal(api.recordingControlState().recovery,false);
+  events.get("locationfound")({latlng:{lat:38,lng:-121}});
+  events.get("dragstart")();
+  assert.equal(api.gpsBullseyeState(),"suspended");
+  events.get("locationfound")({latlng:{lat:38.01,lng:-121}});
+  assert.equal(api.readTrackDraft().length,2);
+  assert.match(api.trackStatusText(),/^Recording/);
+  assert.ok(api.stopTrackFromInfo());
+  assert.notEqual(api.gpsBullseyeState(),"inactive");
+  assert.equal(api.recordingControlState().label,"Start");
+  assert.equal(api.startTrackFromControl(activate),true);
+  assert.equal(activations,1);
+  events.get("locationfound")({latlng:{lat:38.02,lng:-121}});
+  events.get("locatedeactivate")();
+  assert.equal(api.recordingControlState().recovery,true);
+  assert.equal(api.recordingControlState().disabled,true);
+  assert.equal(api.startTrackFromControl(activate),false);
+  assert.equal(activations,1);
+  assert.equal(api.discardGpsTrack(),true);
+  assert.equal(api.recordingControlState().recovery,false);
+  assert.match(appSource,/activateRecordingGps = \(\) => controls\.locateCtrl\.start\(\)/);
+  assert.match(appSource,/recovery\.hidden = !state\.recovery/);
+});
+
+test("bullseye double tap consumes second click without delaying single or keyboard clicks",()=>{
+  const {api}=harness();
+  let now=1000,recenters=0,shortcuts=0;
+  const handlers={};
+  const link={addEventListener(type,fn,capture){assert.equal(capture,true);handlers[type]=fn;}};
+  api.bindBullseyeRecordingShortcut(link,()=>recenters++,()=>shortcuts++,()=>now);
+  const click=(detail=1)=>{const event={detail,preventDefault(){this.prevented=true;},stopImmediatePropagation(){this.stopped=true;}};handlers.click(event);return event;};
+  assert.equal(click().prevented,undefined);assert.equal(recenters,1);
+  now+=250;const second=click();assert.equal(second.prevented,true);assert.equal(second.stopped,true);assert.equal(shortcuts,1);assert.equal(recenters,1);
+  now+=600;click();now+=500;click();assert.equal(recenters,3);assert.equal(shortcuts,1);
+  now+=100;click(0);now+=100;click(0);assert.equal(recenters,5);assert.equal(shortcuts,1);
+  const double={preventDefault(){this.prevented=true;},stopImmediatePropagation(){this.stopped=true;}};handlers.dblclick(double);assert.equal(double.prevented,true);assert.equal(double.stopped,true);assert.equal(shortcuts,1);
+});
+
+test("shortcut confirmation uses suite styling and shared local Start/Stop; cancellation preserves state",async()=>{
+  let confirmed=false,calls=0;
+  const {api,events,items}=harness(undefined,async options=>{
+    calls++;
+    assert.equal(options.buttonsStyling,false);
+    assert.match(options.customClass.popup,/gps-suite-dialog/);
+    assert.match(options.customClass.confirmButton,/gps-dialog-button/);
+    assert.match(options.customClass.cancelButton,/gps-dialog-button/);
+    assert.equal(options.showCancelButton,true);
+    assert.equal(options.focusCancel,true);
+    assert.match(options.title,/^(Start|Stop) track recording\?$/);
+    return {isConfirmed:confirmed};
+  });
+  let starts=0;const activate=()=>{starts++;events.get("locateactivate")();};
+  await api.confirmTrackShortcut(activate);assert.equal(starts,0);assert.equal(api.recordingControlState().label,"Start");
+  confirmed=true;await api.confirmTrackShortcut(activate);assert.equal(starts,1);
+  events.get("locationfound")({latlng:{lat:38,lng:-121}});
+  confirmed=false;await api.confirmTrackShortcut(activate);assert.equal(api.recordingControlState().label,"Stop");assert.ok(items.has("gpsTrackDraft"));
+  confirmed=true;await api.confirmTrackShortcut(activate);assert.equal(api.recordingControlState().label,"Start");assert.equal(api.readSavedTracks().length,1);assert.equal(items.has("gpsTrackDraft"),false);assert.notEqual(api.gpsBullseyeState(),"inactive");
+  assert.equal(starts,1);assert.equal(calls,4);
 });
 
 test("explicit Stop automatically loads locally, selects a unique name and preserves the line", () => {
@@ -573,10 +641,10 @@ test("explicit Stop automatically loads locally, selects a unique name and prese
   assert.equal(api.stopTrackFromInfo(),null,"zero fixes produce no record");
   assert.equal(api.readSavedTracks().length,3);
   assert.equal(api.startGpsTrack(),true);
-  assert.match(appSource,/bindAction\(stop, \(\) => redrawTrack\(stopTrackFromInfo\(\)\)\)/);
+  assert.match(appSource,/if \(trackState === "recording"\) redrawTrack\(stopTrackFromInfo\(\)\)/);
   assert.match(appSource,/const selected = typeof preferredName === "string" && preferredName/);
-  assert.match(appSource,/bindAction\(save, loadStoppedTrack\)/);
-  assert.match(appSource,/bindAction\(discard, discardStoppedTrack\)/);
+  assert.match(appSource,/if \(!save.disabled\) loadStoppedTrack\(\)/);
+  assert.match(appSource,/if \(!discard.disabled\) discardStoppedTrack\(\)/);
   assert.doesNotMatch(appSource,/title: "Recording stopped"/);
 });
 
@@ -1014,7 +1082,8 @@ test('Track-up smooths course across north by the shortest angular path', () => 
   assert.ok(Math.abs(map.bearing - 0.4) < 1e-8);
 });
 test('compact selectors preserve disabled-action guard and offline rotation loading', () => {
-  assert.match(appSource,/id="recording-action"/);
+  assert.doesNotMatch(appSource,/id="recording-action"/);
+  assert.match(appSource,/id="track-toggle"/);
   assert.match(appSource,/id="saved-track-action"/);
   assert.match(appSource,/if \(option && !option\.disabled\) actionHandlers\.get\(option\)\?\.\(\)/);
   const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
@@ -1170,7 +1239,7 @@ test("Info has five independent initially collapsed sections and nested panes re
   assert.equal(stack.length,0);
   assert.deepEqual(sections,["info-section-maps","info-section-tracks","info-section-waypoints","info-section-views","info-section-settings"]);
   assert.deepEqual(panes,[["info-section-tracks","info-section-recording"],["info-section-tracks","info-pane-saved-tracks"],["info-section-settings","info-section-gps"],["info-section-settings","info-pane-general-settings"]]);
-  const expected={"info-section-maps":["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],"info-section-gps":["gpsFollowMode","map-orientation"],"info-section-recording":["track-status","recording-action","track-start","track-stop","track-save","track-discard","recording-wake-status","pocket-mode-enter"],"info-pane-saved-tracks":["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],"info-section-waypoints":["waypoint-filter","waypoint-select","waypoint-action","waypoint-online-manage"],"info-section-views":["info-view-select","info-view-action","info-views-online-manage","info-views-result"],"info-pane-general-settings":["wakelockCheckbox","waypoint-auto-show","default-online-save","online-token-set","online-token-clear","reset-instrument-position"]};
+  const expected={"info-section-maps":["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],"info-section-gps":["gpsFollowMode","map-orientation"],"info-section-recording":["track-status","track-toggle","recording-recovery","track-save","track-discard","recording-wake-status","pocket-mode-enter"],"info-pane-saved-tracks":["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],"info-section-waypoints":["waypoint-filter","waypoint-select","waypoint-action","waypoint-online-manage"],"info-section-views":["info-view-select","info-view-action","info-views-online-manage","info-views-result"],"info-pane-general-settings":["wakelockCheckbox","waypoint-auto-show","default-online-save","online-token-set","online-token-clear","reset-instrument-position"]};
   for(const [pane,ids] of Object.entries(expected)) for(const id of ids) assert.ok(bodies[pane].includes('id="'+id+'"'),id);
   assert.doesNotMatch(bodies["info-section-recording"],/Records are collected/);
   assert.match(info,/<button type="button" id="recording-help-open"[^>]*aria-haspopup="dialog"/);
