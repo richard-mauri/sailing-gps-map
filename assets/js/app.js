@@ -2138,7 +2138,7 @@ function reopenNavigationInfo(adapter){
   showInfo();const section=document.getElementById("info-section-"+adapter.section);if(section)section.open=true;
   if(adapter.section==="tracks"){const pane=document.getElementById("info-pane-saved-tracks");if(pane)pane.open=true;}
 }
-async function saveNavigationOnline(adapter,record,savedLocally=false){
+async function saveNavigationOnline(adapter,record,savedLocally=false,directNewSave=false){
   const online=globalThis.NavigationLibrary;
   try{
     if(!online.hasToken())throw Error("Set your access token in Settings first.");
@@ -2154,7 +2154,8 @@ async function saveNavigationOnline(adapter,record,savedLocally=false){
       if(adapter.equal(record,existing)){action=null;label="Already saved";}
       else{action="replace";label="A saved copy exists. Update it?";}
     }
-    const confirm=savedLocally&&action==="export"?{isConfirmed:true}:await gpsDialog({title:action==="replace"?"Update saved "+adapter.label:"Save "+adapter.label,text:record.name+" — "+label,showCancelButton:true,confirmButtonText:action==="replace"?"Replace":"Save",didOpen:()=>{if(!action)Swal.getConfirmButton().disabled=true;}});
+    if(directNewSave&&!action){await onlineNotice("Saved copy unchanged",label,"info");reopenNavigationInfo(adapter);return;}
+    const confirm=(savedLocally||directNewSave)&&action==="export"?{isConfirmed:true}:await gpsDialog({title:action==="replace"?"Update saved "+adapter.label:"Save "+adapter.label,text:record.name+" — "+label,showCancelButton:true,confirmButtonText:action==="replace"?"Replace":"Save",didOpen:()=>{if(!action)Swal.getConfirmButton().disabled=true;}});
     if(confirm.isConfirmed&&action){
       const latest=adapter.read();
       if(!latest.ok||JSON.stringify(latest.records)!==JSON.stringify(before.records))throw Error("Loaded collection changed. Select the record again.");

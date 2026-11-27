@@ -188,3 +188,19 @@ test("retrieval rejects obsolete formats, wrong schema version, media type and c
   assert.equal(await api.getRecord("tracks",m,async()=>reply("application/json; charset=utf-8")),body);
  }finally{api.signOut();}
 });
+
+test("explicit inspection Save creates without redundant confirmation, still confirms replacement",async()=>{
+ const vm=require("node:vm"),app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+ const record={name:"Test",value:1},meta={name:"Test",id:"remote"};
+ let list=[],remote=record,dialogs=[],notices=[],writes=[],allowed=true,stale=false;
+ const adapter={type:"waypoints",label:"waypoint",plural:"Saved waypoints",read:()=>({ok:true,records:stale?[{...record,value:2}]:[record]}),serialize:JSON.stringify,parse:JSON.parse,equal:(a,b)=>a.value===b.value};
+ const ctx={NavigationLibrary:{hasToken:()=>true,listRecords:async()=>list,getRecord:async()=>JSON.stringify(remote),exportRecord:async()=>writes.push("create"),replaceRecord:async()=>writes.push("replace")},navigationNameKey:s=>s.toLowerCase(),onlineProgress:async(t,op)=>op(),onlineNotice:async(...args)=>notices.push(args),gpsDialog:async o=>{dialogs.push(o);return {isConfirmed:allowed};},reopenNavigationInfo(){}};
+ vm.runInNewContext(app.slice(app.indexOf("async function saveNavigationOnline("),app.indexOf("async function manageNavigationOnline("))+";globalThis.save=saveNavigationOnline;",ctx);
+ const run=()=>ctx.save(adapter,record,false,true);
+ await run();assert.deepEqual(writes,["create"]);assert.equal(dialogs.length,0);
+ list=[meta];await run();assert.equal(dialogs.length,0);assert.equal(writes.length,1);
+ remote={...record,value:2};allowed=false;await run();assert.equal(dialogs.at(-1).confirmButtonText,"Replace");assert.equal(writes.length,1);
+ allowed=true;await run();assert.deepEqual(writes,["create","replace"]);
+ list=[];stale=true;await run();assert.equal(writes.length,2);assert.match(notices.at(-1)[1],/changed/);
+ stale=false;await ctx.save(adapter,record);assert.equal(dialogs.at(-1).confirmButtonText,"Save");
+});

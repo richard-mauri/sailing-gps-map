@@ -134,7 +134,7 @@
       button.onclick=()=>{
         if(!current()||!canUseSavedRecords())return;
         Swal.close();
-        saveNavigationOnline(onlineAdapter(),w);
+        saveNavigationOnline(onlineAdapter(),w,false,true);
       };
     }catch(_){
       if(current())status.textContent="Could not check saved copy. Reopen to retry.";

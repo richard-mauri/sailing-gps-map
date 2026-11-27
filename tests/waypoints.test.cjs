@@ -290,7 +290,7 @@ test("waypoint inspection offers explicit Save only for a verifiable unsaved or 
  const run=()=>{active=popup;button.textContent="Save";button.onclick=null;status.textContent="";return ctx.run(popup,w);};
  await run();assert.equal(button.disabled,true);assert.equal(requests,0);
  token=true;await run();assert.equal(button.disabled,false);assert.equal(button.textContent,"Save");assert.equal(saves.length,0);
- button.onclick();assert.equal(closed,1);assert.equal(saves.length,1);assert.equal(saves[0][1],w);
+ button.onclick();assert.equal(closed,1);assert.equal(saves.length,1);assert.equal(saves[0][1],w);assert.equal(saves[0][2],false);assert.equal(saves[0][3],true);
  list=[meta];await run();assert.equal(button.disabled,true);assert.equal(button.textContent,"Already saved");
  remote={...w,notes:"changed"};await run();assert.equal(button.disabled,false);assert.equal(button.textContent,"Update saved copy");
  list=[meta,{...meta}];await run();assert.equal(button.disabled,true);
@@ -307,6 +307,6 @@ test("inspection Move and Save use canonical neutral, hover, focus and disabled 
  for(const id of ["wp-move","wp-save"])assert.ok(ui.includes('class="gps-dialog-button" id="'+id+'"'));
  assert.match(css,/\.gps-suite-dialog \.gps-dialog-button,\s*\.gps-suite-dialog \.waypoint-editor button\s*\{[^}]*background:var\(--suite-surface\); color:var\(--suite-text\)/);
  assert.match(css,/\.gps-suite-dialog \.gps-dialog-button:not\(:disabled\):hover,\s*\.gps-suite-dialog \.waypoint-editor button:not\(:disabled\):hover\s*\{[^}]*color:var\(--suite-accent\);border-color:var\(--suite-accent\)/);
- assert.match(css,/\.gps-suite-dialog \.gps-dialog-button:disabled,\s*\.gps-suite-dialog \.waypoint-editor button:disabled\s*\{[^}]*opacity:\.58;cursor:default/);
+ assert.match(css,/\.gps-suite-dialog \.gps-dialog-button:disabled,\s*\.gps-suite-dialog \.waypoint-editor button:disabled,[^{]*\{[^}]*opacity:1; color:var\(--suite-disabled-text\); background:var\(--suite-disabled-bg\);[^}]*border-color:var\(--suite-disabled-line\);[^}]*cursor:not-allowed/);
  assert.match(css,/\.gps-suite-dialog \.gps-dialog-button:focus-visible,[^{]*\{[^}]*outline:2px solid var\(--suite-accent\)/);
 });
