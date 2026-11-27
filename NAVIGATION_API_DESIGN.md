@@ -1,6 +1,6 @@
 # Navigation API design — Issues #54 and #57
 
-Current development contract: shared authenticated Worker and browser transport for views, waypoints and tracks. Existing sailing-map-library Worker, NAVIGATION_DATA binding and sailing-navigation-data namespace; no new service, namespace or data store. Baseline v1.9.1 until explicit FINISH. Breaking waypoint/track payload change; no GPX readers, writers, fallback or migration.
+Version 2.0.0 navigation contract: shared authenticated Worker and browser transport for views, waypoints and tracks. Existing sailing-map-library Worker, NAVIGATION_DATA binding and sailing-navigation-data namespace; no new service, namespace or data store. MAJOR from v1.9.1 under owner-authorized FINISH of PR #55; exact integration evidence in that PR. Breaking waypoint/track payload change; no GPX readers, writers, fallback or migration.
 
 ## Routes
 
@@ -60,4 +60,4 @@ Individual 64-lowercase-hex bearer tokens held only in browser memory; Worker SH
 
 ## Verification and promotion
 
-Synthetic isolated tests cover CRUD, owner isolation, guest rejection, rotation/revocation, strict schema and payload limits, duplicate names/IDs, checksums, legacy XML rejection and public maps. Exact-head CI and separate Mac/iPhone acceptance required. Existing remote GPX records are not converted; owner separately removes them before cutover. Coordinate compatible Worker and Pages versions, cache refresh and old-client incompatibility before promotion; gh-pages merge may automatically publish Pages. No live deletion, configuration, deployment, merge, tag or release without applicable explicit owner authorization. Proposed MAJOR at FINISH, not during NEXT. Future SailingGo POI service is out of scope.
+Synthetic isolated tests cover CRUD, owner isolation, guest rejection, rotation/revocation, strict schema and payload limits, duplicate names/IDs, checksums, legacy XML rejection and public maps. Exact-head CI and separate Mac/iPhone acceptance required. Existing remote GPX records are not converted; owner separately removes them before cutover. Coordinate compatible Worker and Pages versions, cache refresh and old-client incompatibility before promotion; gh-pages merge may automatically publish Pages. No live deletion, configuration, deployment, merge, tag or release without applicable explicit owner authorization. MAJOR v2.0.0 for the breaking transport change, authorized at FINISH. Future SailingGo POI service is out of scope.
