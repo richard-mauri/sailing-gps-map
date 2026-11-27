@@ -12,9 +12,9 @@ function gpsDialog(options) {
   }});
 }
 const app = {
-  version: "2.1.0",
+  version: "2.2.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.27.26.26"
+  build: ""
 }
 
 function appBuildSuffix(build=app.build) {
