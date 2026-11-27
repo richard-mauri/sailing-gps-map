@@ -359,7 +359,7 @@ function readSavedTracks() {
   }
 }
 
-// Derive gaps from existing timestamps; do not alter stored samples or GPX.
+// Derive gaps from existing timestamps; do not alter stored samples.
 function splitTrackSegments(points) {
   const solid = [], gaps = [];
   let segment = [];
@@ -439,64 +439,27 @@ function selectedTrackSummary(name) {
   return metrics ? formatTrackSummary(metrics) : "";
 }
 
-// Read-only XML parsing followed by a single atomic saved-track write.
-// Do not use GPX text as HTML or allow file names to overwrite existing names.
-function parseImportedGpx(xml, fallbackName = "Imported track") {
-  if (typeof xml !== "string" || !xml.trim() || xml.length > 2000000 ||
-      /<!DOCTYPE|<!ENTITY/i.test(xml) || typeof DOMParser === "undefined") {
-    return {error: "Invalid or oversized GPX file"};
-  }
-  const document = new DOMParser().parseFromString(xml, "application/xml");
-  if (document.getElementsByTagName("parsererror").length ||
-      document.getElementsByTagNameNS("*", "parsererror").length ||
-      document.documentElement?.localName !== "gpx") return {error: "Invalid GPX XML"};
-  const tracks = Array.from(document.getElementsByTagNameNS("*", "trk"));
-  const track = tracks.find(element => element.getElementsByTagNameNS("*", "trkpt").length);
-  if (!track) return {error: "No GPX track points found"};
-  const nameNode = Array.from(track.children).find(node => node.localName === "name");
-  const name = (nameNode?.textContent || fallbackName).trim().slice(0, 60);
-  if (!name) return {error: "Track name is missing"};
-  const elements = Array.from(track.getElementsByTagNameNS("*", "trkpt"));
-  if (!elements.length || elements.length > TRACK_POINT_LIMIT) {
-    return {error: "GPX must contain 1–5000 track points"};
-  }
-  const points = [];
-  for (const element of elements) {
-    const latText = element.getAttribute("lat");
-    const lonText = element.getAttribute("lon");
-    const time = Array.from(element.children).find(node => node.localName === "time");
-    const timestamp = time?.textContent?.trim();
-    const lat = latText === null || !latText.trim() ? NaN : Number(latText);
-    const lon = lonText === null || !lonText.trim() ? NaN : Number(lonText);
-    const instant = timestamp ? Date.parse(timestamp) : NaN;
-    const point = [lat, lon, instant];
-    if (!trackPointValid(point) || !Number.isFinite(new Date(instant).getTime()) ||
-        (points.length && instant < points[points.length - 1][2])) {
-      return {error: "GPX contains invalid, missing or out-of-order GPS fixes"};
-    }
-    points.push(point);
-  }
-  return {record: {name, points}};
+// Native, versioned single-track transport; no conversion of GPS fixes.
+function validOnlineTrack(record) {
+  return !!record && typeof record === "object" && !Array.isArray(record) &&
+    Object.keys(record).length === 2 && typeof record.name === "string" &&
+    !!record.name.trim() && record.name.length <= 60 &&
+    !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(record.name) &&
+    Array.isArray(record.points) && record.points.length > 0 && record.points.length <= TRACK_POINT_LIMIT &&
+    record.points.every((p,i) => trackPointValid(p) && Number.isSafeInteger(p[2]) &&
+      p[2] <= 8640000000000000 && (!i || p[2] >= record.points[i-1][2]));
 }
-
-function importGpxText(xml, fallbackName) {
-  const result = parseImportedGpx(xml, fallbackName);
-  if (!result.record) return {ok: false, error: result.error};
-  const saved = readSavedTracks();
-  if (saved.length >= SAVED_TRACK_LIMIT) return {ok: false, error: "Loaded track list is full"};
-  if (saved.some(item => item.name === result.record.name)) {
-    return {ok: false, error: "Track name already exists — rename the GPX track before loading"};
-  }
-  try {
-    localStorage.setItem(SAVED_TRACKS_KEY, JSON.stringify([...saved, result.record]));
-  } catch (error) {
-    return {ok: false, error: "Device storage full or blocked — nothing loaded"};
-  }
-  // A stopped/recording draft must never be replaced with an imported route.
-  if (trackState === "idle") showSavedGpsTrack(result.record.name);
-  trackNotice = `Loaded track: ${result.record.name}`;
-  updateGpsPanel();
-  return {ok: true, name: result.record.name};
+function savedTrackToJson(record) {
+  return validOnlineTrack(record) ? JSON.stringify({format:"track",version:1,track:record}) : null;
+}
+function parseSavedTrackJson(text) {
+  if (typeof text !== "string" || new TextEncoder().encode(text).byteLength > 2000000)
+    throw Error("Invalid or oversized track");
+  const data = JSON.parse(text);
+  if (!data || typeof data !== "object" || Array.isArray(data) || Object.keys(data).length !== 3 ||
+      data.format !== "track" || data.version !== 1 || !validOnlineTrack(data.track))
+    throw Error("Invalid saved track");
+  return data.track;
 }
 
 function isSavedTrackDisplayed(name) {
@@ -526,60 +489,6 @@ function hideGpsTrack() {
   renderTrackLine();
   updateGpsPanel();
   return true;
-}
-
-function escapeGpxText(text) {
-  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;").replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
-function savedTrackToGpx(record) {
-  if (!record || typeof record.name !== "string" ||
-      !Array.isArray(record.points) || !record.points.length ||
-      record.points.length > TRACK_POINT_LIMIT ||
-      !record.points.every(point => trackPointValid(point) &&
-        Number.isFinite(new Date(point[2]).getTime()))) return null;
-  const points = record.points.map(point =>
-    `    <trkpt lat="${point[0]}" lon="${point[1]}"><time>${new Date(point[2]).toISOString()}</time></trkpt>`);
-  return ['<?xml version="1.0" encoding="UTF-8"?>',
-    '<gpx version="1.1" creator="Sailing GPS Map" xmlns="http://www.topografix.com/GPX/1/1">',
-    '  <trk><name>' + escapeGpxText(record.name) + '</name><trkseg>',
-    ...points, '  </trkseg></trk>', '</gpx>', ''].join("\n");
-}
-
-function filenameForSavedTrack(name) {
-  const safe = String(name).replace(/[^a-z0-9_-]+/gi, "-")
-    .replace(/^-+|-+$/g, "").slice(0, 64);
-  return (safe || "saved-track") + ".gpx";
-}
-
-// A genuine file download (including iPhone Safari Files) rather than a
-// data URL: does not remove, rewrite, or share browser-local track storage.
-function exportSavedGpsTrack(name) {
-  const record = readSavedTracks().find(t => t.name === name);
-  const gpx = savedTrackToGpx(record);
-  if (!gpx || typeof document === "undefined" ||
-      typeof Blob === "undefined" || typeof URL === "undefined" ||
-      typeof URL.createObjectURL !== "function") return false;
-  let url;
-  try {
-    const file = new Blob([gpx], {type: "application/gpx+xml"});
-    url = URL.createObjectURL(file);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filenameForSavedTrack(record.name);
-    link.style.display = "none";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    // Safari needs time to hand off the Blob URL to Downloads/Files.
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    return true;
-  } catch (error) {
-    if (url) URL.revokeObjectURL(url);
-    return false;
-  }
 }
 
 function trackStatusText() {
@@ -2149,8 +2058,8 @@ function onlineNotice(title,text,icon){
   return gpsDialog({title,text,icon,allowOutsideClick:false,allowEscapeKey:false,confirmButtonText:"OK"});
 }
 
-// Shared explicit GPX online UI. Adapters own local storage and parsing.
-function gpxOnlineLocalStatus(adapter,record,snapshot=adapter.read()){
+// Shared explicit JSON online UI. Adapters own local storage and parsing.
+function navigationOnlineLocalStatus(adapter,record,snapshot=adapter.read()){
   if(!snapshot?.ok)return {label:"Device storage unavailable",canImport:false,match:null};
   const exact=snapshot.records.filter(r=>adapter.equal(r,record));
   if(exact.length)return {label:"Already loaded",canImport:false,match:exact.length===1?exact[0]:null};
@@ -2161,23 +2070,23 @@ function gpxOnlineLocalStatus(adapter,record,snapshot=adapter.read()){
 function readOnlineTracks(){
   try{
     const raw=localStorage.getItem(SAVED_TRACKS_KEY),records=raw===null?[]:JSON.parse(raw);
-    if(!Array.isArray(records)||records.length>SAVED_TRACK_LIMIT||records.some(r=>!r||typeof r.name!=="string"||!r.name.trim()||r.name.length>60||!Array.isArray(r.points)||!r.points.length||r.points.length>TRACK_POINT_LIMIT||!r.points.every(trackPointValid))||new Set(records.map(r=>r.name)).size!==records.length)return {ok:false,records:[]};
+    if(!Array.isArray(records)||records.length>SAVED_TRACK_LIMIT||records.some(r=>!validOnlineTrack(r))||new Set(records.map(r=>r.name)).size!==records.length)return {ok:false,records:[]};
     return {ok:true,raw,records};
   }catch(_){return {ok:false,records:[]};}
 }
-const gpxNameKey=name=>name.trim().toLowerCase();
+const navigationNameKey=name=>name.trim().toLowerCase();
 function trackOnlineAdapter(){
   return {type:"tracks",label:"track",plural:"Saved tracks",section:"tracks",limit:SAVED_TRACK_LIMIT,read:readOnlineTracks,
-    serialize:savedTrackToGpx,parse:xml=>{const parsed=parseImportedGpx(xml);if(!parsed.record)throw Error(parsed.error);return parsed.record;},
-    equal:(a,b)=>gpxNameKey(a.name)===gpxNameKey(b.name)&&JSON.stringify(a.points)===JSON.stringify(b.points),
-    conflict:(a,b)=>gpxNameKey(a.name)===gpxNameKey(b.name),
+    serialize:savedTrackToJson,parse:parseSavedTrackJson,
+    equal:(a,b)=>navigationNameKey(a.name)===navigationNameKey(b.name)&&JSON.stringify(a.points)===JSON.stringify(b.points),
+    conflict:(a,b)=>navigationNameKey(a.name)===navigationNameKey(b.name),
     import(record,before){
-      const latest=readOnlineTracks();if(!latest.ok||latest.raw!==before.raw||!gpxOnlineLocalStatus(this,record,latest).canImport)return false;
+      const latest=readOnlineTracks();if(!latest.ok||latest.raw!==before.raw||!navigationOnlineLocalStatus(this,record,latest).canImport)return false;
       try{localStorage.setItem(SAVED_TRACKS_KEY,JSON.stringify([...latest.records,record]));return true;}catch(_){return false;}
     },
     remove(record,before){
       const latest=readOnlineTracks();if(!latest.ok||latest.raw!==before.raw)return false;
-      const match=gpxOnlineLocalStatus(this,record,latest).match;
+      const match=navigationOnlineLocalStatus(this,record,latest).match;
       return !!match&&deleteSavedGpsTrack(match.name);
     }};
 }
@@ -2185,7 +2094,7 @@ function trackOnlineAdapter(){
 // Local deletion is independent; offer remote deletion only for a verified unique match.
 async function findOnlineDeletionMatch(online,adapter,record){
   if(!online?.hasToken()||online.isPending())return null;
-  const candidates=(await online.listRecords(adapter.type)).filter(r=>gpxNameKey(r.name)===gpxNameKey(record.name));
+  const candidates=(await online.listRecords(adapter.type)).filter(r=>navigationNameKey(r.name)===navigationNameKey(record.name));
   if(candidates.length!==1)return null;
   const remote=adapter.parse(await online.getRecord(adapter.type,candidates[0]));
   return adapter.equal(record,remote)?candidates[0]:null;
@@ -2221,15 +2130,15 @@ async function deleteLocalWithOnline(adapter,record,before,options={}){
 function viewDeletionAdapter(index){
   return {type:"views",label:"view",read:()=>{const s=readNamedViewsForTransfer();return s?{ok:true,raw:s.raw,records:s.views}:{ok:false,records:[]};},
     parse:parseOnlineSavedView,
-    equal:(a,b)=>gpxNameKey(a.name)===gpxNameKey(b.name)&&a.lat===b.lat&&a.lng===b.lng&&a.zoom===b.zoom,
+    equal:(a,b)=>navigationNameKey(a.name)===navigationNameKey(b.name)&&a.lat===b.lat&&a.lng===b.lng&&a.zoom===b.zoom,
     remove(record,before){const latest=readNamedViewsForTransfer();return !!latest&&latest.raw===before.raw&&JSON.stringify(latest.views[index])===JSON.stringify(record)&&deleteNamedView(index);}};
 }
 
-function reopenGpxInfo(adapter){
+function reopenNavigationInfo(adapter){
   showInfo();const section=document.getElementById("info-section-"+adapter.section);if(section)section.open=true;
   if(adapter.section==="tracks"){const pane=document.getElementById("info-pane-saved-tracks");if(pane)pane.open=true;}
 }
-async function exportGpxOnline(adapter,record,savedLocally=false){
+async function saveNavigationOnline(adapter,record,savedLocally=false){
   const online=globalThis.NavigationLibrary;
   try{
     if(!online.hasToken())throw Error("Set your access token in Settings first.");
@@ -2237,7 +2146,7 @@ async function exportGpxOnline(adapter,record,savedLocally=false){
     if(!before.ok||!before.records.some(r=>JSON.stringify(r)===JSON.stringify(record)))throw Error("Loaded record changed or device storage is unreadable.");
     const payload=adapter.serialize(record);if(!payload)throw Error("Cannot prepare record for saving.");
     const matches=await onlineProgress("Checking "+adapter.plural.toLowerCase()+"…",()=>online.listRecords(adapter.type));
-    const named=matches.filter(r=>gpxNameKey(r.name)===gpxNameKey(record.name));
+    const named=matches.filter(r=>navigationNameKey(r.name)===navigationNameKey(record.name));
     let action="export",label="Available to save",target=null;
     if(named.length>1){action=null;label="Multiple saved records use this name";}
     else if(named.length===1){
@@ -2253,27 +2162,27 @@ async function exportGpxOnline(adapter,record,savedLocally=false){
       await onlineNotice(savedLocally?"Loaded and saved":"Save acknowledged",record.name+" is saved.","success");
     }else if(savedLocally)await onlineNotice("Loaded","Saved copy unchanged.","info");
   }catch(error){await onlineNotice(savedLocally?"Loaded — save not confirmed":"Save not completed",error.message,"warning");}
-  reopenGpxInfo(adapter);
+  reopenNavigationInfo(adapter);
 }
-async function manageGpxOnline(adapter){
+async function manageNavigationOnline(adapter){
   const online=globalThis.NavigationLibrary,footer="Recent additions or deletions may take a minute or longer to appear.";
   try{
     if(!online.hasToken())throw Error("Set your access token in Settings first.");
     const records=await onlineProgress("Searching for "+adapter.plural.toLowerCase()+"…",()=>online.listRecords(adapter.type));
     if(!records.length){await gpsDialog({title:adapter.plural,text:"No saved records.",icon:"info",footer});return;}
     const before=adapter.read();
-    const choices=Object.fromEntries(records.map(r=>[r.id,r.name+(before?.records.some(x=>gpxNameKey(x.name)===gpxNameKey(r.name))?" (loaded name exists)":"")+" — "+r.createdAt.slice(0,10)+" — "+r.id.slice(0,8)]));
+    const choices=Object.fromEntries(records.map(r=>[r.id,r.name+(before?.records.some(x=>navigationNameKey(x.name)===navigationNameKey(r.name))?" (loaded name exists)":"")+" — "+r.createdAt.slice(0,10)+" — "+r.id.slice(0,8)]));
     const picked=await gpsDialog({title:adapter.plural,input:"select",inputOptions:choices,showCancelButton:true,confirmButtonText:"Select",footer});
     if(!picked.isConfirmed)return;
     const selected=records.find(r=>r.id===picked.value);if(!selected)throw Error("Invalid selection");
     const record=adapter.parse(await onlineProgress("Checking record…",()=>online.getRecord(adapter.type,selected)));
-    const snapshot=adapter.read(),status=gpxOnlineLocalStatus(adapter,record,snapshot);
+    const snapshot=adapter.read(),status=navigationOnlineLocalStatus(adapter,record,snapshot);
     const operation=await gpsDialog({title:"Saved "+adapter.label,text:selected.name+" — "+status.label,showCancelButton:true,showDenyButton:true,confirmButtonText:"Load",denyButtonText:"Delete",didOpen:()=>{if(!status.canImport)Swal.getConfirmButton().disabled=true;}});
     if(operation.isConfirmed&&status.canImport){
       if(!adapter.import(record,snapshot))throw Error("Load failed; existing records preserved.");
       await onlineNotice("Loaded",selected.name+" loaded. Saved copy unchanged.","success");
     }else if(operation.isDenied){
-      const deletionSnapshot=adapter.read(),eligible=!!gpxOnlineLocalStatus(adapter,record,deletionSnapshot).match;
+      const deletionSnapshot=adapter.read(),eligible=!!navigationOnlineLocalStatus(adapter,record,deletionSnapshot).match;
       const confirm=await gpsDialog({title:"Delete saved "+adapter.label,text:selected.name,showCancelButton:true,confirmButtonText:"Delete",focusCancel:true,...(eligible?{input:"checkbox",inputValue:0,inputPlaceholder:"Also remove loaded copy"}:{})});
       if(confirm.isConfirmed){
         await onlineProgress("Deleting saved record…",()=>online.deleteRecord(adapter.type,selected.id));
@@ -2283,7 +2192,7 @@ async function manageGpxOnline(adapter){
       }
     }
   }catch(error){await onlineNotice("Operation not completed",error.message,"warning");}
-  finally{reopenGpxInfo(adapter);}
+  finally{reopenNavigationInfo(adapter);}
 }
 
 function bindInfoSavedViews() {
@@ -2642,7 +2551,7 @@ function showInfo() {
                 <option id="track-export-online" value="export-online">Save</option>
                 <option id="track-delete" value="delete">Remove</option>
               </select>
-              <div class="gpx-picker">
+              <div class="navigation-picker">
               <button type="button" id="track-online-manage">Browse saved tracks</button>
             </div>
             </div>
@@ -2661,7 +2570,7 @@ function showInfo() {
               <option value="move">Move</option>
               <option value="export-online">Save</option>
             </select>
-            <div class="gpx-picker">
+            <div class="navigation-picker">
               <button type="button" id="waypoint-online-manage">Browse saved waypoints</button>
             </div>
             <small>Right-click or hold the chart to add a pin.</small>
@@ -2677,7 +2586,7 @@ function showInfo() {
               <option value="delete">Remove</option>
             </select>
             <button type="button" class="info-view-export" id="info-views-online-manage">Browse saved views</button>
-            <div class="gpx-import-result" id="info-views-result" role="status" aria-live="polite"></div>
+            <div class="navigation-result" id="info-views-result" role="status" aria-live="polite"></div>
           </div></details>
           <details class="info-section" id="info-section-settings"><summary>Settings</summary><div class="info-section-body">
           <details class="info-pane" id="info-section-gps"><summary>GPS &amp; Orientation</summary><div class="info-section-body">
@@ -2788,8 +2697,8 @@ function showInfo() {
         else showSavedGpsTrack(name);
         redrawTrack();
       });
-      bindAction(document.getElementById("track-export-online"),()=>{const r=readOnlineTracks().records.find(t=>t.name===savedSelect.value);if(r)exportGpxOnline(trackOnlineAdapter(),r);});
-      document.getElementById("track-online-manage").onclick=()=>manageGpxOnline(trackOnlineAdapter());
+      bindAction(document.getElementById("track-export-online"),()=>{const r=readOnlineTracks().records.find(t=>t.name===savedSelect.value);if(r)saveNavigationOnline(trackOnlineAdapter(),r);});
+      document.getElementById("track-online-manage").onclick=()=>manageNavigationOnline(trackOnlineAdapter());
       bindAction(start, () => { startGpsTrack(); redrawTrack(); });
       bindAction(stop, () => { stopGpsTrack(); redrawTrack(); });
       bindAction(discard, async () => {
@@ -2807,7 +2716,7 @@ function showInfo() {
         const name=savedSelect.value,adapter=trackOnlineAdapter(),before=adapter.read();
         const record=before.records.find(t=>t.name===name);if(!record)return;
         await deleteLocalWithOnline(adapter,record,before,{title:"Remove loaded track?",text:`Remove loaded track "${name}"?`});
-        reopenGpxInfo(adapter);
+        reopenNavigationInfo(adapter);
       });
       bindAction(save, async () => {
         const suggested = `Track ${new Date().toLocaleString()}`;
@@ -2820,7 +2729,7 @@ function showInfo() {
         });
         if(result.isConfirmed){
           if(!saveGpsTrack(result.value.name))await gpsDialog({icon:"warning",text:trackStatusText()});
-          else if(result.value.online){const r=readOnlineTracks().records.find(t=>t.name===result.value.name);if(r)await exportGpxOnline(trackOnlineAdapter(),r,true);else await onlineNotice("Loaded","Unable to read loaded track for saving.","warning");}
+          else if(result.value.online){const r=readOnlineTracks().records.find(t=>t.name===result.value.name);if(r)await saveNavigationOnline(trackOnlineAdapter(),r,true);else await onlineNotice("Loaded","Unable to read loaded track for saving.","warning");}
         }
       });
       redrawTrack();

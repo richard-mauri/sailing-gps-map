@@ -8,14 +8,12 @@
   const KEY = "gpsWaypoints";
   const LIMIT = 500;
   const MAX_BYTES = 2000000;
-  const NS = "http://www.topografix.com/GPX/1/1";
-  const EXT = "urn:sailing-gps-map:waypoints:1";
   const categories = Object.freeze({
-    anchorage: {label: "Anchorage", symbol: "Anchor", icon: "⚓", color: "#075985"},
-    fishing: {label: "Fishing spot", symbol: "Fishing Hot Spot", icon: "🐟", color: "#166534"},
-    hazard: {label: "Hazard", symbol: "Danger Area", icon: "!", color: "#b91c1c"},
-    marina: {label: "Marina", symbol: "Marina", icon: "M", color: "#6d28d9"},
-    general: {label: "General waypoint", symbol: "Waypoint", icon: "◆", color: "#374151"}
+    anchorage: {label: "Anchorage", icon: "⚓", color: "#075985"},
+    fishing: {label: "Fishing spot", icon: "🐟", color: "#166534"},
+    hazard: {label: "Hazard", icon: "!", color: "#b91c1c"},
+    marina: {label: "Marina", icon: "M", color: "#6d28d9"},
+    general: {label: "General waypoint", icon: "◆", color: "#374151"}
   });
   const owns = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
   const validText = (s, max, required = false) => typeof s === "string" &&
@@ -30,8 +28,8 @@
       time.replace(/(?:\.0{1,3})?Z$/, "Z").replace(/\.(\d{1,2})Z$/, (_, n) => "." + n.padEnd(3, "0") + "Z");
   function valid(w) {
     return !!w && validId(w.id) && coordinate(w.lat, w.lon) &&
-      validText(w.name, 80, true) && owns(categories, w.category) &&
-      validText(w.symbol, 80, true) && validText(w.notes, 1000) && validTime(w.created);
+      validText(w.name, 80, true) && typeof w.category === "string" && owns(categories, w.category) &&
+      validText(w.notes, 1000) && validTime(w.created);
   }
   function validCollection(list) {
     return Array.isArray(list) && list.length <= LIMIT && list.every(valid) &&
@@ -71,7 +69,7 @@
   }
   function create(fields, id = newId(), created = new Date().toISOString()) {
     const w = {id, lat: fields.lat, lon: fields.lon, name: fields.name,
-      category: fields.category, symbol: fields.symbol || categories[fields.category]?.symbol,
+      category: fields.category,
       notes: fields.notes || "", created};
     return valid(w) ? w : null;
   }
@@ -107,77 +105,25 @@
     }
     return {ok: true, imported, skipped, rejected, records};
   }
-  function xmlText(s) {
-    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;").replace(/'/g, "&apos;").replace(/\r/g, "&#13;");
+  const fields = ["id","lat","lon","name","category","notes","created"];
+  const exactKeys = (value, keys) => !!value && typeof value === "object" && !Array.isArray(value) &&
+    Object.keys(value).length === keys.length && keys.every(k => owns(value,k));
+  function toJson(record) {
+    if (!valid(record)) return null;
+    const waypoint = Object.fromEntries(fields.map(k => [k,record[k]]));
+    return JSON.stringify({format:"waypoint",version:1,waypoint});
   }
-  // GPX latitude/longitude use XML Schema decimal, never exponent notation.
-  function decimal(n) {
-    const s = String(n);
-    if (!/[eE]/.test(s)) return s;
-    const [mantissa, exponent] = s.toLowerCase().split("e");
-    const negative = mantissa.startsWith("-");
-    const unsigned = negative ? mantissa.slice(1) : mantissa;
-    const [whole, fraction = ""] = unsigned.split(".");
-    const digits = whole + fraction;
-    const position = whole.length + Number(exponent);
-    const value = position <= 0 ? "0." + "0".repeat(-position) + digits :
-      position >= digits.length ? digits + "0".repeat(position - digits.length) :
-      digits.slice(0, position) + "." + digits.slice(position);
-    return (negative ? "-" : "") + value;
+  function parseJson(text) {
+    if (typeof text !== "string" || new TextEncoder().encode(text).byteLength > 65536)
+      throw Error("Invalid or oversized waypoint");
+    const data = JSON.parse(text);
+    if (!exactKeys(data,["format","version","waypoint"]) || data.format !== "waypoint" ||
+        data.version !== 1 || !exactKeys(data.waypoint,fields) || !valid(data.waypoint))
+      throw Error("Invalid saved waypoint");
+    return data.waypoint;
   }
-  function toGpx(records) {
-    if (!validCollection(records) || !records.length) return null;
-    const lines = ['<?xml version="1.0" encoding="UTF-8"?>',
-      '<gpx xmlns="' + NS + '" xmlns:sgm="' + EXT + '" version="1.1" creator="Sailing GPS Map">'];
-    for (const w of records) {
-      lines.push('  <wpt lat="' + decimal(w.lat) + '" lon="' + decimal(w.lon) + '">',
-        '    <time>' + w.created + '</time>', '    <name>' + xmlText(w.name) + '</name>',
-        '    <desc>' + xmlText(w.notes) + '</desc>', '    <sym>' + xmlText(w.symbol) + '</sym>',
-        '    <type>' + xmlText(categories[w.category].label) + '</type>',
-        '    <extensions><sgm:id>' + w.id + '</sgm:id></extensions>', '  </wpt>');
-    }
-    return lines.concat('</gpx>', '').join("\n");
-  }
-  function parseGpx(xml, Parser = globalThis.DOMParser, now = new Date().toISOString(), idFactory = newId) {
-    if (typeof xml !== "string" || !xml.trim() || xml.length > MAX_BYTES ||
-        new TextEncoder().encode(xml).length > MAX_BYTES || /<!DOCTYPE|<!ENTITY/i.test(xml) || !Parser) {
-      return {error: "Invalid or oversized GPX file"};
-    }
-    let doc;
-    try { doc = new Parser().parseFromString(xml, "application/xml"); }
-    catch (_) { return {error: "Invalid GPX XML"}; }
-    const root = doc.documentElement;
-    if (!root || root.localName !== "gpx" || ![NS, null, ""].includes(root.namespaceURI) ||
-        doc.getElementsByTagNameNS("*", "parsererror").length) return {error: "Invalid GPX 1.1 XML"};
-    const children = (el, name, ns = root.namespaceURI) =>
-      Array.from(el.children).filter(n => n.localName === name && n.namespaceURI === ns);
-    const text = (el, name) => children(el, name)[0]?.textContent;
-    const nodes = children(root, "wpt");
-    if (!nodes.length || nodes.length > LIMIT) return {error: "GPX must contain 1–500 waypoint elements"};
-    const records = [];
-    let rejected = 0;
-    const number = v => typeof v === "string" && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(v.trim()) ? Number(v) : NaN;
-    for (const node of nodes) {
-      const lat = number(node.getAttribute("lat")), lon = number(node.getAttribute("lon"));
-      const type = (text(node, "type") || "").trim().toLowerCase();
-      const sym = text(node, "sym")?.trim();
-      const category = Object.keys(categories).find(k => type === k || type === categories[k].label.toLowerCase()) ||
-        Object.keys(categories).find(k => sym?.toLowerCase() === categories[k].symbol.toLowerCase()) || "general";
-      const time = text(node, "time")?.trim();
-      let created = now;
-      if (time) {
-        if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(time) || !Number.isFinite(Date.parse(time))) { rejected++; continue; }
-        created = new Date(time).toISOString();
-      }
-      const ext = children(node, "extensions")[0];
-      const importedId = ext && children(ext, "id", EXT)[0]?.textContent;
-      const name = text(node, "name")?.trim() || "Imported waypoint";
-      const w = create({lat, lon, category, name, symbol: sym || categories[category].symbol,
-        notes: text(node, "desc") ?? text(node, "cmt") ?? ""}, validId(importedId) ? importedId : idFactory(), created);
-      if (w) records.push(w); else rejected++;
-    }
-    return {records, rejected};
+  function equal(a,b) {
+    return fields.every(k => k === "name" ? a.name.trim().toLowerCase() === b.name.trim().toLowerCase() : a[k] === b[k]);
   }
   // Fixed visibility choices: all, none, or exactly one category.
   const FILTER_KEY = "gpsWaypointFilter", AUTO_SHOW_KEY = "gpsWaypointAutoShow";
@@ -208,5 +154,5 @@
       coordinate(p?.lat, p?.lng) ? {lat: p.lat, lon: p.lng} : null;
   }
   return {KEY, LIMIT, MAX_BYTES, categories, valid, read, write, create, save, remove, merge,
-    duplicateKey, toGpx, parseGpx, currentPosition, coordinate, FILTER_KEY, AUTO_SHOW_KEY, readFilter, autoShowEnabled, saveAutoShow, revealNewCategory};
+    duplicateKey, toJson, parseJson, equal, currentPosition, coordinate, FILTER_KEY, AUTO_SHOW_KEY, readFilter, autoShowEnabled, saveAutoShow, revealNewCategory};
 });

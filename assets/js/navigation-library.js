@@ -19,7 +19,7 @@
   function isPending(){return pending;}
   const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const checksum=/^[0-9a-f]{64}$/;
-  function validRecord(r,type){return r && r.type===type && UUID.test(r.id) && typeof r.name==="string" && checksum.test(r.checksum);}
+  function validRecord(r,type){return r && r.type===type && UUID.test(r.id) && typeof r.name==="string" && r.format==="json" && r.version===1 && Number.isSafeInteger(r.size) && r.size>0 && r.size<=limit(type) && checksum.test(r.checksum);}
   async function request(type,method,path,payload,fetcher,expected,decode){
     if(!TYPES.has(type))throw Error("Unsupported navigation type");
     if(!token)throw Error("Set an access token in Settings first");
@@ -29,12 +29,12 @@
     const writing=method!=="GET";
     try{
       let response;
-      try{response=await fetcher(ORIGIN+"/navigation/v1/"+type+path,{method,mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",headers:{"Authorization":"Bearer "+token,...(payload!==undefined?{"Content-Type":type==="views"?"application/json":"application/gpx+xml"}:{})},...(payload!==undefined?{body:payload}:{})});}
+      try{response=await fetcher(ORIGIN+"/navigation/v1/"+type+path,{method,mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",headers:{"Authorization":"Bearer "+token,...(payload!==undefined?{"Content-Type":"application/json"}:{})},...(payload!==undefined?{body:payload}:{})});}
       catch(_){throw Error(writing?"No confirmation received. Save or change may have succeeded; do not retry blindly.":"Could not retrieve saved records.");}
       if(response.status===401){token="";throw Error("Access token rejected. Enter it again in Settings.");}
       if(response.status===409){
         const data=await response.json();
-        const messages={identical:"This record is already saved.",name_conflict:"A saved record already uses this name.",duplicate_names:"Multiple records use this name. Delete unwanted duplicates before replacing.",record_changed:"The saved record changed. Reload before replacing."};
+        const messages={identical:"This record is already saved.",name_conflict:"A saved record already uses this name.",duplicate_names:"Multiple records use this name. Delete unwanted duplicates before replacing.",record_changed:"The saved record changed. Reload before replacing.",duplicate_id:"A saved waypoint already uses this identity."};
         const error=Error(messages[data.error]||"Saved record conflict.");
         error.code=data.error;
         error.records=Array.isArray(data.records)?data.records.filter(r=>validRecord(r,type)):[];
@@ -59,8 +59,10 @@
   async function getRecord(type,record,fetcher=globalThis.fetch){
     if(!validRecord(record,type))throw Error("Invalid saved record");
     return request(type,"GET","/"+record.id,undefined,fetcher,200,async r=>{
+      if((r.headers.get("Content-Type")||"").split(";")[0].trim().toLowerCase()!=="application/json")throw Error("Unsupported saved record format");
       const bytes=await r.arrayBuffer();
       if(bytes.byteLength>limit(type))throw Error("Saved record too large");
+      if(bytes.byteLength!==record.size)throw Error("Saved record changed. Reload the list.");
       const hash=Array.from(new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
       if(hash!==record.checksum)throw Error("Saved record changed. Reload the list.");
       return new TextDecoder("utf-8",{fatal:true}).decode(bytes);

@@ -35,12 +35,10 @@
 
   function onlineAdapter(){
     return {type:"waypoints",label:"waypoint",plural:"Saved waypoints",section:"waypoints",limit:W.LIMIT,read:()=>W.read(localStorage),
-      serialize:r=>W.toGpx([r]),
-      parse:xml=>{const p=W.parseGpx(xml);if(p.error||p.rejected||p.records.length!==1)throw Error(p.error||"Invalid saved waypoint");return p.records[0];},
-      equal:(a,b)=>gpxNameKey(a.name)===gpxNameKey(b.name)&&a.lat===b.lat&&a.lon===b.lon&&a.created===b.created&&a.notes===b.notes&&a.category===b.category&&a.symbol===b.symbol,
-      conflict:(a,b)=>a.id===b.id||W.duplicateKey(a)===W.duplicateKey(b)||gpxNameKey(a.name)===gpxNameKey(b.name),
-      import(record,before){if(!gpxOnlineLocalStatus(this,record).canImport)return false;const result=W.merge(localStorage,before,[record]);return result.ok&&result.imported===1&&apply(result);},
-      remove(record,before){const match=gpxOnlineLocalStatus(this,record,before).match;return !!match&&apply(W.remove(localStorage,before,match.id));}
+      serialize:W.toJson, parse:W.parseJson, equal:W.equal,
+      conflict:(a,b)=>a.id===b.id||W.duplicateKey(a)===W.duplicateKey(b)||navigationNameKey(a.name)===navigationNameKey(b.name),
+      import(record,before){if(!navigationOnlineLocalStatus(this,record).canImport)return false;const result=W.merge(localStorage,before,[record]);return result.ok&&result.imported===1&&apply(result);},
+      remove(record,before){const match=navigationOnlineLocalStatus(this,record,before).match;return !!match&&apply(W.remove(localStorage,before,match.id));}
     };
   }
 
@@ -86,8 +84,7 @@
         const newLat=Number(latText),newLon=Number(lonText);
         if(!latText||!lonText||!W.coordinate(newLat,newLon)){Swal.showValidationMessage("Enter valid latitude (−90 to 90) and longitude (−180 to 180)");return false;}
         const fields = {lat:newLat, lon:newLon, category, name: existing ? existing.name : popup.querySelector("#wp-name").value.trim(),
-          notes: popup.querySelector("#wp-notes").value,
-          symbol: existing?.category === category ? existing.symbol : undefined};
+          notes: popup.querySelector("#wp-notes").value};
         const record = W.create(fields, existing?.id, existing?.created);
         if (!record) { Swal.showValidationMessage("Enter a valid name and notes"); return false; }
         const saved = W.save(localStorage, before, record, !!existing);
@@ -101,7 +98,7 @@
       }
     });
     if (result.isConfirmed && visibilityFailed) await report("Waypoint loaded, but its category visibility could not be retained. Change visibility in Info.");
-    if(result.isConfirmed && result.value?.online)await exportGpxOnline(onlineAdapter(),result.value.record,true);
+    if(result.isConfirmed && result.value?.online)await saveNavigationOnline(onlineAdapter(),result.value.record,true);
     return result.isConfirmed;
   }
   async function inspect(id) {
@@ -138,7 +135,7 @@
     const saved=W.save(localStorage,before,record,true);
     if(!saved.ok){reload();await report(saved.error);return false;}
     apply(saved);
-    if(saveOnline)await exportGpxOnline(onlineAdapter(),record,true);
+    if(saveOnline)await saveNavigationOnline(onlineAdapter(),record,true);
     return true;
   }
   function moveWaypoint(id){
@@ -217,9 +214,9 @@
         edit(position);
       } else if (value === "inspect") inspect(select.value);
       else if(value==="move") moveWaypoint(select.value);
-      else if(value==="export-online" && canUseSavedRecords()){const r=W.read(localStorage).records.find(w=>w.id===select.value);if(r)exportGpxOnline(onlineAdapter(),r);}
+      else if(value==="export-online" && canUseSavedRecords()){const r=W.read(localStorage).records.find(w=>w.id===select.value);if(r)saveNavigationOnline(onlineAdapter(),r);}
     };
-    document.getElementById("waypoint-online-manage").onclick=()=>manageGpxOnline(onlineAdapter());
+    document.getElementById("waypoint-online-manage").onclick=()=>manageNavigationOnline(onlineAdapter());
     update();
   }
   // Leaflet contextmenu is used only for mouse input. Touch holds are tracked

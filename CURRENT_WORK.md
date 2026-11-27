@@ -1,3 +1,13 @@
+# CURRENT_WORK — Issue #54 navigation JSON
+
+Owner NEXT authorized implementation on feature/issue-54-navigation-json, targeting gh-pages. Baseline v1.9.1, 8832f4e9492d63515de0b92853983e2ad6c8c8e1; Homepage policy v1.3.0. No semantic version bump in NEXT.
+
+Implemented browser/Worker native JSON waypoint and track contracts, category-derived appearance, no executable GPX adapters, strict validation, stable waypoint identity in equality and owner-scoped duplicate identity metadata, exact-byte integrity and cache revision changes. Existing local JSON with symbol remains readable and is not automatically rewritten; newly created/edited records omit symbol. Saved views remain unchanged. Public map services and authorization configuration untouched.
+
+Work in progress: update regression tests and documentation; exact-head CI and Mac/iPhone acceptance outstanding. Worker and Pages must be coordinated after owner removes legacy remote GPX records; no production data/configuration changes or deployment authorized. No merge/release/tag/issue close. Refs #54.
+
+## Previous integration baseline
+
 # CURRENT_WORK — Sailing GPS Map baseline
 
 ## Runtime baseline and authority

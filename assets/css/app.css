@@ -468,14 +468,10 @@ th, td {
 .gps-panel-track-summary {margin-top: 3px; font-size: 12px; font-weight: 700;}
 #track-selected-summary {font-size: 12px; font-weight: 600; min-height: 1em;}
 /* Native file inputs retain trusted browser activation and keyboard access. */
-.compact-info-form .gpx-picker { display: grid; gap: 3px; min-width: 0; margin: 4px 0; }
-.compact-info-form .gpx-picker-button { position: relative; display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px; padding: 4px 8px; border: 1px solid #bbb; border-radius: 6px; background: #fff; color: #222; font: 600 14px system-ui, sans-serif; overflow: hidden; }
+.compact-info-form .navigation-picker { display: grid; gap: 3px; min-width: 0; margin: 4px 0; }
 /* The real, focusable input covers the entire button; no scripted activation. */
-.compact-info-form .gpx-picker input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 44px; opacity: 0; cursor: pointer; }
-.compact-info-form .gpx-picker-button:focus-within { outline: 2px solid #3085d6; outline-offset: 2px; }
-.compact-info-form .gpx-picker-button:has(input:disabled) { opacity: .4; }
-.compact-info-form .gpx-import-result { font: 13px/1.3 system-ui,sans-serif; overflow-wrap: anywhere; }
-.compact-info-form .gpx-import-result:empty { display: none; }
+.compact-info-form .navigation-result { font: 13px/1.3 system-ui,sans-serif; overflow-wrap: anywhere; }
+.compact-info-form .navigation-result:empty { display: none; }
 
 /* Compact Info dialog: selectors stay within the available width. */
 .compact-info-popup { max-width: calc(100vw - 24px); padding-bottom: 8px; }
@@ -585,12 +581,8 @@ th, td {
 .compact-info-popup.suite-ui .info-section-body { padding: 10px; }
 .compact-info-popup.suite-ui .track-saved-manager { gap: 8px; }
 .compact-info-popup.suite-ui .info-setting-row { gap:8px; margin-bottom:8px; }
-.compact-info-popup.suite-ui .compact-info-form label:not(.gpx-picker-button) {
-  color:var(--suite-text); font:600 14px/1.35 var(--suite-font);
-}
 .compact-info-popup.suite-ui .compact-info-form select,
 .compact-info-popup.suite-ui .compact-info-form button,
-.compact-info-popup.suite-ui .gpx-picker-button,
 .compact-info-popup.suite-ui .swal2-actions button {
   box-sizing:border-box; min-height:44px; border:1px solid var(--suite-line);
   border-radius:9px; background:var(--suite-bg); color:var(--suite-text);
@@ -598,7 +590,6 @@ th, td {
 }
 .compact-info-popup.suite-ui .compact-info-form select { font-weight:600; font-size:16px; }
 .compact-info-popup.suite-ui .compact-info-form button,
-.compact-info-popup.suite-ui .gpx-picker-button,
 .compact-info-popup.suite-ui .swal2-actions button {
   appearance:none; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,.14);
   transition:border-color .15s ease, color .15s ease, box-shadow .15s ease;
@@ -609,26 +600,17 @@ th, td {
 }
 .compact-info-popup.suite-ui .compact-info-form button:disabled,
 .compact-info-popup.suite-ui .compact-info-form select:disabled,
-.compact-info-popup.suite-ui .gpx-picker-button:has(input:disabled) { opacity:.58; cursor:default; }
 .compact-info-popup.suite-ui button:not(:disabled):hover,
-.compact-info-popup.suite-ui .gpx-picker-button:not(:has(input:disabled)):hover {
-  color:var(--suite-accent); border-color:var(--suite-accent);
-  box-shadow:0 0 0 2px color-mix(in srgb,var(--suite-accent) 22%,transparent);
-}
 .compact-info-popup.suite-ui button:focus-visible,
 .compact-info-popup.suite-ui select:focus-visible,
 .compact-info-popup.suite-ui summary:focus-visible,
-.compact-info-popup.suite-ui .gpx-picker-button:focus-within {
-  outline:2px solid var(--suite-accent); outline-offset:2px;
-}
-.compact-info-popup.suite-ui .gpx-import-result,
+.compact-info-popup.suite-ui .navigation-result,
 .compact-info-popup.suite-ui #map-library-status { color:var(--suite-muted); font:400 13px/1.4 var(--suite-font); overflow-wrap:anywhere; }
 .compact-info-popup.suite-ui input[type=checkbox],
 .compact-info-popup.suite-ui progress { accent-color:var(--suite-accent); }
 .compact-info-popup.suite-ui progress { width:100%; }
 .compact-info-popup.suite-ui [hidden] { display:none!important; }
 @media (prefers-reduced-motion:reduce) {
-  .compact-info-popup.suite-ui button,.compact-info-popup.suite-ui .gpx-picker-button { transition:none; }
 }
 
 /* Shared dialog chrome, including confirmation, input, waypoint and toast. */
