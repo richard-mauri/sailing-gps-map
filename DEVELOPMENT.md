@@ -5,9 +5,25 @@ Shared Issues, PRs, approval, **BEGIN**, **NEXT**, and **FINISH** procedures com
 
 ## Issue #54 — native JSON navigation records
 
-The browser and Worker use version 1 JSON envelopes, with singular discriminators `waypoint` and `track`. Saved views retain their existing JSON contract. Waypoints contain exactly id, lat, lon, name, category, notes and created. Category keys determine labels, symbols and colors from the fixed client lookup. Existing browser records with a symbol remain readable; no automatic migration, rewrite or eviction occurs. New and explicitly edited records omit symbol. Remote identity comparisons include the stable local ID; remote metadata includes waypointId for owner/type-scoped duplicate ID detection without reading all stored payloads. Explicit same-name replacement retains the remote record UUID and checks the previous checksum. Tracks preserve native ordered timestamp triples; gaps and observed distance are derived, not stored as additional fields. No manual navigation file transfer or GPX support remains.
+The browser and Worker use versioned JSON envelopes with singular discriminators `waypoint` and `track`: waypoints remain version 1, and new browser remote track saves use version 2 compressed data (Issue #57, incorporated in PR #55). Version 1 tracks remain readable at original precision; the Worker also accepts explicit v1 JSON API writes for compatibility. No automatic conversion of stored records. Saved views retain their existing JSON contract. Waypoints contain exactly id, lat, lon, name, category, notes and created. Category keys determine labels, symbols and colors from the fixed client lookup. Existing browser records with a symbol remain readable; no automatic migration, rewrite or eviction occurs. New and explicitly edited records omit symbol. Remote identity comparisons include the stable local ID; remote metadata includes waypointId for owner/type-scoped duplicate ID detection without reading all stored payloads. Explicit same-name replacement retains the remote record UUID and checks the previous checksum. Tracks preserve native ordered timestamp triples locally and in memory; v2 remote data uses seven-decimal-place integer coordinates, signed delta-varints, exact unsigned millisecond deltas, gzip and Base64. Coordinate quantization is intentionally lossy, but encoding is lossless over the quantized coordinates; all samples and timestamps remain. Gaps and observed distance are derived, not stored as additional fields. No manual navigation file transfer or GPX support remains.
 
 The change is breaking for waypoint/track remote transport. Local browser storage keys, views, authentication, CORS, public maps and the KV binding/namespace remain unchanged. Old remote GPX records must be removed separately by the owner before coordinated Worker/Pages cutover; no automatic fallback or conversion. Do not deploy the new Worker or merge into gh-pages without the applicable separate owner authorization. See [API design](NAVIGATION_API_DESIGN.md).
+
+### Track compression acceptance (Issue #57)
+
+Use synthetic records only in CI. Test both v1/v2 records in one private collection, old full-precision reads, new browser v2 Save, explicit same-name replacement, exact deletion eligibility and no draft or local record mutation. Test coordinate bounds, antimeridian, repeated timestamps, long gaps, maximum 5,000 points, malformed Base64/varints, gzip CRC, decoded size and count, and metadata/envelope mismatch. The Node 22 navigation-library test emits TRACK_CODEC_BENCH with actual UTF-8 envelope sizes and encode/decode milliseconds. Timings are host-dependent; no fixed timing threshold. On Mac/iPhone Safari separately check CompressionStream and DecompressionStream, time codec encode/decode using synthetic data in developer tools, record browser/device and point count, verify normal UI responsiveness and all existing recording and rendering behavior. Do not benchmark or commit private coordinates in CI. Use a compatible updated standalone Worker before testing v2 writes. Old v1-only clients cannot list a collection containing v2 records; refresh cached browser assets. Do not delete or migrate existing v1 records. No live deployment, data changes or promotion during NEXT.
+
+For an owner-run browser console timing sample on the updated preview, no token or network writes are needed:
+
+```js
+(async () => {
+  const codec = NavigationLibrary.trackCodec;
+  const record = {name:"Synthetic benchmark",points:Array.from({length:5000},(_,i)=>[38+Math.sin(i/100)*0.001+i*0.00000123456789,-121.9+Math.cos(i/100)*0.001+i*0.00000234567891,1795791600000+i*30000+Math.floor(i/250)*120000])};
+  const t0=performance.now(), text=await codec.encode(record), t1=performance.now();
+  const decoded=await codec.decode(text), t2=performance.now();
+  console.table({points:decoded.record.points.length,bytes:new TextEncoder().encode(text).length,encodeMs:t1-t0,decodeMs:t2-t1});
+})();
+```
 
 ### Current JSON acceptance and cutover boundary
 
