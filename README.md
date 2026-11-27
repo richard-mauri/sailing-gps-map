@@ -83,7 +83,7 @@ Info → Views offers Show, Load current view, Load updated view, Save and Remov
 
 The right-edge tab reveals Info, GPS, instrument visibility and zoom controls. Hover with a mouse or tap on a touchscreen; tap the chart or wait five seconds when not interacting to retract. The navigation instrument defaults to the lower-left and includes the true-north indicator and active REC badge.
 
-Settings → Automatically show newly created waypoints defaults on. Successfully adding a waypoint switches the visibility selector to its category, including when Show all was selected. Disable this preference for manual visibility only. Editing, cancelling and loading saved waypoints do not change visibility.
+Info → Waypoints → Show on chart provides five independent category checkboxes. Check any combination; uncheck all to hide every pin without deleting records. Settings → Automatically show newly created waypoints defaults on and checks the new waypoint’s category without hiding other selected categories. Disable this preference for manual visibility only. Editing, cancelling and loading saved waypoints do not change visibility.
 
 ### Hybrid map sources (v1.8.0)
 

@@ -311,3 +311,23 @@ test("inspection Move and Save use canonical neutral, hover, focus and disabled 
  assert.match(css,/\.gps-suite-dialog \.gps-dialog-button:disabled,\s*\.gps-suite-dialog \.waypoint-editor button:disabled,[^{]*\{[^}]*opacity:1; color:var\(--suite-disabled-text\); background:var\(--suite-disabled-bg\);[^}]*border-color:var\(--suite-disabled-line\);[^}]*cursor:not-allowed/);
  assert.match(css,/\.gps-suite-dialog \.gps-dialog-button:focus-visible,[^{]*\{[^}]*outline:2px solid var\(--suite-accent\)/);
 });
+
+test("category checkbox changes persist independently and roll back on failed storage",()=>{
+ const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+ const s=storage({[W.FILTER_KEY]:"general"});
+ const node=()=>({value:"",children:[],options:[],append(...v){this.children.push(...v);},replaceChildren(){this.children=[];this.options=[];},add(v){this.options.push(v);}});
+ const ids=["waypoint-select","waypoint-filter","waypoint-action","waypoint-status","waypoint-online-manage"];
+ const nodes=Object.fromEntries(ids.map(k=>[k,node()]));
+ let renders=0;
+ const ctx={W,localStorage:s,state:W.read(s),filter:W.readFilter(s),document:{getElementById:k=>nodes[k],createElement:node},Option:function(label,value){this.label=label;this.value=value;},reload(){},refresh(){renders++;},canUseSavedRecords:()=>false,setFilter(value){const next=W.saveFilter(s,value);if(!next.ok)return false;ctx.filter=next.filter;ctx.refresh();return true;},report(){}};
+ vm.runInNewContext(ui.slice(ui.indexOf("  function bindInfo("),ui.indexOf("  // Leaflet contextmenu"))+";globalThis.bind=bindInfo;",ctx);
+ ctx.bind();
+ const boxes=Object.fromEntries(nodes["waypoint-filter"].children.map(l=>[l.children[0].value,l.children[0]]));
+ assert.equal(Object.keys(boxes).length,5);assert.equal(boxes.general.checked,true);assert.equal(boxes.anchorage.checked,false);
+ boxes.anchorage.checked=true;boxes.anchorage.onchange();assert.deepEqual(W.readFilter(s),["anchorage","general"]);
+ boxes.general.checked=false;boxes.general.onchange();assert.deepEqual(W.readFilter(s),["anchorage"]);
+ boxes.anchorage.checked=false;boxes.anchorage.onchange();assert.deepEqual(W.readFilter(s),[]);
+ s.fail=true;boxes.hazard.checked=true;boxes.hazard.onchange();assert.equal(boxes.hazard.checked,false);
+ assert.match(nodes["waypoint-status"].textContent,/Could not save/);
+ assert.deepEqual(W.read(s).records,[]);assert.equal(renders,4);
+});

@@ -585,7 +585,7 @@ th, td {
 .compact-info-popup.suite-ui {--info-section-space:10px;--info-control-space:10px;--info-group-space:16px;}
 .compact-info-popup.suite-ui .info-section-body > :is(.info-setting-row,.track-saved-manager,.navigation-picker,.info-view-export) {margin:0;}
 .compact-info-popup.suite-ui .info-section-body > small {margin:0;}
-.compact-info-popup.suite-ui .info-section-body > :empty:not(select):not(input):not(button):not(fieldset) {display:none;}
+.compact-info-popup.suite-ui .info-section-body > [role=status]:empty {display:none;}
 /* Reusable Info layout: separate task groups without changing button styles. */
 .info-control-group {display:grid;gap:var(--info-control-space);min-width:0;border-top:1px solid var(--suite-line);padding-top:var(--info-group-space);}
 .info-checkbox-group {min-width:0;margin:0;padding:0;border:0;}
