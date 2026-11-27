@@ -500,6 +500,8 @@ th, td {
 .waypoint-editor input, .waypoint-editor select, .waypoint-editor textarea, .waypoint-editor button { box-sizing: border-box; width: 100%; min-height: 44px; margin: 0; font-size: 16px; }
 .waypoint-editor textarea { min-height: 88px; }
 #wp-description { white-space: pre-wrap; }
+.waypoint-editor #wp-save { margin-top:8px; }
+.gps-suite-dialog #wp-save-status { margin:6px 0 0;color:var(--suite-muted);font:400 13px/1.4 var(--suite-font); }
 
 /* Info sections are native, independently expandable and initially closed. */
 .compact-info-form .info-section { margin: 4px 0; border: 1px solid #d0d0d0; border-radius: 7px; min-width: 0; }
@@ -649,7 +651,8 @@ th, td {
   color:var(--suite-danger);border-color:var(--suite-danger);
   box-shadow:0 0 0 2px color-mix(in srgb,var(--suite-danger) 25%,transparent);
 }
-.gps-suite-dialog .gps-dialog-button:disabled { opacity:.58;cursor:default; }
+.gps-suite-dialog .gps-dialog-button:disabled,
+.gps-suite-dialog .waypoint-editor button:disabled { opacity:.58;cursor:default; }
 .gps-suite-dialog .gps-dialog-button:focus-visible,
 .gps-suite-dialog .swal2-close:focus-visible,
 .gps-suite-dialog .waypoint-editor :focus-visible,

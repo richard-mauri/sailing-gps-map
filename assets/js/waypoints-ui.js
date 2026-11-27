@@ -151,8 +151,8 @@
     const result = await gpsDialog({
       titleText: w.name,
       html: '<div class="waypoint-editor"><p id="wp-detail"></p><p id="wp-created"></p><p id="wp-description"></p>' +
-        '<button type="button" id="wp-move">Move</button>' +
-        '<button type="button" id="wp-save" disabled>Save</button><p id="wp-save-status" role="status" aria-live="polite"></p></div>',
+        '<button type="button" class="gps-dialog-button" id="wp-move">Move</button>' +
+        '<button type="button" class="gps-dialog-button" id="wp-save" disabled>Save</button><p id="wp-save-status" role="status" aria-live="polite"></p></div>',
       showCancelButton: true, showDenyButton: true, showCloseButton: true,
       confirmButtonText: "Edit", denyButtonText: "Remove", cancelButtonText: "Close",
       didOpen: () => {

@@ -298,5 +298,15 @@ test("waypoint inspection offers explicit Save only for a verifiable unsaved or 
  list=[];failed=true;await run();assert.equal(button.disabled,true);assert.match(status.textContent,/Could not check/);
  failed=false;pending=true;await run();assert.equal(button.disabled,true);
  pending=false;const task=run();active=null;await task;assert.equal(button.disabled,true);assert.equal(saves.length,1);
- assert.match(ui,/id="wp-save" disabled>Save/);assert.match(ui,/configureInspectionSave\(popup,w\)/);
+ assert.match(ui,/class="gps-dialog-button" id="wp-save" disabled>Save/);assert.match(ui,/configureInspectionSave\(popup,w\)/);
+});
+
+test("inspection Move and Save use canonical neutral, hover, focus and disabled styling",()=>{
+ const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+ const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+ for(const id of ["wp-move","wp-save"])assert.ok(ui.includes('class="gps-dialog-button" id="'+id+'"'));
+ assert.match(css,/\.gps-suite-dialog \.gps-dialog-button,\s*\.gps-suite-dialog \.waypoint-editor button\s*\{[^}]*background:var\(--suite-surface\); color:var\(--suite-text\)/);
+ assert.match(css,/\.gps-suite-dialog \.gps-dialog-button:not\(:disabled\):hover,\s*\.gps-suite-dialog \.waypoint-editor button:not\(:disabled\):hover\s*\{[^}]*color:var\(--suite-accent\);border-color:var\(--suite-accent\)/);
+ assert.match(css,/\.gps-suite-dialog \.gps-dialog-button:disabled,\s*\.gps-suite-dialog \.waypoint-editor button:disabled\s*\{[^}]*opacity:\.58;cursor:default/);
+ assert.match(css,/\.gps-suite-dialog \.gps-dialog-button:focus-visible,[^{]*\{[^}]*outline:2px solid var\(--suite-accent\)/);
 });
