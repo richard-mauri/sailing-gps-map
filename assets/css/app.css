@@ -464,18 +464,13 @@ th, td {
 .track-view-actions button { min-width: 0; }
 .track-view-actions button:disabled { opacity: .4; cursor: not-allowed; }
 
-/* Imported route summary and Files picker on touch-sized devices. */
+/* Saved track summary on touch-sized devices. */
 .gps-panel-track-summary {margin-top: 3px; font-size: 12px; font-weight: 700;}
 #track-selected-summary {font-size: 12px; font-weight: 600; min-height: 1em;}
-/* Native file inputs retain trusted browser activation and keyboard access. */
-.compact-info-form .gpx-picker { display: grid; gap: 3px; min-width: 0; margin: 4px 0; }
-.compact-info-form .gpx-picker-button { position: relative; display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px; padding: 4px 8px; border: 1px solid #bbb; border-radius: 6px; background: #fff; color: #222; font: 600 14px system-ui, sans-serif; overflow: hidden; }
-/* The real, focusable input covers the entire button; no scripted activation. */
-.compact-info-form .gpx-picker input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 44px; opacity: 0; cursor: pointer; }
-.compact-info-form .gpx-picker-button:focus-within { outline: 2px solid #3085d6; outline-offset: 2px; }
-.compact-info-form .gpx-picker-button:has(input:disabled) { opacity: .4; }
-.compact-info-form .gpx-import-result { font: 13px/1.3 system-ui,sans-serif; overflow-wrap: anywhere; }
-.compact-info-form .gpx-import-result:empty { display: none; }
+/* Navigation browse controls. */
+.compact-info-form .navigation-picker { display: grid; gap: 3px; min-width: 0; margin: 4px 0; }
+.compact-info-form .navigation-result { font: 13px/1.3 system-ui,sans-serif; overflow-wrap: anywhere; }
+.compact-info-form .navigation-result:empty { display: none; }
 
 /* Compact Info dialog: selectors stay within the available width. */
 .compact-info-popup { max-width: calc(100vw - 24px); padding-bottom: 8px; }
@@ -505,6 +500,8 @@ th, td {
 .waypoint-editor input, .waypoint-editor select, .waypoint-editor textarea, .waypoint-editor button { box-sizing: border-box; width: 100%; min-height: 44px; margin: 0; font-size: 16px; }
 .waypoint-editor textarea { min-height: 88px; }
 #wp-description { white-space: pre-wrap; }
+.waypoint-editor #wp-save { margin-top:8px; }
+.gps-suite-dialog #wp-save-status { margin:6px 0 0;color:var(--suite-muted);font:400 13px/1.4 var(--suite-font); }
 
 /* Info sections are native, independently expandable and initially closed. */
 .compact-info-form .info-section { margin: 4px 0; border: 1px solid #d0d0d0; border-radius: 7px; min-width: 0; }
@@ -538,6 +535,7 @@ th, td {
   --suite-font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --suite-bg: #0e161c; --suite-surface: #19262f; --suite-text: #eef5f7;
   --suite-muted: #a1b1ba; --suite-line: #344a53; --suite-accent: #71d9d5;
+  --suite-disabled-bg: #25363e; --suite-disabled-text: #9aaeb6; --suite-disabled-line: #52636b;
   --suite-radius: 12px;
   --suite-glow: rgba(48,200,184,.12);
   --suite-instrument-bg: #07131b;
@@ -555,6 +553,7 @@ th, td {
   .gps-suite-dialog, .gps-status-panel, .map-control-drawer, #save-map-button, .waypoint-move-panel {
     --suite-bg: #f5f8f8; --suite-surface: #e9f0f2; --suite-text: #172832;
     --suite-muted: #536b75; --suite-line: #c7d6da; --suite-accent: #126b77;
+    --suite-disabled-bg: #e0e7e9; --suite-disabled-text: #536b75; --suite-disabled-line: #aab9bf;
     --suite-glow: rgba(12,147,150,.12);
     --suite-instrument-bg: #edf4f3;
     --suite-live: #126b57; --suite-warn: #8c4c08; --suite-danger: #a52b36;
@@ -574,7 +573,7 @@ th, td {
 .compact-info-popup.suite-ui .swal2-close { color: var(--suite-muted); min-width:44px; min-height:44px; }
 .compact-info-popup.suite-ui .info-section {
   background: var(--suite-surface); border: 1px solid var(--suite-line);
-  border-radius: var(--suite-radius); margin: 6px 0;
+  border-radius: var(--suite-radius); margin: var(--info-section-space, 10px) 0;
 }
 .compact-info-popup.suite-ui .info-section > summary {
   color: var(--suite-text); font: 650 15px/22px var(--suite-font);
@@ -582,15 +581,43 @@ th, td {
 }
 .compact-info-popup.suite-ui .info-section > summary::marker { color:var(--suite-accent); }
 .compact-info-popup.suite-ui .info-section[open] > summary { border-bottom-color:var(--suite-line); }
-.compact-info-popup.suite-ui .info-section-body { padding: 10px; }
+.compact-info-popup.suite-ui .info-section-body { padding: 14px; display:grid; gap:var(--info-control-space); }
+.compact-info-popup.suite-ui {--info-section-space:10px;--info-control-space:10px;--info-group-space:16px;}
+.compact-info-popup.suite-ui .info-section-body > :is(.info-setting-row,.track-saved-manager,.navigation-picker,.info-view-export) {margin:0;}
+.compact-info-popup.suite-ui .info-section-body > small {margin:0;}
+.compact-info-popup.suite-ui .info-section-body > [role=status]:empty {display:none;}
+/* Reusable Info layout: separate task groups without changing button styles. */
+.info-control-group {display:grid;gap:var(--info-control-space);min-width:0;border-top:1px solid var(--suite-line);padding-top:var(--info-group-space);}
+.info-control-group [role=status] {color:var(--suite-muted);font:400 13px/1.4 var(--suite-font);}
+.info-control-group [role=status]:empty {display:none;}
+/* Reusable compact picker: one scroll region, no growing Info pane. */
+.compact-info-popup.suite-ui .info-picker-open {display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;}
+.info-picker-open > span:last-child {color:var(--suite-muted);font-weight:400;white-space:nowrap;}
+.compact-info-popup.suite-ui .info-picker-dialog {
+  box-sizing:border-box;width:min(420px,calc(100vw - 28px));max-height:calc(100dvh - 28px);
+  padding:12px;text-align:left;overflow:hidden;color:var(--suite-text);background:var(--suite-bg);
+}
+.info-picker-dialog::backdrop {background:rgba(0,0,0,.55);}
+.info-picker-layout {display:flex;flex-direction:column;gap:8px;max-height:min(72dvh,calc(100dvh - 56px));min-height:0;}
+.info-picker-layout h2 {margin:0;font:700 19px/1.3 var(--suite-font);}
+.info-picker-layout h2:focus {outline:none;}
+.info-picker-list {min-height:0;overflow-y:auto;overscroll-behavior:contain;flex:0 1 auto;padding:0 3px;}
+.info-picker-list label {display:flex;align-items:center;gap:9px;min-height:44px;box-sizing:border-box;margin:0;padding:0 4px;min-width:0;cursor:pointer;}
+.info-picker-list label span {overflow-wrap:anywhere;}
+.info-picker-list input[type=checkbox] {flex:none;width:20px;height:20px;margin:0;accent-color:var(--suite-accent);}
+.info-picker-list input:focus-visible,.info-picker-search:focus-visible {outline:2px solid var(--suite-accent);outline-offset:2px;}
+.info-picker-layout > :not(.info-picker-list) {flex:none;}
+.info-picker-layout > [role=status]:empty {display:none;}
+.info-picker-layout > button {width:100%;}
+
+
 .compact-info-popup.suite-ui .track-saved-manager { gap: 8px; }
 .compact-info-popup.suite-ui .info-setting-row { gap:8px; margin-bottom:8px; }
-.compact-info-popup.suite-ui .compact-info-form label:not(.gpx-picker-button) {
+.compact-info-popup.suite-ui .compact-info-form label {
   color:var(--suite-text); font:600 14px/1.35 var(--suite-font);
 }
 .compact-info-popup.suite-ui .compact-info-form select,
 .compact-info-popup.suite-ui .compact-info-form button,
-.compact-info-popup.suite-ui .gpx-picker-button,
 .compact-info-popup.suite-ui .swal2-actions button {
   box-sizing:border-box; min-height:44px; border:1px solid var(--suite-line);
   border-radius:9px; background:var(--suite-bg); color:var(--suite-text);
@@ -598,7 +625,6 @@ th, td {
 }
 .compact-info-popup.suite-ui .compact-info-form select { font-weight:600; font-size:16px; }
 .compact-info-popup.suite-ui .compact-info-form button,
-.compact-info-popup.suite-ui .gpx-picker-button,
 .compact-info-popup.suite-ui .swal2-actions button {
   appearance:none; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,.14);
   transition:border-color .15s ease, color .15s ease, box-shadow .15s ease;
@@ -607,28 +633,23 @@ th, td {
   border-top:1px solid var(--suite-line); padding-top:12px; margin-top:4px;
   color:var(--suite-accent)!important; font-weight:700!important;
 }
-.compact-info-popup.suite-ui .compact-info-form button:disabled,
-.compact-info-popup.suite-ui .compact-info-form select:disabled,
-.compact-info-popup.suite-ui .gpx-picker-button:has(input:disabled) { opacity:.58; cursor:default; }
-.compact-info-popup.suite-ui button:not(:disabled):hover,
-.compact-info-popup.suite-ui .gpx-picker-button:not(:has(input:disabled)):hover {
+.compact-info-popup.suite-ui button:not(:disabled):hover {
   color:var(--suite-accent); border-color:var(--suite-accent);
   box-shadow:0 0 0 2px color-mix(in srgb,var(--suite-accent) 22%,transparent);
 }
 .compact-info-popup.suite-ui button:focus-visible,
 .compact-info-popup.suite-ui select:focus-visible,
-.compact-info-popup.suite-ui summary:focus-visible,
-.compact-info-popup.suite-ui .gpx-picker-button:focus-within {
+.compact-info-popup.suite-ui summary:focus-visible {
   outline:2px solid var(--suite-accent); outline-offset:2px;
 }
-.compact-info-popup.suite-ui .gpx-import-result,
+.compact-info-popup.suite-ui .navigation-result,
 .compact-info-popup.suite-ui #map-library-status { color:var(--suite-muted); font:400 13px/1.4 var(--suite-font); overflow-wrap:anywhere; }
 .compact-info-popup.suite-ui input[type=checkbox],
 .compact-info-popup.suite-ui progress { accent-color:var(--suite-accent); }
 .compact-info-popup.suite-ui progress { width:100%; }
 .compact-info-popup.suite-ui [hidden] { display:none!important; }
 @media (prefers-reduced-motion:reduce) {
-  .compact-info-popup.suite-ui button,.compact-info-popup.suite-ui .gpx-picker-button { transition:none; }
+  .compact-info-popup.suite-ui button { transition:none; }
 }
 
 /* Shared dialog chrome, including confirmation, input, waypoint and toast. */
@@ -659,7 +680,6 @@ th, td {
   color:var(--suite-danger);border-color:var(--suite-danger);
   box-shadow:0 0 0 2px color-mix(in srgb,var(--suite-danger) 25%,transparent);
 }
-.gps-suite-dialog .gps-dialog-button:disabled { opacity:.58;cursor:default; }
 .gps-suite-dialog .gps-dialog-button:focus-visible,
 .gps-suite-dialog .swal2-close:focus-visible,
 .gps-suite-dialog .waypoint-editor :focus-visible,
@@ -668,6 +688,7 @@ th, td {
 }
 .gps-suite-dialog .swal2-input,
 .gps-suite-dialog .swal2-textarea,
+.gps-suite-dialog .info-picker-search,
 .gps-suite-dialog .waypoint-editor input,
 .gps-suite-dialog .waypoint-editor select,
 .gps-suite-dialog .waypoint-editor textarea {
@@ -908,7 +929,7 @@ th, td {
 .waypoint-move-panel div {display:flex;gap:8px;justify-content:center;}
 .waypoint-move-panel button {min-height:44px;padding:9px 13px;border:1px solid var(--suite-line);border-radius:9px;background:var(--suite-surface);color:var(--suite-text);font:650 14px/1.35 var(--suite-font);cursor:pointer;}
 .waypoint-move-panel button:not(:disabled):hover {color:var(--suite-accent);border-color:var(--suite-accent);}
-.waypoint-move-panel button:disabled {opacity:.58;cursor:default;}
+
 .waypoint-move-panel :focus-visible {outline:2px solid var(--suite-accent);outline-offset:2px;}
 .gps-waypoint-moving span {outline:3px dashed var(--suite-accent);cursor:grab;}
 .gps-suite-dialog .waypoint-editor .save-view-online input {width:20px;height:20px;min-height:20px;padding:0;}
@@ -1065,3 +1086,13 @@ th, td {
 .info-recording-help-dialog h2 {margin:0 0 12px;font:700 19px/1.3 var(--suite-font);}
 .info-recording-help-dialog p {margin:0 0 12px;font:400 14px/1.45 var(--suite-font);}
 .compact-info-popup.suite-ui .info-recording-help-dialog button {width:100%;}
+
+/* Shared disabled action surface: explicit palette, never translucent chrome. */
+.gps-suite-dialog .gps-dialog-button:disabled,
+.gps-suite-dialog .waypoint-editor button:disabled,
+.compact-info-popup.suite-ui .compact-info-form button:disabled,
+.compact-info-popup.suite-ui .compact-info-form select:disabled,
+.waypoint-move-panel button:disabled {
+  opacity:1; color:var(--suite-disabled-text); background:var(--suite-disabled-bg);
+  border-color:var(--suite-disabled-line); box-shadow:none; cursor:not-allowed;
+}

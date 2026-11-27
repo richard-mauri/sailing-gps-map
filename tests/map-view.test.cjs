@@ -47,10 +47,10 @@ function harness(raw) {
   const context = {
     L: {Browser: {mobile: false}, map() { return map; }},
     localforage: {createInstance() { return {}; }},
-    localStorage
+    localStorage, TextEncoder, NavigationLibrary:require('../assets/js/navigation-library.js')
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToGpx, filenameForSavedTrack, exportSavedGpsTrack, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
+    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -694,9 +694,28 @@ test('Info sample wording and zero-fix Discard visibility reflect the idle state
 });
 
 test('Info displays a semantic version rather than an upstream calendar build', () => {
-  assert.match(appSource, /version: "1\.9\.1"/);
+  assert.match(appSource, /version: "2\.0\.0"/);
   assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
   assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
+});
+
+test("development build label matches cached app and guide; release has no suffix",()=>{
+  const source=appSource.slice(appSource.indexOf("const app = {"),appSource.indexOf("const mapStore ="));
+  const info=vm.runInNewContext(source+"\n;({version:app.version,build:app.build,suffix:appBuildSuffix(),release:appBuildSuffix('')})");
+  assert.match(info.version,/^\d+\.\d+\.\d+$/);
+  assert.equal(info.release,"");
+  assert.equal(info.suffix,info.build?" · Build "+info.build:"");
+  assert.match(appSource,/Version: <b>\$\{app\.version\}<\/b>\$\{appBuildSuffix\(\)\}/);
+  const guide=fs.readFileSync(path.join(__dirname,"../guide.html"),"utf8");
+  const sw=fs.readFileSync(path.join(__dirname,"../service-worker.js"),"utf8");
+  assert.ok(guide.includes("Sailing GPS Map user guide · v"+info.version+info.suffix+" ·"));
+  if(info.build){
+    assert.match(info.build,/^\d{2}\.\d{2}\.\d{2}\.\d+$/);
+    assert.ok(sw.includes("url: 'assets/js/app.js', revision: '"+info.build+"'"));
+    assert.ok(sw.includes("url: 'guide.html', revision: '"+info.build+"'"));
+  }else{
+    assert.doesNotMatch(guide,/Sailing GPS Map user guide · v[\d.]+ · Build /);
+  }
 });
 
 test('chart scale ceiling limits active chart at 300 feet in 100px at latitude', () => {
@@ -804,33 +823,22 @@ test('unsaved active/stopped recording cannot be replaced by viewing saved track
   assert.equal(api.showSavedGpsTrack('First'), true);
 });
 
-test('GPX 1.1 export preserves recorded fix order, timestamp and XML-safe name', () => {
-  const {api} = harness();
-  const xml = api.savedTrackToGpx({name: 'Road & <Sea> "Sail"', points: [
-    [38.01234, -121.99876, Date.UTC(2026, 10, 23, 12, 1, 2)],
-    [38.01250, -121.999, Date.UTC(2026, 10, 23, 12, 1, 32)]
-  ]});
-  assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
-  assert.match(xml, /xmlns="http:\/\/www\.topografix\.com\/GPX\/1\/1"/);
-  assert.match(xml, /Road &amp; &lt;Sea&gt; &quot;Sail&quot;/);
-  assert.match(xml, /<trkpt lat="38\.01234" lon="-121\.99876"><time>2026-11-23T12:01:02\.000Z<\/time><\/trkpt>/);
-  assert.match(xml, /<trkpt lat="38\.0125" lon="-121\.999"><time>2026-11-23T12:01:32\.000Z<\/time><\/trkpt>/);
-  assert.equal(api.filenameForSavedTrack('Road & <Sea>'), 'Road-Sea.gpx');
-  assert.equal(api.savedTrackToGpx({name: 'Bad', points: [[200, 0, 1000]]}), null);
-  assert.equal(api.savedTrackToGpx({name: 'Empty', points: []}), null);
-});
-
-test('GPX download uses a Blob and does not change saved data', () => {
-  assert.match(appSource, /function exportSavedGpsTrack\(name\)/);
-  assert.match(appSource, /new Blob\(\[gpx\], \{type: "application\/gpx\+xml"\}\)/);
-  assert.match(appSource, /link\.download = filenameForSavedTrack\(record\.name\)/);
-  assert.match(appSource, /URL\.createObjectURL\(file\)/);
-  assert.match(appSource, /URL\.revokeObjectURL\(url\)/);
-  assert.match(appSource, /id="track-show"/);
-  assert.doesNotMatch(appSource, /id="track-export"/);
-  assert.match(appSource, /showSaved\.disabled = !hasSaved \|\| trackState !== "idle"/);
-  assert.match(appSource, /document.getElementById\("track-export-online"\).disabled = !hasSaved/);
-  assert.match(appSource, /isSavedTrackDisplayed\(savedSelect\.value\)/);
+test("track JSON preserves recorded fix order, timestamps, name and gap metrics",async()=>{
+  const {api}=harness();
+  const record={name:'Road & <Sea> "Sail"',points:[[38.01234,-121.99876,1000],[38.0125,-121.999,32000],[38.02,-121.98,120000]]};
+  const text=await api.savedTrackToJson(record);
+  assert.equal(JSON.parse(text).version,2);
+  const parsed=await api.parseSavedTrackJson(text);
+  assert.deepEqual(await api.parseSavedTrackJson(JSON.stringify({format:"track",version:1,track:record})),record);
+  assert.deepEqual(JSON.parse(JSON.stringify(parsed)),record);
+  assert.deepEqual(api.savedTrackMetrics(parsed.points),api.savedTrackMetrics(record.points));
+  assert.equal(await api.savedTrackToJson({name:"Bad",points:[[200,0,1000]]}),null);
+  assert.equal(await api.savedTrackToJson({name:"Empty",points:[]}),null);
+  assert.match(appSource,/id="track-show"/);
+  assert.doesNotMatch(appSource,/id="track-export"/);
+  assert.match(appSource,/showSaved\.disabled = !hasSaved \|\| trackState !== "idle"/);
+  assert.match(appSource,/document.getElementById\("track-export-online"\).disabled = !hasSaved/);
+  assert.match(appSource,/isSavedTrackDisplayed\(savedSelect\.value\)/);
 });
 
 test('shown saved track displays total statute miles and duration', () => {
@@ -855,58 +863,21 @@ test('shown saved track displays total statute miles and duration', () => {
   assert.match(appSource, /id="track-selected-summary"/);
 });
 
-test('import GPX parser rejects XML entities and checks original GPX track points', () => {
-  const start = appSource.indexOf('function parseImportedGpx(');
-  const end = appSource.indexOf('function isSavedTrackDisplayed(', start);
-  assert.ok(start > 0 && end > start);
-  const points = [
-    {getAttribute(k) {return k === 'lat' ? '38.01' : '-121.99';},
-     children: [{localName: 'time', textContent: '2026-11-23T12:01:02.000Z'}]},
-    {getAttribute(k) {return k === 'lat' ? '38.02' : '-121.98';},
-     children: [{localName: 'time', textContent: '2026-11-23T12:02:02.000Z'}]}
-  ];
-  const track = {
-    children: [{localName: 'name', textContent: 'iPhone Trip'}],
-    getElementsByTagNameNS(ns, tag) {return tag === 'trkpt' ? points : [];}
-  };
-  const doc = {
-    documentElement: {localName: 'gpx'},
-    getElementsByTagName() {return [];},
-    getElementsByTagNameNS(ns, tag) {return tag === 'trk' ? [track] : [];}
-  };
-  const store = new Map();
-  const env = {
-    DOMParser: class {parseFromString() {return doc;}},
-    localStorage: {setItem(key, value) {store.set(key, String(value));}},
-    readSavedTracks: () => JSON.parse(store.get('gpsSavedTracks') || '[]'),
-    TRACK_POINT_LIMIT: 5000, SAVED_TRACK_LIMIT: 12, SAVED_TRACKS_KEY: 'gpsSavedTracks',
-    trackState: 'idle', showSavedGpsTrack() {return true;},
-    updateGpsPanel() {}, trackPointValid(p) {
-      return Array.isArray(p) && p.length === 3 && Number.isFinite(p[0]) &&
-        Math.abs(p[0]) <= 90 && Number.isFinite(p[1]) && Math.abs(p[1]) <= 180 &&
-        Number.isFinite(p[2]) && p[2] > 0;
-    }
-  };
-  vm.runInNewContext(appSource.slice(start, end) +
-    '\n;globalThis.importAPI = {parseImportedGpx, importGpxText};', env);
-  const valid = '<?xml version="1.0"?><gpx><trk/></gpx>';
-  assert.equal(env.importAPI.importGpxText(valid, 'backup').ok, true);
-  const records = JSON.parse(store.get('gpsSavedTracks'));
-  assert.equal(records[0].name, 'iPhone Trip');
-  assert.equal(records[0].points.length, 2);
-  const old = store.get('gpsSavedTracks');
-  assert.equal(env.importAPI.importGpxText(valid, 'backup').ok, false);
-  assert.equal(store.get('gpsSavedTracks'), old, 'duplicate cannot overwrite data');
-  assert.equal(env.importAPI.parseImportedGpx('<!DOCTYPE gpx>').record, undefined);
-  assert.equal(env.importAPI.parseImportedGpx('<!ENTITY test>').record, undefined);
-  points[1].children[0].textContent = '2026-11-23T11:00:00.000Z';
-  assert.equal(env.importAPI.importGpxText(valid, 'different').ok, false);
+test("strict track JSON rejects malformed or unsupported formats, coordinates, times and fields",async()=>{
+  const {api}=harness();
+  const valid={name:"Trip",points:[[38,-122,1000],[39,-121,2000]]};
+  const text=track=>JSON.stringify({format:"track",version:1,track});
+  for(const input of ["<gpx/>","{"," ".repeat(2000001),text({...valid,extra:true}),text({...valid,name:" "}),
+    text({...valid,points:[[91,0,1000]]}),text({...valid,points:[[0,0,1000],[0,0,999]]}),
+    text({...valid,points:[[0,0,1.5]]}),text({...valid,points:[[0,0,0]]}),
+    JSON.stringify({format:"waypoint",version:1,track:valid}),JSON.stringify({format:"track",version:2,track:valid})])
+    await assert.rejects(()=>api.parseSavedTrackJson(input));
 });
 
 test('online track import UI and mph SOG are wired to the saved track interface', () => {
   assert.match(appSource, /id="track-online-manage"/);
   assert.doesNotMatch(appSource, /id="track-import(?:-file)?"/);
-  assert.match(appSource, /manageGpxOnline\(trackOnlineAdapter\(\)\)/);
+  assert.match(appSource, /manageNavigationOnline\(trackOnlineAdapter\(\)\)/);
   assert.match(appSource, /<span class="gps-speed-label">SOG<\/span> <strong class="gps-panel-speed">—<\/strong> <span class="gps-speed-unit">mph<\/span>/);
   assert.match(appSource, /const GPS_MPH_PER_MPS = 2\.2369362921;/);
 });
@@ -1057,13 +1028,13 @@ test("track transfers are online-only and map native picker remains available", 
   assert.match(appSource,/id="track-online-manage"/);
   assert.match(appSource,/id="track-export-online"/);
   assert.doesNotMatch(appSource,/<input\b[^>]*id="info-map-import-file"[^>]*>/);
-  assert.match(appSource,/parseImportedGpx\(xml\)/);
+  assert.match(appSource,/parse:parseSavedTrackJson/);
 });
 
 
 test("Info selected-track summary is adjacent to selector and independent of displayed track", () => {
   const start=appSource.indexOf("function displayedTrackSummary()");
-  const end=appSource.indexOf("// Read-only XML parsing",start);
+  const end=appSource.indexOf("// Native, versioned single-track transport",start);
   const records=[{name:"A",points:[1]},{name:"B",points:[2]}];
   const ctx={trackState:"idle",trackLineVisible:true,displayedSavedTrackName:"A",
     readSavedTracks:()=>records,savedTrackMetrics:p=>({miles:p[0],elapsedMs:p[0]}),formatTrackElapsed:ms=>ms+"s"};
@@ -1505,4 +1476,44 @@ test("Large Speed puts mph alongside digits and moves existing statuses below th
   assert.match(css,/\[data-instrument-mode="speed"\] \.gps-panel-body:has\(\.gps-panel-track-summary\[hidden\]\)\s*\{\s*display:none/);
   assert.match(css,/\.gps-panel-rec\[hidden\] \{ display: none; \}/);
   assert.match(appSource,/summary\.hidden = !displayed/);
+});
+
+test("native online track Load preserves recording and stopped drafts, rejects conflicts and stale writes",async()=>{
+  const rawDraft=JSON.stringify({points:[[37,-121,1000],[37.1,-121.1,2000]]});
+  const original={name:"Existing",points:[[38,-122,1000]]};
+  const incoming={name:"Remote track",points:[[38,-122,1000],[38.1,-122.1,100000]]};
+  const values=new Map([["gpsSavedTracks",JSON.stringify([original])],["gpsTrackDraft",rawDraft]]);
+  let fail=false;
+  const localStorage={getItem:k=>values.get(k)??null,setItem(k,v){if(fail)throw Error("quota");values.set(k,v);}};
+  const ctx={localStorage,TextEncoder,NavigationLibrary:require("../assets/js/navigation-library.js"),TRACK_POINT_LIMIT:5000,SAVED_TRACK_LIMIT:12,SAVED_TRACKS_KEY:"gpsSavedTracks",
+    trackState:"recording",trackPoints:[[37,-121,1000],[37.1,-121.1,2000]]};
+  const point=appSource.slice(appSource.indexOf("function trackPointValid("),appSource.indexOf("function readTrackDraft("));
+  const native=appSource.slice(appSource.indexOf("function validOnlineTrack("),appSource.indexOf("function isSavedTrackDisplayed("));
+  const adapter=appSource.slice(appSource.indexOf("function navigationOnlineLocalStatus("),appSource.indexOf("// Local deletion is independent;"));
+  vm.runInNewContext(point+native+adapter+";globalThis.adapter=trackOnlineAdapter();",ctx);
+  const a=ctx.adapter, parsed=await a.parse(await a.serialize(incoming));
+  const precise={name:"Precision",points:[[38.123456789,-122.123456789,1000]]};
+  const rounded=await a.parse(await a.serialize(precise));
+  assert.equal(a.sameSaved(precise,rounded,{version:2}),true);
+  assert.equal(a.sameSaved(precise,rounded,{version:1}),false);
+  assert.equal(a.equal(precise,rounded),false); // combined deletion requires exact equality
+  assert.equal(a.equal(rounded,rounded),true);
+  assert.equal(a.import(parsed,a.read()),true);
+  assert.deepEqual(JSON.parse(values.get("gpsSavedTracks")),[original,incoming]);
+  assert.equal(values.get("gpsTrackDraft"),rawDraft);
+  assert.equal(ctx.trackState,"recording");
+  assert.deepEqual(ctx.trackPoints,JSON.parse(rawDraft).points);
+  assert.equal(a.import(parsed,a.read()),false);
+  assert.equal(a.import({...parsed,name:" remote track "},a.read()),false);
+  ctx.trackState="stopped";
+  const before=a.read(),next={name:"Next",points:[[39,-123,2000]]};
+  fail=true;assert.equal(a.import(next,before),false);fail=false;
+  assert.equal(a.import(next,before),true);
+  assert.equal(a.import({name:"Stale",points:next.points},before),false);
+  assert.equal(values.get("gpsTrackDraft"),rawDraft);assert.equal(ctx.trackState,"stopped");
+  assert.deepEqual(ctx.trackPoints,JSON.parse(rawDraft).points);
+  const full=Array.from({length:12},(_,i)=>({name:"Full "+i,points:[[0,0,1000]]}));
+  values.set("gpsSavedTracks",JSON.stringify(full));
+  assert.equal(a.import(next,a.read()),false);
+  assert.deepEqual(JSON.parse(values.get("gpsSavedTracks")),full);
 });

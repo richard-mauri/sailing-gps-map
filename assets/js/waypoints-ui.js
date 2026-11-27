@@ -10,7 +10,7 @@
     group.clearLayers();
     for (const w of state.records) {
       if (moving?.id===w.id) continue;
-      if (filter === "none" || (filter !== "all" && filter !== w.category)) continue;
+      if (!filter.includes(w.category)) continue;
       const category = W.categories[w.category];
       const icon = L.divIcon({className: "gps-waypoint-icon",
         html: '<span style="background:' + category.color + '">' + category.icon + '</span>',
@@ -28,19 +28,17 @@
     state = {ok: true, records: result.records}; refresh(); return true;
   }
   function setFilter(value) {
-    try { localStorage.setItem(W.FILTER_KEY, value); }
-    catch (_) { return false; }
-    filter = value; refresh(); return true;
+    const result = W.saveFilter(localStorage, value);
+    if (!result.ok) return false;
+    filter = result.filter; refresh(); return true;
   }
 
   function onlineAdapter(){
     return {type:"waypoints",label:"waypoint",plural:"Saved waypoints",section:"waypoints",limit:W.LIMIT,read:()=>W.read(localStorage),
-      serialize:r=>W.toGpx([r]),
-      parse:xml=>{const p=W.parseGpx(xml);if(p.error||p.rejected||p.records.length!==1)throw Error(p.error||"Invalid saved waypoint");return p.records[0];},
-      equal:(a,b)=>gpxNameKey(a.name)===gpxNameKey(b.name)&&a.lat===b.lat&&a.lon===b.lon&&a.created===b.created&&a.notes===b.notes&&a.category===b.category&&a.symbol===b.symbol,
-      conflict:(a,b)=>a.id===b.id||W.duplicateKey(a)===W.duplicateKey(b)||gpxNameKey(a.name)===gpxNameKey(b.name),
-      import(record,before){if(!gpxOnlineLocalStatus(this,record).canImport)return false;const result=W.merge(localStorage,before,[record]);return result.ok&&result.imported===1&&apply(result);},
-      remove(record,before){const match=gpxOnlineLocalStatus(this,record,before).match;return !!match&&apply(W.remove(localStorage,before,match.id));}
+      serialize:W.toJson, parse:W.parseJson, equal:W.equal,
+      conflict:(a,b)=>a.id===b.id||W.duplicateKey(a)===W.duplicateKey(b)||navigationNameKey(a.name)===navigationNameKey(b.name),
+      import(record,before){if(!navigationOnlineLocalStatus(this,record).canImport)return false;const result=W.merge(localStorage,before,[record]);return result.ok&&result.imported===1&&apply(result);},
+      remove(record,before){const match=navigationOnlineLocalStatus(this,record,before).match;return !!match&&apply(W.remove(localStorage,before,match.id));}
     };
   }
 
@@ -86,8 +84,7 @@
         const newLat=Number(latText),newLon=Number(lonText);
         if(!latText||!lonText||!W.coordinate(newLat,newLon)){Swal.showValidationMessage("Enter valid latitude (−90 to 90) and longitude (−180 to 180)");return false;}
         const fields = {lat:newLat, lon:newLon, category, name: existing ? existing.name : popup.querySelector("#wp-name").value.trim(),
-          notes: popup.querySelector("#wp-notes").value,
-          symbol: existing?.category === category ? existing.symbol : undefined};
+          notes: popup.querySelector("#wp-notes").value};
         const record = W.create(fields, existing?.id, existing?.created);
         if (!record) { Swal.showValidationMessage("Enter a valid name and notes"); return false; }
         const saved = W.save(localStorage, before, record, !!existing);
@@ -101,9 +98,55 @@
       }
     });
     if (result.isConfirmed && visibilityFailed) await report("Waypoint loaded, but its category visibility could not be retained. Change visibility in Info.");
-    if(result.isConfirmed && result.value?.online)await exportGpxOnline(onlineAdapter(),result.value.record,true);
+    if(result.isConfirmed && result.value?.online)await saveNavigationOnline(onlineAdapter(),result.value.record,true);
     return result.isConfirmed;
   }
+  // Inspect does not write remotely. Check the current copy without opening a
+  // second modal; the explicit Save action rechecks before any write.
+  async function checkWaypointSavedCopy(w,current) {
+    const online=globalThis.NavigationLibrary;
+    const records=await online.listRecords("waypoints");
+    if(!current())return null;
+    const named=records.filter(r=>navigationNameKey(r.name)===navigationNameKey(w.name));
+    if(named.length>1)return {label:"Multiple saved records use this name.",action:null};
+    if(records.some(r=>r.waypointId===w.id && navigationNameKey(r.name)!==navigationNameKey(w.name)))
+      return {label:"Another saved waypoint uses this identity.",action:null};
+    if(named.length===1){
+      const saved=W.parseJson(await online.getRecord("waypoints",named[0]));
+      if(!current())return null;
+      return W.equal(w,saved)?{label:"Saved copy matches this waypoint.",action:null,saved:true}:
+        {label:"A different saved copy exists.",action:"replace"};
+    }
+    return {label:"Not saved online.",action:"save"};
+  }
+  async function configureInspectionSave(popup,w) {
+    const button=popup.querySelector("#wp-save"),status=popup.querySelector("#wp-save-status");
+    const current=()=>Swal.getPopup()===popup;
+    const online=globalThis.NavigationLibrary;
+    button.disabled=true;
+    if(!canUseSavedRecords()){
+      status.textContent=online?.hasToken()?"Saved records are busy. Reopen to check.":"Set an access token in Settings to save.";
+      return;
+    }
+    status.textContent="Checking saved copy…";
+    try{
+      const result=await checkWaypointSavedCopy(w,current);
+      if(!result||!current())return;
+      status.textContent=result.label;
+      if(result.saved)button.textContent="Already saved";
+      else if(result.action==="replace")button.textContent="Update saved copy";
+      if(!result.action)return;
+      button.disabled=!canUseSavedRecords();
+      button.onclick=()=>{
+        if(!current()||!canUseSavedRecords())return;
+        Swal.close();
+        saveNavigationOnline(onlineAdapter(),w,false,true);
+      };
+    }catch(_){
+      if(current())status.textContent="Could not check saved copy. Reopen to retry.";
+    }
+  }
+
   async function inspect(id) {
     if(moving)return;
     reload();
@@ -114,7 +157,8 @@
     const result = await gpsDialog({
       titleText: w.name,
       html: '<div class="waypoint-editor"><p id="wp-detail"></p><p id="wp-created"></p><p id="wp-description"></p>' +
-        '<button type="button" id="wp-move">Move</button></div>',
+        '<button type="button" class="gps-dialog-button" id="wp-move">Move</button>' +
+        '<button type="button" class="gps-dialog-button" id="wp-save" disabled>Save</button><p id="wp-save-status" role="status" aria-live="polite"></p></div>',
       showCancelButton: true, showDenyButton: true, showCloseButton: true,
       confirmButtonText: "Edit", denyButtonText: "Remove", cancelButtonText: "Close",
       didOpen: () => {
@@ -123,6 +167,7 @@
         popup.querySelector("#wp-created").textContent = "Created: " + w.created;
         popup.querySelector("#wp-description").textContent = w.notes;
         popup.querySelector("#wp-move").onclick = () => {Swal.close();moveWaypoint(w.id);};
+        configureInspectionSave(popup,w);
       }
     });
     if (result.isConfirmed) return edit(null, id);
@@ -138,7 +183,7 @@
     const saved=W.save(localStorage,before,record,true);
     if(!saved.ok){reload();await report(saved.error);return false;}
     apply(saved);
-    if(saveOnline)await exportGpxOnline(onlineAdapter(),record,true);
+    if(saveOnline)await saveNavigationOnline(onlineAdapter(),record,true);
     return true;
   }
   function moveWaypoint(id){
@@ -181,6 +226,58 @@
     const visibility = document.getElementById("waypoint-filter");
     const action = document.getElementById("waypoint-action");
     const status = document.getElementById("waypoint-status");
+    const section = document.getElementById("info-section-waypoints");
+    const summary = document.getElementById("waypoint-filter-summary");
+    const visibilityStatus = document.getElementById("waypoint-visibility-status");
+    const picker = document.getElementById("waypoint-filter-dialog");
+    const pickerOpen = document.getElementById("waypoint-filter-open");
+    const pickerDone = document.getElementById("waypoint-filter-done");
+    const pickerSearch = document.getElementById("waypoint-filter-search");
+    const pickerCount = document.getElementById("waypoint-filter-count");
+    const pickerEmpty = document.getElementById("waypoint-filter-empty");
+    const pickerTitle = document.getElementById("waypoint-filter-title");
+    const savedStatus = document.getElementById("waypoint-save-status");
+    const saveOption = Array.from(action.options).find(o=>o.value==="export-online");
+    let generation=0, checking=false;
+    const stillHere=()=>document.getElementById("waypoint-select")===select;
+    const selected=()=>state.records.find(w=>w.id===select.value);
+    const requestSavedStatus=()=>{
+      generation++;
+      saveOption.disabled=true;saveOption.textContent="Save";
+      const w=selected();
+      if(!stillHere()||!section.open){savedStatus.textContent="";return;}
+      if(!w){savedStatus.textContent="";return;}
+      if(!globalThis.NavigationLibrary?.hasToken()){savedStatus.textContent="Set an access token to check saved status.";return;}
+      savedStatus.textContent="Checking saved copy…";
+      if(!checking)checkSelected();
+    };
+    async function checkSelected(){
+      const version=generation,w=selected();
+      const current=()=>stillHere()&&section.open&&generation===version&&select.value===w?.id;
+      if(!w||!current())return;
+      if(!canUseSavedRecords()){savedStatus.textContent="Saved records are busy. Reopen to check.";return;}
+      checking=true;
+      try{
+        const pendingCheck=checkWaypointSavedCopy(w,current);
+        refreshSavedRecordControls(false);
+        const result=await pendingCheck;
+        if(!result||!current())return;
+        savedStatus.textContent=result.label;
+        saveOption.textContent=result.saved?"Already saved":result.action==="replace"?"Update saved copy":"Save";
+        saveOption.disabled=!result.action||!canUseSavedRecords();
+      }catch(_){
+        if(current())savedStatus.textContent="Could not check saved copy. Reopen to retry.";
+      }finally{
+        checking=false;
+        // The transport has released its pending flag. Restore ALL online controls
+        // without requesting another status check (which would loop indefinitely).
+        refreshSavedRecordControls(false);
+        if(stillHere()&&section.open&&generation!==version&&selected()&&globalThis.NavigationLibrary?.hasToken())checkSelected();
+      }
+    }
+    globalThis.refreshWaypointInfoSavedStatus=()=>{if(stillHere())requestSavedStatus();};
+    section.ontoggle=requestSavedStatus;
+    select.onchange=requestSavedStatus;
     const autoShow = document.getElementById("waypoint-auto-show");
     if (autoShow) {
       autoShow.checked = W.autoShowEnabled(localStorage);
@@ -198,16 +295,58 @@
       if (state.records.some(w => w.id === chosen)) select.value = chosen;
       select.disabled = !state.ok || !state.records.length;
       for (const option of action.options) {
-        option.disabled = !state.ok || (["inspect", "move", "export-online"].includes(option.value) && !state.records.length) || (option.value==="export-online" && !canUseSavedRecords());
+        option.disabled = !state.ok || (["inspect", "move", "export-online"].includes(option.value) && !state.records.length) || (option.value==="export-online");
       }
-      status.textContent = state.ok ? state.records.length + (state.records.length===1?" loaded waypoint":" loaded waypoints") : state.error;
+      status.textContent = state.ok ? state.records.length + (state.records.length===1?" Loaded waypoint":" Loaded waypoints") : state.error;
     };
-    for (const [key, cat] of Object.entries(W.categories)) visibility.add(new Option(cat.label, key));
-    visibility.value = filter;
-    visibility.onchange = () => {
-      if (!setFilter(visibility.value)) {
-        visibility.value = filter; status.textContent = "Could not save visibility preference";
+    visibility.replaceChildren();
+    const boxes = Object.entries(W.categories).map(([key,cat]) => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox"; input.value = key; input.checked = filter.includes(key);
+      const name = document.createElement("span");
+      name.textContent = cat.label;
+      label.append(input,name); visibility.append(label);
+      return {input,label,searchText:cat.label.toLowerCase()};
+    });
+    const syncVisibility = () => {
+      for (const {input} of boxes) input.checked = filter.includes(input.value);
+      summary.textContent = filter.length + " of " + boxes.length;
+      pickerCount.textContent = filter.length + " of " + boxes.length + " selected";
+    };
+    const searchCategories = () => {
+      const query = pickerSearch.value.trim().toLowerCase();
+      let matches=0;
+      for (const row of boxes) {
+        row.label.hidden = !row.searchText.includes(query);
+        if(!row.label.hidden)matches++;
       }
+      pickerEmpty.hidden=matches!==0;
+      visibility.scrollTop=0;
+    };
+    pickerSearch.hidden=boxes.length<8;
+    pickerSearch.oninput=searchCategories;
+    pickerOpen.onclick=()=>{
+      filter=W.readFilter(localStorage);
+      syncVisibility();
+      pickerSearch.value="";
+      visibilityStatus.textContent="";
+      searchCategories();
+      picker.showModal();
+      pickerTitle.focus();
+    };
+    pickerDone.onclick=()=>picker.close();
+    picker.onclose=()=>pickerOpen.focus();
+    picker.onkeydown=event=>event.stopPropagation();
+    syncVisibility();
+    for (const {input:box} of boxes) box.onchange = () => {
+      const current = W.readFilter(localStorage);
+      const next = box.checked ? [...current,box.value] : current.filter(k => k !== box.value);
+      if (!setFilter(next)) {
+        filter = W.readFilter(localStorage); refresh();
+        visibilityStatus.textContent = "Could not save visibility preference";
+      } else visibilityStatus.textContent = "";
+      syncVisibility();
     };
     action.onchange = () => {
       const value = action.value; action.value = "";
@@ -217,10 +356,11 @@
         edit(position);
       } else if (value === "inspect") inspect(select.value);
       else if(value==="move") moveWaypoint(select.value);
-      else if(value==="export-online" && canUseSavedRecords()){const r=W.read(localStorage).records.find(w=>w.id===select.value);if(r)exportGpxOnline(onlineAdapter(),r);}
+      else if(value==="export-online" && !saveOption.disabled && canUseSavedRecords()){const r=W.read(localStorage).records.find(w=>w.id===select.value);if(r)saveNavigationOnline(onlineAdapter(),r,false,true);}
     };
-    document.getElementById("waypoint-online-manage").onclick=()=>manageGpxOnline(onlineAdapter());
+    document.getElementById("waypoint-online-manage").onclick=()=>{if(canUseSavedRecords())manageNavigationOnline(onlineAdapter());};
     update();
+    requestSavedStatus();
   }
   // Leaflet contextmenu is used only for mouse input. Touch holds are tracked
   // separately and cancelled on motion, multiple fingers, zoom or drag.

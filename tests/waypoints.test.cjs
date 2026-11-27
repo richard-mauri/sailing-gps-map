@@ -67,50 +67,28 @@ test("capacity is bounded without eviction", () => {
   assert.equal(result.rejected,1);
   assert.equal(W.read(s).records.length,W.LIMIT);
 });
-test("GPX export preserves fields and escapes XML", () => {
-  const w=record("id",{name:"A < B & \"C\"",notes:"<script>&\r\nhello",symbol:"Custom & icon"});
-  const xml=W.toGpx([w]);
-  assert.match(xml,/<gpx xmlns="http:\/\/www.topografix.com\/GPX\/1\/1"/);
-  assert.match(xml,/<wpt lat="38.02" lon="-121.9">/);
-  assert.match(xml,/<name>A &lt; B &amp; &quot;C&quot;<\/name>/);
-  assert.match(xml,/<desc>&lt;script&gt;&amp;&#13;\nhello<\/desc>/);
-  assert.match(xml,/<sym>Custom &amp; icon<\/sym>/);
-  assert.match(xml,/<type>Anchorage<\/type>/);
-  assert.match(xml,/<sgm:id>id<\/sgm:id>/);
-  assert.match(xml,/<time>2026-11-24T20:00:00.000Z<\/time>/);
-  assert.doesNotMatch(xml,/<trk>|<script>/);
-  assert.equal(W.toGpx([]),null);
+test("native waypoint JSON preserves seven fields, legacy local data and category appearance",()=>{
+  const w=record("id",{name:'A < B & "C"',notes:"<script>&\r\nhello"});
+  const legacy={...w,symbol:"Custom"};
+  const s=storage({[W.KEY]:JSON.stringify({version:1,records:[legacy]})});
+  const raw=s.data.get(W.KEY);
+  assert.deepEqual(W.read(s).records,[legacy]);
+  assert.equal(s.data.get(W.KEY),raw);
+  assert.deepEqual(JSON.parse(W.toJson(legacy)),{format:"waypoint",version:1,waypoint:w});
+  assert.deepEqual(W.parseJson(W.toJson(w)),w);
+  assert.equal(W.equal(w,legacy),true);
+  assert.equal(W.equal(w,{...w,id:"other"}),false);
+  assert.equal(W.categories.anchorage.icon,"⚓");
+  assert.equal(Object.hasOwn(w,"symbol"),false);
 });
-// DOM fixture exercises the same traversal and validation used by Safari.
-// Real browser XML parser and file picker are additionally owner acceptance.
-const NS="http://www.topografix.com/GPX/1/1", EXT="urn:sailing-gps-map:waypoints:1";
-function node(name, value="", children=[], attrs={}, ns=NS) {
-  return {localName:name,namespaceURI:ns,textContent:value,children,getAttribute:k=>attrs[k]??null};
-}
-function parser(children, error=false) {
-  return class {parseFromString(){return {documentElement:node("gpx","",children),getElementsByTagNameNS:()=>error?[{}]:[]};}};
-}
-function wpt(children=[],attrs={lat:"38.02",lon:"-121.9"}) {return node("wpt","",children,attrs);}
-test("GPX parse preserves waypoint metadata and ignores track elements", () => {
-  const w=record("id",{name:"A < B & C",notes:"Note",symbol:"Custom"});
-  const nodes=[node("trk","",[node("trkpt")]),wpt([
-    node("name",w.name),node("desc",w.notes),node("sym",w.symbol),node("type","Anchorage"),node("time",w.created),
-    node("extensions","",[node("id",w.id,[],{},EXT)])
-  ])];
-  const parsed=W.parseGpx(W.toGpx([w]),parser(nodes),time,()=> "new");
-  assert.deepEqual(parsed.records,[w]);
-  assert.equal(parsed.rejected,0);
-});
-test("third-party optional metadata, invalid coordinates, DTD, malformed and oversized inputs", () => {
-  const parsed=W.parseGpx("<gpx/>",parser([wpt(),wpt([],{lat:"",lon:"0"}),wpt([],{lat:"1e2",lon:"0"})]),time,()=> "generated");
-  assert.equal(parsed.records[0].category,"general");
-  assert.equal(parsed.records[0].name,"Imported waypoint");
-  assert.equal(parsed.records[0].created,time);
-  assert.equal(parsed.rejected,2);
-  for(const xml of ["<!DOCTYPE gpx><gpx/>","<!ENTITY x 'x'>","x".repeat(W.MAX_BYTES+1)]) assert.ok(W.parseGpx(xml,parser([wpt()])).error);
-  assert.ok(W.parseGpx("<gpx/>",parser([],true)).error);
-  assert.ok(W.parseGpx("<gpx/>",parser([node("trk")])).error);
-  assert.ok(W.parseGpx("<gpx/>",parser(Array.from({length:501},()=>wpt()))).error);
+test("strict waypoint envelope rejects malformed, wrong type, extra fields and invalid values",()=>{
+  const w=record("id");
+  const envelope=waypoint=>JSON.stringify({format:"waypoint",version:1,waypoint});
+  for(const text of ["<gpx/>","{", " ".repeat(65537),JSON.stringify({format:"track",version:1,waypoint:w}),
+    JSON.stringify({format:"waypoint",version:2,waypoint:w}),envelope({...w,symbol:"Anchor"}),
+    envelope({...w,lat:91}),envelope({...w,category:["anchorage"]}),envelope({...w,created:"2026-02-30T00:00:00Z"}),
+    envelope({...w,id:""}),envelope({...w,notes:undefined}),envelope({...w,extra:true})])
+    assert.throws(()=>W.parseJson(text));
 });
 test("mark requires a live in-range GPS fix, not center", () => {
   const fix={latlng:{lat:38,lng:-121}};
@@ -135,59 +113,44 @@ test("UI and offline wiring preserve separate online navigation controls", () =>
   for(const p of ["assets/js/waypoints.js","assets/js/waypoints-ui.js"]) assert.ok(sw.includes(p));
 });
 
-test('GPX decimal coordinates never use scientific notation', () => {
-  const xml=W.toGpx([record('tiny',{lat:1e-8,lon:-2e-7})]);
-  assert.match(xml, /lat="0\.00000001" lon="-0\.0000002"/);
-});
-
-
-test("waypoint manual file transfer controls are removed but online GPX adapters remain", () => {
+test("JSON retains small coordinates and manual file transfer is absent",()=>{
+  const w=record("tiny",{lat:1e-8,lon:-2e-7});
+  assert.deepEqual(W.parseJson(W.toJson(w)),w);
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
   assert.doesNotMatch(app,/id="waypoint-import(?:-file|-result)?"|value="export-one"|value="export-all"/);
   assert.doesNotMatch(ui,/wp-export|fileInput.onchange|function download\(/);
-  assert.match(ui,/W\.parseGpx\(xml\)/);
-  assert.match(ui,/W\.toGpx\(\[r\]\)/);
-  assert.match(ui,/manageGpxOnline\(onlineAdapter\(\)\)/);
+  assert.match(ui,/serialize:W.toJson, parse:W.parseJson, equal:W.equal/);
+  assert.match(ui,/manageNavigationOnline\(onlineAdapter\(\)\)/);
 });
-
-
-test("native file overlay is directly clickable and hides browser filename text", () => {
-  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
-  assert.match(css,/\.gpx-picker input\[type="file"\]\s*\{[^}]*position: absolute;[^}]*inset: 0;[^}]*opacity: 0;[^}]*\}/);
-  assert.match(css,/\.gpx-picker-button:focus-within/);
-  assert.match(css,/\.gpx-import-result:empty \{ display: none; \}/);
-});
-
-test("automatic waypoint visibility defaults on and selects exactly the new category", () => {
+test("category visibility supports independent choices, legacy preferences and additive automatic reveal", () => {
   const s=storage({gpsWaypointFilter:"marina",gpsSavedTracks:"unchanged"});
+  const keys=Object.keys(W.categories);
+  assert.deepEqual(W.readFilter(s),["marina"]);
+  assert.equal(s.data.get(W.FILTER_KEY),"marina");
   assert.equal(W.autoShowEnabled(s),true);
-  assert.equal(W.readFilter(s),"marina");
   assert.equal(W.revealNewCategory(s,"anchorage").ok,true);
-  assert.equal(W.readFilter(s),"anchorage");
+  assert.deepEqual(W.readFilter(s),["anchorage","marina"]);
   W.revealNewCategory(s,"hazard");
-  assert.equal(W.readFilter(s),"hazard");
+  assert.deepEqual(W.readFilter(s),["anchorage","hazard","marina"]);
   const previous=s.data.get(W.FILTER_KEY);
-  assert.equal(W.saveAutoShow(s,false),true);
-  assert.equal(W.autoShowEnabled(s),false);
-  W.revealNewCategory(s,"fishing");
+  W.saveAutoShow(s,false);W.revealNewCategory(s,"fishing");
   assert.equal(s.data.get(W.FILTER_KEY),previous);
   assert.equal(s.data.get("gpsSavedTracks"),"unchanged");
-  assert.equal(W.saveAutoShow(s,true),true);
+  W.saveAutoShow(s,true);
   s.data.set(W.FILTER_KEY,"none");
-  W.revealNewCategory(s,"general");
-  assert.equal(W.readFilter(s),"general");
-  s.data.set(W.FILTER_KEY,"all");
-  W.revealNewCategory(s,"hazard");
-  assert.equal(W.readFilter(s),"hazard");
-  s.data.set(W.FILTER_KEY,JSON.stringify(["anchorage","fishing"]));
-  assert.equal(W.readFilter(s),"all");
-  W.revealNewCategory(s,"marina");
-  assert.equal(s.data.get(W.FILTER_KEY),"marina");
-  s.data.set(W.FILTER_KEY,"none");s.fail=true;
-  assert.equal(W.revealNewCategory(s,"marina").ok,false);
-  assert.equal(W.readFilter(s),"none");
+  assert.deepEqual(W.readFilter(s),[]);
+  W.revealNewCategory(s,"general");assert.deepEqual(W.readFilter(s),["general"]);
+  s.data.set(W.FILTER_KEY,"all");W.revealNewCategory(s,"hazard");
+  assert.deepEqual(W.readFilter(s),keys);assert.equal(s.data.get(W.FILTER_KEY),"all");
+  assert.deepEqual(W.saveFilter(s,["fishing","anchorage","fishing"]).filter,["anchorage","fishing"]);
+  assert.deepEqual(W.readFilter(s),["anchorage","fishing"]);
+  const raw=s.data.get(W.FILTER_KEY);
+  assert.equal(W.saveFilter(s,["unknown"]).ok,false);assert.equal(s.data.get(W.FILTER_KEY),raw);
+  assert.equal(W.saveFilter(s,[]).ok,true);assert.deepEqual(W.readFilter(s),[]);
+  s.fail=true;assert.equal(W.revealNewCategory(s,"marina").ok,false);assert.deepEqual(W.readFilter(s),[]);
   assert.equal(W.saveAutoShow(s,false),false);
+  s.fail=false;s.data.set(W.FILTER_KEY,"broken");assert.deepEqual(W.readFilter(s),keys);assert.equal(s.data.get(W.FILTER_KEY),"broken");
 });
 test("new waypoint editor reveals category only after successful create, not cancel, failure, edit or import", async () => {
   const vm=require("node:vm");
@@ -197,39 +160,43 @@ test("new waypoint editor reveals category only after successful create, not can
   const inputs={"#wp-category":{value:"anchorage"},"#wp-name":{value:"New anchor"},"#wp-notes":{value:""},"#wp-save-online":{checked:false},"#wp-lat":{value:"38"},"#wp-lon":{value:"-121"}};
   let cancel=true,id=0;
   const actualW={...W,create(fields,key,created){return W.create(fields,key||"id"+(++id),created||time);}};
-  const context={W:actualW,canUseSavedRecords:()=>false,localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){context.state=W.read(s);},
+  const context={W:actualW,canUseSavedRecords:()=>false,localStorage:s,state:W.read(s),filter:[],refresh(){},report(){},reload(){context.state=W.read(s);},
     Swal:{getPopup(){return {querySelector:k=>inputs[k]};},showValidationMessage(){},async fire(opts){if(cancel)return {isConfirmed:false};const value=opts.preConfirm();return {isConfirmed:!!value,value};}}};
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   const dialogSource=app.slice(app.indexOf("function gpsDialog("),app.indexOf("const app ="));
   vm.runInNewContext(dialogSource+"\n"+ui.slice(start,end)+";globalThis.editWaypoint=edit;",context);
   await context.editWaypoint({lat:38,lon:-121});
-  assert.equal(W.readFilter(s),"none");assert.equal(W.read(s).records.length,0);
+  assert.deepEqual(W.readFilter(s),[]);assert.equal(W.read(s).records.length,0);
   cancel=false;s.fail=true;
   await context.editWaypoint({lat:38,lon:-121});
-  assert.equal(W.readFilter(s),"none");assert.equal(W.read(s).records.length,0);
+  assert.deepEqual(W.readFilter(s),[]);assert.equal(W.read(s).records.length,0);
   s.fail=false;
   await context.editWaypoint({lat:38,lon:-121});
-  assert.equal(W.readFilter(s),"anchorage");
+  assert.deepEqual(W.readFilter(s),["anchorage"]);
   inputs["#wp-category"].value="marina";
   await context.editWaypoint(null,W.read(s).records[0].id);
-  assert.equal(W.readFilter(s),"anchorage");
+  assert.deepEqual(W.readFilter(s),["anchorage"]);
   W.merge(s,W.read(s),[record("import",{category:"hazard",name:"Imported"})]);
-  assert.equal(W.readFilter(s),"anchorage");
+  assert.deepEqual(W.readFilter(s),["anchorage"]);
   await context.editWaypoint({lat:38,lon:-121});
-  assert.equal(W.readFilter(s),"marina");
+  assert.deepEqual(W.readFilter(s),["anchorage","marina"]);
   W.saveAutoShow(s,false);
   inputs["#wp-category"].value="fishing";
   await context.editWaypoint({lat:38,lon:-121});
-  assert.equal(W.readFilter(s),"marina");
+  assert.deepEqual(W.readFilter(s),["anchorage","marina"]);
 });
 
-test("visibility selector has only the original fixed choices", () => {
+test("visibility uses one native checkbox per category and no all/none dropdown", () => {
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
-  assert.match(app, /<select id="waypoint-filter"><option value="all">Show all<\/option><option value="none">Hide all<\/option><\/select>/);
+  assert.match(app,/id="waypoint-filter-open" aria-haspopup="dialog"/);
+  assert.match(app,/<dialog[^>]*id="waypoint-filter-dialog"[^>]*>[\s\S]*?id="waypoint-filter-search"[\s\S]*?id="waypoint-filter"[\s\S]*?id="waypoint-filter-done"[\s\S]*?<\/dialog>/);
+  assert.doesNotMatch(app,/info-pane-waypoint-visibility/);
+  assert.doesNotMatch(app,/<select id="waypoint-filter"/);
   assert.equal(Object.keys(W.categories).length,5);
-  assert.equal((ui.match(/visibility\.add\(/g)||[]).length,1);
-  assert.doesNotMatch(ui,/visibleCategories/);
+  assert.match(ui,/Object.entries\(W.categories\).map/);
+  assert.match(ui,/input.type = "checkbox"/);
+  assert.match(ui,/if \(!filter.includes\(w.category\)\) continue;/);
 });
 
 test("waypoint names are editable only at creation and preserved during edits",async()=>{
@@ -242,7 +209,7 @@ test("waypoint names are editable only at creation and preserved during edits",a
   const name={value:"",addEventListener(event,fn){assert.equal(event,"input");listener=fn;}};
   const inputs={"#wp-name":name,"#wp-coordinates":{},"#wp-category":{add(){}},"#wp-notes":{},"#wp-save-online":{checked:false},"#wp-lat":{},"#wp-lon":{}};
   let editing=false;
-  const ctx={W,defaultOnlineSave:()=>false,canUseSavedRecords:()=>false,configureSaveAlso(input){input.checked=false;input.disabled=true;},localStorage:s,state:W.read(s),filter:"none",refresh(){},report(){},reload(){ctx.state=W.read(s);},Option:function(){},
+  const ctx={W,defaultOnlineSave:()=>false,canUseSavedRecords:()=>false,configureSaveAlso(input){input.checked=false;input.disabled=true;},localStorage:s,state:W.read(s),filter:[],refresh(){},report(){},reload(){ctx.state=W.read(s);},Option:function(){},
     Swal:{getPopup(){return {querySelector:k=>inputs[k]};},showValidationMessage(){},getConfirmButton(){return button;},async fire(opts){
       opts.didOpen();assert.equal(button.disabled,!editing);assert.equal(name.readOnly,editing);
       if(!editing){for(const [value,disabled] of [["  ",true],["Anchor",false],["",true],["Renamed",false]]){name.value=value;listener();assert.equal(button.disabled,disabled);}return {isConfirmed:false};}
@@ -277,7 +244,7 @@ test("waypoint relocation saves directly with valid coordinates and retains iden
  const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
  const s=storage(),w=record("move");W.save(s,W.read(s),w);
  let online=0;
- const ctx={W,localStorage:s,report(){},reload(){},apply(){},onlineAdapter:()=>({}),exportGpxOnline:async()=>{online++;}};
+ const ctx={W,localStorage:s,report(){},reload(){},apply(){},onlineAdapter:()=>({}),saveNavigationOnline:async()=>{online++;}};
  vm.runInNewContext(ui.slice(ui.indexOf("  async function saveWaypointMove("),ui.indexOf("  function moveWaypoint("))+";globalThis.move=saveWaypointMove;",ctx);
  await ctx.move(W.read(s),w,{lat:91,lon:-122},true);assert.equal(online,0);assert.deepEqual(W.read(s).records[0],w);
  const stale=W.read(s);W.save(s,W.read(s),{...w,notes:"new"},true);await ctx.move(stale,w,{lat:39,lon:-122},true);assert.equal(online,0);
@@ -302,7 +269,7 @@ test("single relocation panel supports direct save and cancel without another co
  nodes.length=0;ctx.move(w.id);assert.equal(nodes.find(n=>n.tag==="input").disabled,true);position={lat:39,lng:-122};nodes.find(n=>n.tag==="input").checked=true;await nodes.find(n=>n.textContent==="Load").onclick();assert.equal(saves.length,1);assert.equal(saves[0][2].lat,39);assert.equal(saves[0][3],false);assert.equal(removed,2);
  tokenPresent=true;nodes.length=0;ctx.move(w.id);assert.equal(nodes.find(n=>n.tag==="input").disabled,false);nodes.find(n=>n.tag==="input").checked=true;await nodes.find(n=>n.textContent==="Load").onclick();assert.equal(saves.length,2);assert.equal(saves[1][3],true);assert.equal(removed,3);
  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");assert.equal((css.match(/#save-map-button, \.waypoint-move-panel \{/g)||[]).length,2);
- assert.match(ui,/loaded waypoints/);assert.doesNotMatch(ui,/confirmWaypointMove|Confirm position/);
+ assert.match(ui,/Loaded waypoints/);assert.doesNotMatch(ui,/confirmWaypointMove|Confirm position/);
 });
 
 test("relocation panel shares the final ambient dialog surface without a local override",()=>{
@@ -312,4 +279,141 @@ test("relocation panel shares the final ambient dialog surface without a local o
  assert.match(css,/\.gps-suite-dialog, \.waypoint-move-panel \{[^}]*border: 1px solid var\(--suite-line\); border-radius: 17px;[^}]*box-shadow: 0 24px 65px rgba\(0,0,0,\.45\);/);
  const own=css.match(/(?:^|\n)\.waypoint-move-panel \{([^}]+)\}/)[1];
  assert.doesNotMatch(own,/(?:background|box-shadow|border(?:-radius)?):/);
+});
+
+test("waypoint inspection offers explicit Save only for a verifiable unsaved or changed copy",async()=>{
+ const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+ const w=record("inspect"),meta={name:w.name,waypointId:w.id},button={},status={};
+ const popup={querySelector:k=>k==="#wp-save"?button:status};
+ let active=popup,token=false,pending=false,list=[],remote=w,failed=false,saves=[],requests=0,closed=0;
+ const ctx={W,NavigationLibrary:{hasToken:()=>token,async listRecords(type){assert.equal(type,"waypoints");requests++;if(failed)throw Error("offline");return list;},async getRecord(type,m){assert.equal(m,meta);return W.toJson(remote);}},
+  canUseSavedRecords:()=>token&&!pending,navigationNameKey:n=>n.trim().toLowerCase(),
+  Swal:{getPopup:()=>active,close(){closed++;active=null;}},onlineAdapter:()=>({type:"waypoints"}),saveNavigationOnline:(...args)=>saves.push(args)};
+ vm.runInNewContext(ui.slice(ui.indexOf("  async function checkWaypointSavedCopy("),ui.indexOf("  async function inspect("))+";globalThis.run=configureInspectionSave;",ctx);
+ const run=()=>{active=popup;button.textContent="Save";button.onclick=null;status.textContent="";return ctx.run(popup,w);};
+ await run();assert.equal(button.disabled,true);assert.equal(requests,0);
+ token=true;await run();assert.equal(button.disabled,false);assert.equal(button.textContent,"Save");assert.equal(saves.length,0);
+ button.onclick();assert.equal(closed,1);assert.equal(saves.length,1);assert.equal(saves[0][1],w);assert.equal(saves[0][2],false);assert.equal(saves[0][3],true);
+ list=[meta];await run();assert.equal(button.disabled,true);assert.equal(button.textContent,"Already saved");
+ remote={...w,notes:"changed"};await run();assert.equal(button.disabled,false);assert.equal(button.textContent,"Update saved copy");
+ list=[meta,{...meta}];await run();assert.equal(button.disabled,true);
+ list=[{name:"Another",waypointId:w.id}];await run();assert.equal(button.disabled,true);
+ list=[];failed=true;await run();assert.equal(button.disabled,true);assert.match(status.textContent,/Could not check/);
+ failed=false;pending=true;await run();assert.equal(button.disabled,true);
+ pending=false;const task=run();active=null;await task;assert.equal(button.disabled,true);assert.equal(saves.length,1);
+ assert.match(ui,/class="gps-dialog-button" id="wp-save" disabled>Save/);assert.match(ui,/configureInspectionSave\(popup,w\)/);
+});
+
+test("inspection Move and Save use canonical neutral, hover, focus and disabled styling",()=>{
+ const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+ const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+ for(const id of ["wp-move","wp-save"])assert.ok(ui.includes('class="gps-dialog-button" id="'+id+'"'));
+ assert.match(css,/\.gps-suite-dialog \.gps-dialog-button,\s*\.gps-suite-dialog \.waypoint-editor button\s*\{[^}]*background:var\(--suite-surface\); color:var\(--suite-text\)/);
+ assert.match(css,/\.gps-suite-dialog \.gps-dialog-button:not\(:disabled\):hover,\s*\.gps-suite-dialog \.waypoint-editor button:not\(:disabled\):hover\s*\{[^}]*color:var\(--suite-accent\);border-color:var\(--suite-accent\)/);
+ assert.match(css,/\.gps-suite-dialog \.gps-dialog-button:disabled,\s*\.gps-suite-dialog \.waypoint-editor button:disabled,[^{]*\{[^}]*opacity:1; color:var\(--suite-disabled-text\); background:var\(--suite-disabled-bg\);[^}]*border-color:var\(--suite-disabled-line\);[^}]*cursor:not-allowed/);
+ assert.match(css,/\.gps-suite-dialog \.gps-dialog-button:focus-visible,[^{]*\{[^}]*outline:2px solid var\(--suite-accent\)/);
+});
+
+test("category checkbox changes persist independently and roll back on failed storage",()=>{
+ const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+ const s=storage({[W.FILTER_KEY]:"general"});
+ const node=()=>({value:"",children:[],options:[],append(...v){this.children.push(...v);},replaceChildren(){this.children=[];this.options=[];},add(v){this.options.push(v);}});
+ const ids=["waypoint-select","waypoint-filter","waypoint-action","waypoint-status","waypoint-online-manage","info-section-waypoints","waypoint-filter-summary","waypoint-visibility-status","waypoint-save-status","waypoint-filter-dialog","waypoint-filter-open","waypoint-filter-done","waypoint-filter-search","waypoint-filter-count","waypoint-filter-empty","waypoint-filter-title"];
+ const nodes=Object.fromEntries(ids.map(k=>[k,node()]));nodes["waypoint-action"].options=[{value:"export-online"}];nodes["info-section-waypoints"].open=false;
+ let renders=0;
+ const ctx={W,localStorage:s,state:W.read(s),filter:W.readFilter(s),document:{getElementById:k=>nodes[k],createElement:node},Option:function(label,value){this.label=label;this.value=value;},reload(){},refresh(){renders++;},canUseSavedRecords:()=>false,setFilter(value){const next=W.saveFilter(s,value);if(!next.ok)return false;ctx.filter=next.filter;ctx.refresh();return true;},report(){}};
+ vm.runInNewContext(ui.slice(ui.indexOf("  function bindInfo("),ui.indexOf("  // Leaflet contextmenu"))+";globalThis.bind=bindInfo;",ctx);
+ ctx.bind();
+ const boxes=Object.fromEntries(nodes["waypoint-filter"].children.map(l=>[l.children[0].value,l.children[0]]));
+ assert.equal(Object.keys(boxes).length,5);assert.equal(boxes.general.checked,true);assert.equal(boxes.anchorage.checked,false);
+ boxes.anchorage.checked=true;boxes.anchorage.onchange();assert.deepEqual(W.readFilter(s),["anchorage","general"]);
+ boxes.general.checked=false;boxes.general.onchange();assert.deepEqual(W.readFilter(s),["anchorage"]);
+ boxes.anchorage.checked=false;boxes.anchorage.onchange();assert.deepEqual(W.readFilter(s),[]);
+ s.fail=true;boxes.hazard.checked=true;boxes.hazard.onchange();assert.equal(boxes.hazard.checked,false);
+ assert.match(nodes["waypoint-visibility-status"].textContent,/Could not save/);assert.equal(nodes["waypoint-filter-summary"].textContent,"0 of 5");
+ assert.deepEqual(W.read(s).records,[]);assert.equal(renders,4);
+});
+
+test("loaded waypoint saved status follows selection, preserves local actions and rejects stale replies",async()=>{
+ const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+ const first=record("first",{name:"First"}),second=record("second",{name:"Second"});
+ const s=storage({[W.KEY]:JSON.stringify({version:1,records:[first,second]})});
+ const node=()=>({value:"",children:[],options:[],append(...v){this.children.push(...v);},replaceChildren(){this.children=[];this.options=[];},add(v){this.options.push(v);if(!this.value)this.value=v.value;}});
+ const ids=["waypoint-select","waypoint-filter","waypoint-action","waypoint-status","waypoint-online-manage","info-section-waypoints","waypoint-filter-summary","waypoint-visibility-status","waypoint-save-status","waypoint-filter-dialog","waypoint-filter-open","waypoint-filter-done","waypoint-filter-search","waypoint-filter-count","waypoint-filter-empty","waypoint-filter-title"];
+ const nodes=Object.fromEntries(ids.map(k=>[k,node()]));
+ const save={value:"export-online"},inspect={value:"inspect"};nodes["waypoint-action"].options=[save,inspect];
+ let token=true,resolveFirst,lists=0,fail=false,busy=false,reads=[],written=[];
+ const metadata={name:"Second",waypointId:second.id};
+ const online={hasToken:()=>token,isPending:()=>busy,async listRecords(){busy=true;try{lists++;if(fail)throw Error("offline");if(lists===1)return await new Promise(resolve=>{resolveFirst=resolve;});return [metadata];}finally{busy=false;}},async getRecord(type,m){busy=true;try{reads.push(m);return W.toJson(second);}finally{busy=false;}}};
+ for(const id of ["track-online-manage","info-views-online-manage","online-token-set","online-token-clear","online-token-status","default-online-save"])nodes[id]=node();
+ const ctx={W,localStorage:s,state:W.read(s),filter:W.readFilter(s),document:{getElementById:k=>nodes[k],createElement:node,querySelector:()=>null},Option:function(label,value){this.label=label;this.value=value;},reload(){},refresh(){},NavigationLibrary:online,navigationNameKey:n=>n.toLowerCase(),saveNavigationOnline:(...args)=>written.push(args)};
+ const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+ vm.runInNewContext(app.slice(app.indexOf("function readDefaultOnlineSave("),app.indexOf("// Library credentials are independent")),ctx);
+ vm.runInNewContext(ui.slice(ui.indexOf("  async function checkWaypointSavedCopy("),ui.indexOf("  async function configureInspectionSave("))+ui.slice(ui.indexOf("  function bindInfo("),ui.indexOf("  // Leaflet contextmenu"))+";globalThis.bind=bindInfo;",ctx);
+ ctx.bind();assert.equal(lists,0);assert.equal(nodes["waypoint-status"].textContent,"2 Loaded waypoints");
+ const section=nodes["info-section-waypoints"],select=nodes["waypoint-select"],status=nodes["waypoint-save-status"];
+ section.open=true;section.ontoggle();assert.equal(lists,1);assert.equal(save.disabled,true);
+ const browseIds=["waypoint-online-manage","track-online-manage","info-views-online-manage","online-token-set","online-token-clear","default-online-save"];
+ for(const id of browseIds)assert.equal(nodes[id].disabled,true,id);
+ assert.match(nodes["waypoint-online-manage"].title,/in progress/);
+ select.value="second";select.onchange();resolveFirst([]);await new Promise(setImmediate);
+ assert.equal(lists,2);assert.equal(reads.length,1);assert.equal(status.textContent,"Saved copy matches this waypoint.");assert.equal(save.textContent,"Already saved");assert.equal(save.disabled,true);
+ for(const id of browseIds)assert.equal(nodes[id].disabled,false,id);
+ assert.equal(nodes["waypoint-online-manage"].title,"");assert.equal(lists,2,"no recursive refresh");
+ select.value="first";select.onchange();await new Promise(setImmediate);assert.equal(status.textContent,"Not saved online.");assert.equal(save.disabled,false);
+ fail=true;select.onchange();await new Promise(setImmediate);assert.match(status.textContent,/Could not check/);assert.equal(save.disabled,true);assert.equal(inspect.disabled,false);
+ for(const id of browseIds)assert.equal(nodes[id].disabled,false,id);
+ token=false;ctx.refreshSavedRecordControls();assert.match(status.textContent,/access token/);assert.equal(nodes["waypoint-online-manage"].disabled,true);assert.match(nodes["waypoint-online-manage"].title,/access token/);assert.equal(save.disabled,true);assert.equal(written.length,0);
+ section.open=false;section.ontoggle();assert.equal(status.textContent,"");
+});
+
+test("cancel Browse and reopen Info restores all authenticated controls after waypoint status check",async()=>{
+ const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8"),app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+ const w=record("home",{name:"HOME"}),s=storage({[W.KEY]:JSON.stringify({version:1,records:[w]})});
+ const meta={id:"remote",name:w.name,createdAt:time,waypointId:w.id};
+ const node=()=>({value:"",children:[],options:[],append(...v){this.children.push(...v);},replaceChildren(){this.children=[];this.options=[];this.value="";},add(v){this.options.push(v);if(!this.value)this.value=v.value;}});
+ const ids=["waypoint-select","waypoint-filter","waypoint-action","waypoint-status","waypoint-online-manage","info-section-waypoints","waypoint-filter-summary","waypoint-visibility-status","waypoint-save-status","waypoint-filter-dialog","waypoint-filter-open","waypoint-filter-done","waypoint-filter-search","waypoint-filter-count","waypoint-filter-empty","waypoint-filter-title","track-online-manage","info-views-online-manage","online-token-set","online-token-clear","online-token-status","default-online-save"];
+ let nodes={},busy=false,lists=0,release,dialogs=0,reopened=0,reads=0;
+ const reset=()=>{nodes=Object.fromEntries(ids.map(k=>[k,node()]));nodes["waypoint-action"].options=[{value:"export-online"}];nodes["info-section-waypoints"].open=true;};
+ const online={hasToken:()=>true,isPending:()=>busy,async listRecords(){busy=true;try{lists++;if(lists===2)await new Promise(resolve=>{release=resolve;});return [meta];}finally{busy=false;}},async getRecord(){reads++;return W.toJson(w);}};
+ const ctx={W,localStorage:s,state:W.read(s),filter:W.readFilter(s),document:{getElementById:k=>nodes[k],createElement:node,querySelector:()=>null},Option:function(label,value){this.label=label;this.value=value;},reload(){},refresh(){},NavigationLibrary:online,navigationNameKey:n=>n.toLowerCase(),onlineProgress:async(t,op)=>op(),gpsDialog:async opts=>{dialogs++;assert.equal(opts.confirmButtonText,"Select");return {isConfirmed:false};},onlineNotice:async()=>assert.fail("unexpected error"),reopenNavigationInfo(){reopened++;reset();ctx.bind();ctx.refreshSavedRecordControls(false);}};
+ vm.runInNewContext(app.slice(app.indexOf("function readDefaultOnlineSave("),app.indexOf("// Library credentials are independent"))+app.slice(app.indexOf("async function manageNavigationOnline("),app.indexOf("function bindInfoSavedViews("))+ui.slice(ui.indexOf("  async function checkWaypointSavedCopy("),ui.indexOf("  async function configureInspectionSave("))+ui.slice(ui.indexOf("  function bindInfo("),ui.indexOf("  // Leaflet contextmenu"))+";globalThis.bind=bindInfo;",ctx);
+ const adapter={type:"waypoints",label:"waypoint",plural:"Saved waypoints",read:()=>W.read(s)};
+ await ctx.manageNavigationOnline(adapter);
+ assert.equal(dialogs,1);assert.equal(reopened,1);assert.equal(lists,2);
+ assert.equal(nodes["waypoint-online-manage"].disabled,true);
+ release();await new Promise(setImmediate);
+ assert.equal(nodes["waypoint-save-status"].textContent,"Saved copy matches this waypoint.");
+ for(const id of ["waypoint-online-manage","track-online-manage","info-views-online-manage","online-token-set","online-token-clear","default-online-save"])assert.equal(nodes[id].disabled,false,id);
+ assert.equal(nodes["waypoint-online-manage"].title,"");assert.equal(reads,1);assert.equal(lists,2);
+ assert.equal(nodes["waypoint-action"].options[0].disabled,true);
+});
+
+test("compact category picker handles 24 categories, search, persistent selections and close without rebuilding Info",()=>{
+ const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+ const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+ const categories=Object.fromEntries(Array.from({length:24},(_,i)=>["c"+i,{label:"Category "+String(i+1).padStart(2,"0")}]));
+ let stored=["c0","c23"],focus="",opened=0,closed=0;
+ const node=()=>({value:"",children:[],options:[],append(...v){this.children.push(...v);},replaceChildren(){this.children=[];this.options=[];},add(v){this.options.push(v);}});
+ const ids=["waypoint-select","waypoint-filter","waypoint-action","waypoint-status","waypoint-online-manage","info-section-waypoints","waypoint-filter-summary","waypoint-visibility-status","waypoint-save-status","waypoint-filter-dialog","waypoint-filter-open","waypoint-filter-done","waypoint-filter-search","waypoint-filter-count","waypoint-filter-empty","waypoint-filter-title"];
+ const nodes=Object.fromEntries(ids.map(k=>[k,node()]));
+ nodes["waypoint-action"].options=[{value:"export-online"}];nodes["info-section-waypoints"].open=false;
+ const dialog=nodes["waypoint-filter-dialog"],search=nodes["waypoint-filter-search"];
+ dialog.showModal=()=>{opened++;dialog.open=true;};dialog.close=()=>{closed++;dialog.open=false;dialog.onclose();};
+ nodes["waypoint-filter-title"].focus=()=>{focus="title";};nodes["waypoint-filter-open"].focus=()=>{focus="opener";};
+ const ctx={W:{...W,categories,readFilter:()=>[...stored]},localStorage:{},state:{ok:true,records:[]},filter:[...stored],document:{getElementById:k=>nodes[k],createElement:node},Option:function(){},reload(){},refresh(){},canUseSavedRecords:()=>false,setFilter(value){stored=Object.keys(categories).filter(k=>value.includes(k));ctx.filter=[...stored];return true;}};
+ vm.runInNewContext(ui.slice(ui.indexOf("  function bindInfo("),ui.indexOf("  // Leaflet contextmenu"))+";globalThis.bind=bindInfo;",ctx);
+ ctx.bind();assert.equal(search.hidden,false);assert.equal(nodes["waypoint-filter-summary"].textContent,"2 of 24");
+ nodes["waypoint-filter-open"].onclick();assert.equal(opened,1);assert.equal(focus,"title");
+ const rows=nodes["waypoint-filter"].children;assert.equal(rows.length,24);
+ search.value="24";search.oninput();assert.equal(rows.filter(r=>!r.hidden).length,1);assert.equal(rows[23].children[0].checked,true);
+ rows[23].children[0].checked=false;rows[23].children[0].onchange();assert.deepEqual(stored,["c0"]);
+ assert.equal(nodes["waypoint-filter-count"].textContent,"1 of 24 selected");
+ search.value="not found";search.oninput();assert.equal(nodes["waypoint-filter-empty"].hidden,false);
+ search.value="";search.oninput();assert.equal(rows.filter(r=>!r.hidden).length,24);assert.equal(rows[0].children[0].checked,true);
+ let stopped=false;dialog.onkeydown({stopPropagation(){stopped=true;}});assert.equal(stopped,true);
+ nodes["waypoint-filter-done"].onclick();assert.equal(closed,1);assert.equal(focus,"opener");assert.deepEqual(stored,["c0"]);
+ assert.match(css,/\.info-picker-list\s*\{[^}]*overflow-y:auto/);
+ assert.match(css,/\.info-picker-list label\s*\{[^}]*min-height:44px[^}]*margin:0[^}]*padding:0 4px/);
+ assert.match(css,/\.info-picker-layout\s*\{[^}]*max-height:min\(72dvh/);
 });

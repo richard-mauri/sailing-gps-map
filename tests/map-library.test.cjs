@@ -95,7 +95,7 @@ test("installed recognition hashes stored content, not name or size alone",async
   await assert.rejects(L.findInstalled([item],store,c.signal,webcrypto.subtle),{name:"AbortError"});
   await assert.rejects(L.findInstalled([item],{keys:async()=>{throw Error("storage");}},undefined,webcrypto.subtle),/storage/);
 });
-test("Info style is scoped, locally available and preserves native activation",()=>{
+test("Info style is scoped, locally available and preserves navigation browse controls",()=>{
   const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   assert.match(app,/popup: "compact-info-popup suite-ui"/);
@@ -103,7 +103,7 @@ test("Info style is scoped, locally available and preserves native activation",(
   assert.match(css,/--suite-accent: #126b77/);
   assert.match(css,/prefers-color-scheme: light/);
   assert.match(css,/\.compact-info-popup\.suite-ui \.compact-info-form button/);
-  assert.match(css,/\.gpx-picker input\[type="file"\].*opacity: 0/);
+  assert.doesNotMatch(css,/\.gpx-picker|\.navigation-picker input\[type="file"\]/);
   assert.doesNotMatch(css,/@import\s+url/);
 });
 

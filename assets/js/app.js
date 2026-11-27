@@ -12,7 +12,13 @@ function gpsDialog(options) {
   }});
 }
 const app = {
-  version: "1.9.1"
+  version: "2.0.0",
+  // NEXT: match the app.js precache revision; FINISH: set build to "".
+  build: ""
+}
+
+function appBuildSuffix(build=app.build) {
+  return build ? " · Build " + build : "";
 }
 
 const mapStore = localforage.createInstance({
@@ -359,7 +365,7 @@ function readSavedTracks() {
   }
 }
 
-// Derive gaps from existing timestamps; do not alter stored samples or GPX.
+// Derive gaps from existing timestamps; do not alter stored samples.
 function splitTrackSegments(points) {
   const solid = [], gaps = [];
   let segment = [];
@@ -439,64 +445,21 @@ function selectedTrackSummary(name) {
   return metrics ? formatTrackSummary(metrics) : "";
 }
 
-// Read-only XML parsing followed by a single atomic saved-track write.
-// Do not use GPX text as HTML or allow file names to overwrite existing names.
-function parseImportedGpx(xml, fallbackName = "Imported track") {
-  if (typeof xml !== "string" || !xml.trim() || xml.length > 2000000 ||
-      /<!DOCTYPE|<!ENTITY/i.test(xml) || typeof DOMParser === "undefined") {
-    return {error: "Invalid or oversized GPX file"};
-  }
-  const document = new DOMParser().parseFromString(xml, "application/xml");
-  if (document.getElementsByTagName("parsererror").length ||
-      document.getElementsByTagNameNS("*", "parsererror").length ||
-      document.documentElement?.localName !== "gpx") return {error: "Invalid GPX XML"};
-  const tracks = Array.from(document.getElementsByTagNameNS("*", "trk"));
-  const track = tracks.find(element => element.getElementsByTagNameNS("*", "trkpt").length);
-  if (!track) return {error: "No GPX track points found"};
-  const nameNode = Array.from(track.children).find(node => node.localName === "name");
-  const name = (nameNode?.textContent || fallbackName).trim().slice(0, 60);
-  if (!name) return {error: "Track name is missing"};
-  const elements = Array.from(track.getElementsByTagNameNS("*", "trkpt"));
-  if (!elements.length || elements.length > TRACK_POINT_LIMIT) {
-    return {error: "GPX must contain 1–5000 track points"};
-  }
-  const points = [];
-  for (const element of elements) {
-    const latText = element.getAttribute("lat");
-    const lonText = element.getAttribute("lon");
-    const time = Array.from(element.children).find(node => node.localName === "time");
-    const timestamp = time?.textContent?.trim();
-    const lat = latText === null || !latText.trim() ? NaN : Number(latText);
-    const lon = lonText === null || !lonText.trim() ? NaN : Number(lonText);
-    const instant = timestamp ? Date.parse(timestamp) : NaN;
-    const point = [lat, lon, instant];
-    if (!trackPointValid(point) || !Number.isFinite(new Date(instant).getTime()) ||
-        (points.length && instant < points[points.length - 1][2])) {
-      return {error: "GPX contains invalid, missing or out-of-order GPS fixes"};
-    }
-    points.push(point);
-  }
-  return {record: {name, points}};
+// Native, versioned single-track transport; no conversion of GPS fixes.
+function validOnlineTrack(record) {
+  return !!record && typeof record === "object" && !Array.isArray(record) &&
+    Object.keys(record).length === 2 && typeof record.name === "string" &&
+    !!record.name.trim() && record.name.length <= 60 &&
+    !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(record.name) &&
+    Array.isArray(record.points) && record.points.length > 0 && record.points.length <= TRACK_POINT_LIMIT &&
+    record.points.every((p,i) => trackPointValid(p) && Number.isSafeInteger(p[2]) &&
+      p[2] <= 8640000000000000 && (!i || p[2] >= record.points[i-1][2]));
 }
-
-function importGpxText(xml, fallbackName) {
-  const result = parseImportedGpx(xml, fallbackName);
-  if (!result.record) return {ok: false, error: result.error};
-  const saved = readSavedTracks();
-  if (saved.length >= SAVED_TRACK_LIMIT) return {ok: false, error: "Loaded track list is full"};
-  if (saved.some(item => item.name === result.record.name)) {
-    return {ok: false, error: "Track name already exists — rename the GPX track before loading"};
-  }
-  try {
-    localStorage.setItem(SAVED_TRACKS_KEY, JSON.stringify([...saved, result.record]));
-  } catch (error) {
-    return {ok: false, error: "Device storage full or blocked — nothing loaded"};
-  }
-  // A stopped/recording draft must never be replaced with an imported route.
-  if (trackState === "idle") showSavedGpsTrack(result.record.name);
-  trackNotice = `Loaded track: ${result.record.name}`;
-  updateGpsPanel();
-  return {ok: true, name: result.record.name};
+async function savedTrackToJson(record) {
+  return validOnlineTrack(record) ? globalThis.NavigationLibrary.trackCodec.encode(record) : null;
+}
+async function parseSavedTrackJson(text) {
+  return (await globalThis.NavigationLibrary.trackCodec.decode(text)).record;
 }
 
 function isSavedTrackDisplayed(name) {
@@ -526,60 +489,6 @@ function hideGpsTrack() {
   renderTrackLine();
   updateGpsPanel();
   return true;
-}
-
-function escapeGpxText(text) {
-  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;").replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
-function savedTrackToGpx(record) {
-  if (!record || typeof record.name !== "string" ||
-      !Array.isArray(record.points) || !record.points.length ||
-      record.points.length > TRACK_POINT_LIMIT ||
-      !record.points.every(point => trackPointValid(point) &&
-        Number.isFinite(new Date(point[2]).getTime()))) return null;
-  const points = record.points.map(point =>
-    `    <trkpt lat="${point[0]}" lon="${point[1]}"><time>${new Date(point[2]).toISOString()}</time></trkpt>`);
-  return ['<?xml version="1.0" encoding="UTF-8"?>',
-    '<gpx version="1.1" creator="Sailing GPS Map" xmlns="http://www.topografix.com/GPX/1/1">',
-    '  <trk><name>' + escapeGpxText(record.name) + '</name><trkseg>',
-    ...points, '  </trkseg></trk>', '</gpx>', ''].join("\n");
-}
-
-function filenameForSavedTrack(name) {
-  const safe = String(name).replace(/[^a-z0-9_-]+/gi, "-")
-    .replace(/^-+|-+$/g, "").slice(0, 64);
-  return (safe || "saved-track") + ".gpx";
-}
-
-// A genuine file download (including iPhone Safari Files) rather than a
-// data URL: does not remove, rewrite, or share browser-local track storage.
-function exportSavedGpsTrack(name) {
-  const record = readSavedTracks().find(t => t.name === name);
-  const gpx = savedTrackToGpx(record);
-  if (!gpx || typeof document === "undefined" ||
-      typeof Blob === "undefined" || typeof URL === "undefined" ||
-      typeof URL.createObjectURL !== "function") return false;
-  let url;
-  try {
-    const file = new Blob([gpx], {type: "application/gpx+xml"});
-    url = URL.createObjectURL(file);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filenameForSavedTrack(record.name);
-    link.style.display = "none";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    // Safari needs time to hand off the Blob URL to Downloads/Files.
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    return true;
-  } catch (error) {
-    if (url) URL.revokeObjectURL(url);
-    return false;
-  }
 }
 
 function trackStatusText() {
@@ -2108,7 +2017,25 @@ function writeDefaultOnlineSave(enabled){try{localStorage.setItem('gpsDefaultOnl
 function defaultOnlineSave(){return !!globalThis.NavigationLibrary?.hasToken() && readDefaultOnlineSave();}
 function canUseSavedRecords(){const api=globalThis.NavigationLibrary;return !!api?.hasToken() && !api.isPending();}
 function configureSaveAlso(input){input.disabled=!canUseSavedRecords();input.checked=!input.disabled && defaultOnlineSave();input.title=input.disabled?"Set an access token in Settings to save.":"";}
-function refreshSavedRecordControls(){const enabled=canUseSavedRecords();for(const id of ["track-online-manage","waypoint-online-manage","info-views-online-manage"]){const button=document.getElementById(id);if(button){button.disabled=!enabled;button.title=enabled?"":"Set an access token in Settings to browse saved records.";}}for(const id of ["saved-track-action","waypoint-action","info-view-action"]){const action=document.getElementById(id);if(!action)continue;const option=Array.from(action.options).find(o=>o.value==="export-online");const select=document.getElementById({"saved-track-action":"track-saved-select","waypoint-action":"waypoint-select","info-view-action":"info-view-select"}[id]);if(option){option.disabled=!enabled||!select||select.disabled||!select.options.length;option.title=enabled?"":"Set an access token in Settings to save.";}}const preference=document.getElementById("default-online-save");if(preference){preference.disabled=!enabled;preference.checked=readDefaultOnlineSave();}const moving=document.querySelector(".waypoint-move-online input");if(moving){moving.disabled=!enabled;if(!enabled)moving.checked=false;}}
+// Refresh control availability independently of requesting another saved-copy check.
+function refreshSavedRecordControls(refreshWaypointStatus=true){
+  const api=globalThis.NavigationLibrary,hasToken=!!api?.hasToken(),pending=!!api?.isPending(),enabled=hasToken&&!pending;
+  const unavailable=hasToken?"Another saved-record operation is in progress.":"Set an access token in Settings first.";
+  for(const id of ["track-online-manage","waypoint-online-manage","info-views-online-manage"]){
+    const button=document.getElementById(id);if(button){button.disabled=!enabled;button.title=enabled?"":unavailable;}
+  }
+  for(const [id,selectId] of [["saved-track-action","track-saved-select"],["info-view-action","info-view-select"]]){
+    const action=document.getElementById(id);if(!action)continue;
+    const option=Array.from(action.options).find(o=>o.value==="export-online"),select=document.getElementById(selectId);
+    if(option){option.disabled=!enabled||!select||select.disabled||!select.options.length;option.title=enabled?"":unavailable;}
+  }
+  const set=document.getElementById("online-token-set"),clear=document.getElementById("online-token-clear"),status=document.getElementById("online-token-status");
+  if(set)set.disabled=pending;if(clear)clear.disabled=!hasToken||pending;
+  if(status)status.textContent=hasToken?"Access token set for this session":"No access token set";
+  const preference=document.getElementById("default-online-save");if(preference){preference.disabled=!enabled;preference.checked=readDefaultOnlineSave();}
+  const moving=document.querySelector(".waypoint-move-online input");if(moving){moving.disabled=!enabled;if(!enabled)moving.checked=false;}
+  if(refreshWaypointStatus)globalThis.refreshWaypointInfoSavedStatus?.();
+}
 
 // Library credentials are independent of all local navigation data.
 function bindOnlineLibrarySettings() {
@@ -2119,11 +2046,7 @@ function bindOnlineLibrarySettings() {
   const preference=document.getElementById("default-online-save");
   preference.checked=readDefaultOnlineSave();
   preference.addEventListener("change",()=>{if(!canUseSavedRecords()){preference.checked=readDefaultOnlineSave();return;}if(!writeDefaultOnlineSave(preference.checked)){preference.checked=readDefaultOnlineSave();status.textContent="Could not retain Save by default preference";}});
-  const redraw=()=>{
-    status.textContent=api.hasToken()?"Access token set for this session":"No access token set";
-    set.disabled=api.isPending(); clear.disabled=!api.hasToken() || api.isPending();
-    refreshSavedRecordControls();
-  };
+  const redraw=()=>refreshSavedRecordControls();
   set.addEventListener("click",async()=>{
     if(api.isPending())return;
     const response=await gpsDialog({title:"Access token",input:"password",
@@ -2137,7 +2060,8 @@ function bindOnlineLibrarySettings() {
     const pane=document.getElementById("info-pane-general-settings");if(pane)pane.open=true;
   });
   clear.addEventListener("click",()=>{api.signOut();redraw();});
-  redraw();
+  // Waypoint binding already requested its initial status; do not restart it.
+  refreshSavedRecordControls(false);
 }
 
 // Info is the sole Saved Views interface; existing storage and navigation functions remain.
@@ -2149,8 +2073,8 @@ function onlineNotice(title,text,icon){
   return gpsDialog({title,text,icon,allowOutsideClick:false,allowEscapeKey:false,confirmButtonText:"OK"});
 }
 
-// Shared explicit GPX online UI. Adapters own local storage and parsing.
-function gpxOnlineLocalStatus(adapter,record,snapshot=adapter.read()){
+// Shared explicit JSON online UI. Adapters own local storage and parsing.
+function navigationOnlineLocalStatus(adapter,record,snapshot=adapter.read()){
   if(!snapshot?.ok)return {label:"Device storage unavailable",canImport:false,match:null};
   const exact=snapshot.records.filter(r=>adapter.equal(r,record));
   if(exact.length)return {label:"Already loaded",canImport:false,match:exact.length===1?exact[0]:null};
@@ -2161,23 +2085,24 @@ function gpxOnlineLocalStatus(adapter,record,snapshot=adapter.read()){
 function readOnlineTracks(){
   try{
     const raw=localStorage.getItem(SAVED_TRACKS_KEY),records=raw===null?[]:JSON.parse(raw);
-    if(!Array.isArray(records)||records.length>SAVED_TRACK_LIMIT||records.some(r=>!r||typeof r.name!=="string"||!r.name.trim()||r.name.length>60||!Array.isArray(r.points)||!r.points.length||r.points.length>TRACK_POINT_LIMIT||!r.points.every(trackPointValid))||new Set(records.map(r=>r.name)).size!==records.length)return {ok:false,records:[]};
+    if(!Array.isArray(records)||records.length>SAVED_TRACK_LIMIT||records.some(r=>!validOnlineTrack(r))||new Set(records.map(r=>r.name)).size!==records.length)return {ok:false,records:[]};
     return {ok:true,raw,records};
   }catch(_){return {ok:false,records:[]};}
 }
-const gpxNameKey=name=>name.trim().toLowerCase();
+const navigationNameKey=name=>name.trim().toLowerCase();
 function trackOnlineAdapter(){
   return {type:"tracks",label:"track",plural:"Saved tracks",section:"tracks",limit:SAVED_TRACK_LIMIT,read:readOnlineTracks,
-    serialize:savedTrackToGpx,parse:xml=>{const parsed=parseImportedGpx(xml);if(!parsed.record)throw Error(parsed.error);return parsed.record;},
-    equal:(a,b)=>gpxNameKey(a.name)===gpxNameKey(b.name)&&JSON.stringify(a.points)===JSON.stringify(b.points),
-    conflict:(a,b)=>gpxNameKey(a.name)===gpxNameKey(b.name),
+    serialize:savedTrackToJson,parse:parseSavedTrackJson,
+    sameSaved:(local,remote,meta)=>globalThis.NavigationLibrary.trackCodec.same(meta.version===2?globalThis.NavigationLibrary.trackCodec.quantize(local):local,remote),
+    equal:(a,b)=>navigationNameKey(a.name)===navigationNameKey(b.name)&&JSON.stringify(a.points)===JSON.stringify(b.points),
+    conflict:(a,b)=>navigationNameKey(a.name)===navigationNameKey(b.name),
     import(record,before){
-      const latest=readOnlineTracks();if(!latest.ok||latest.raw!==before.raw||!gpxOnlineLocalStatus(this,record,latest).canImport)return false;
+      const latest=readOnlineTracks();if(!latest.ok||latest.raw!==before.raw||!navigationOnlineLocalStatus(this,record,latest).canImport)return false;
       try{localStorage.setItem(SAVED_TRACKS_KEY,JSON.stringify([...latest.records,record]));return true;}catch(_){return false;}
     },
     remove(record,before){
       const latest=readOnlineTracks();if(!latest.ok||latest.raw!==before.raw)return false;
-      const match=gpxOnlineLocalStatus(this,record,latest).match;
+      const match=navigationOnlineLocalStatus(this,record,latest).match;
       return !!match&&deleteSavedGpsTrack(match.name);
     }};
 }
@@ -2185,9 +2110,9 @@ function trackOnlineAdapter(){
 // Local deletion is independent; offer remote deletion only for a verified unique match.
 async function findOnlineDeletionMatch(online,adapter,record){
   if(!online?.hasToken()||online.isPending())return null;
-  const candidates=(await online.listRecords(adapter.type)).filter(r=>gpxNameKey(r.name)===gpxNameKey(record.name));
+  const candidates=(await online.listRecords(adapter.type)).filter(r=>navigationNameKey(r.name)===navigationNameKey(record.name));
   if(candidates.length!==1)return null;
-  const remote=adapter.parse(await online.getRecord(adapter.type,candidates[0]));
+  const remote=await adapter.parse(await online.getRecord(adapter.type,candidates[0]));
   return adapter.equal(record,remote)?candidates[0]:null;
 }
 async function deleteLocalWithOnline(adapter,record,before,options={}){
@@ -2221,31 +2146,32 @@ async function deleteLocalWithOnline(adapter,record,before,options={}){
 function viewDeletionAdapter(index){
   return {type:"views",label:"view",read:()=>{const s=readNamedViewsForTransfer();return s?{ok:true,raw:s.raw,records:s.views}:{ok:false,records:[]};},
     parse:parseOnlineSavedView,
-    equal:(a,b)=>gpxNameKey(a.name)===gpxNameKey(b.name)&&a.lat===b.lat&&a.lng===b.lng&&a.zoom===b.zoom,
+    equal:(a,b)=>navigationNameKey(a.name)===navigationNameKey(b.name)&&a.lat===b.lat&&a.lng===b.lng&&a.zoom===b.zoom,
     remove(record,before){const latest=readNamedViewsForTransfer();return !!latest&&latest.raw===before.raw&&JSON.stringify(latest.views[index])===JSON.stringify(record)&&deleteNamedView(index);}};
 }
 
-function reopenGpxInfo(adapter){
+function reopenNavigationInfo(adapter){
   showInfo();const section=document.getElementById("info-section-"+adapter.section);if(section)section.open=true;
   if(adapter.section==="tracks"){const pane=document.getElementById("info-pane-saved-tracks");if(pane)pane.open=true;}
 }
-async function exportGpxOnline(adapter,record,savedLocally=false){
+async function saveNavigationOnline(adapter,record,savedLocally=false,directNewSave=false){
   const online=globalThis.NavigationLibrary;
   try{
     if(!online.hasToken())throw Error("Set your access token in Settings first.");
     const before=adapter.read();
     if(!before.ok||!before.records.some(r=>JSON.stringify(r)===JSON.stringify(record)))throw Error("Loaded record changed or device storage is unreadable.");
-    const payload=adapter.serialize(record);if(!payload)throw Error("Cannot prepare record for saving.");
+    const payload=await (adapter.type==="tracks"?onlineProgress("Preparing track…",()=>adapter.serialize(record)):adapter.serialize(record));if(!payload)throw Error("Cannot prepare record for saving.");
     const matches=await onlineProgress("Checking "+adapter.plural.toLowerCase()+"…",()=>online.listRecords(adapter.type));
-    const named=matches.filter(r=>gpxNameKey(r.name)===gpxNameKey(record.name));
+    const named=matches.filter(r=>navigationNameKey(r.name)===navigationNameKey(record.name));
     let action="export",label="Available to save",target=null;
     if(named.length>1){action=null;label="Multiple saved records use this name";}
     else if(named.length===1){
-      target=named[0];const existing=adapter.parse(await onlineProgress("Checking record…",()=>online.getRecord(adapter.type,target)));
-      if(adapter.equal(record,existing)){action=null;label="Already saved";}
+      target=named[0];const existing=await onlineProgress("Checking record…",async()=>adapter.parse(await online.getRecord(adapter.type,target)));
+      if(adapter.sameSaved?adapter.sameSaved(record,existing,target):adapter.equal(record,existing)){action=null;label="Already saved";}
       else{action="replace";label="A saved copy exists. Update it?";}
     }
-    const confirm=savedLocally&&action==="export"?{isConfirmed:true}:await gpsDialog({title:action==="replace"?"Update saved "+adapter.label:"Save "+adapter.label,text:record.name+" — "+label,showCancelButton:true,confirmButtonText:action==="replace"?"Replace":"Save",didOpen:()=>{if(!action)Swal.getConfirmButton().disabled=true;}});
+    if(directNewSave&&!action){await onlineNotice("Saved copy unchanged",label,"info");reopenNavigationInfo(adapter);return;}
+    const confirm=(savedLocally||directNewSave)&&action==="export"?{isConfirmed:true}:await gpsDialog({title:action==="replace"?"Update saved "+adapter.label:"Save "+adapter.label,text:record.name+" — "+label,showCancelButton:true,confirmButtonText:action==="replace"?"Replace":"Save",didOpen:()=>{if(!action)Swal.getConfirmButton().disabled=true;}});
     if(confirm.isConfirmed&&action){
       const latest=adapter.read();
       if(!latest.ok||JSON.stringify(latest.records)!==JSON.stringify(before.records))throw Error("Loaded collection changed. Select the record again.");
@@ -2253,27 +2179,27 @@ async function exportGpxOnline(adapter,record,savedLocally=false){
       await onlineNotice(savedLocally?"Loaded and saved":"Save acknowledged",record.name+" is saved.","success");
     }else if(savedLocally)await onlineNotice("Loaded","Saved copy unchanged.","info");
   }catch(error){await onlineNotice(savedLocally?"Loaded — save not confirmed":"Save not completed",error.message,"warning");}
-  reopenGpxInfo(adapter);
+  reopenNavigationInfo(adapter);
 }
-async function manageGpxOnline(adapter){
+async function manageNavigationOnline(adapter){
   const online=globalThis.NavigationLibrary,footer="Recent additions or deletions may take a minute or longer to appear.";
   try{
     if(!online.hasToken())throw Error("Set your access token in Settings first.");
     const records=await onlineProgress("Searching for "+adapter.plural.toLowerCase()+"…",()=>online.listRecords(adapter.type));
     if(!records.length){await gpsDialog({title:adapter.plural,text:"No saved records.",icon:"info",footer});return;}
     const before=adapter.read();
-    const choices=Object.fromEntries(records.map(r=>[r.id,r.name+(before?.records.some(x=>gpxNameKey(x.name)===gpxNameKey(r.name))?" (loaded name exists)":"")+" — "+r.createdAt.slice(0,10)+" — "+r.id.slice(0,8)]));
+    const choices=Object.fromEntries(records.map(r=>[r.id,r.name+(before?.records.some(x=>navigationNameKey(x.name)===navigationNameKey(r.name))?" (loaded name exists)":"")+" — "+r.createdAt.slice(0,10)+" — "+r.id.slice(0,8)]));
     const picked=await gpsDialog({title:adapter.plural,input:"select",inputOptions:choices,showCancelButton:true,confirmButtonText:"Select",footer});
     if(!picked.isConfirmed)return;
     const selected=records.find(r=>r.id===picked.value);if(!selected)throw Error("Invalid selection");
-    const record=adapter.parse(await onlineProgress("Checking record…",()=>online.getRecord(adapter.type,selected)));
-    const snapshot=adapter.read(),status=gpxOnlineLocalStatus(adapter,record,snapshot);
+    const record=await onlineProgress("Checking record…",async()=>adapter.parse(await online.getRecord(adapter.type,selected)));
+    const snapshot=adapter.read(),status=navigationOnlineLocalStatus(adapter,record,snapshot);
     const operation=await gpsDialog({title:"Saved "+adapter.label,text:selected.name+" — "+status.label,showCancelButton:true,showDenyButton:true,confirmButtonText:"Load",denyButtonText:"Delete",didOpen:()=>{if(!status.canImport)Swal.getConfirmButton().disabled=true;}});
     if(operation.isConfirmed&&status.canImport){
       if(!adapter.import(record,snapshot))throw Error("Load failed; existing records preserved.");
       await onlineNotice("Loaded",selected.name+" loaded. Saved copy unchanged.","success");
     }else if(operation.isDenied){
-      const deletionSnapshot=adapter.read(),eligible=!!gpxOnlineLocalStatus(adapter,record,deletionSnapshot).match;
+      const deletionSnapshot=adapter.read(),eligible=!!navigationOnlineLocalStatus(adapter,record,deletionSnapshot).match;
       const confirm=await gpsDialog({title:"Delete saved "+adapter.label,text:selected.name,showCancelButton:true,confirmButtonText:"Delete",focusCancel:true,...(eligible?{input:"checkbox",inputValue:0,inputPlaceholder:"Also remove loaded copy"}:{})});
       if(confirm.isConfirmed){
         await onlineProgress("Deleting saved record…",()=>online.deleteRecord(adapter.type,selected.id));
@@ -2283,7 +2209,7 @@ async function manageGpxOnline(adapter){
       }
     }
   }catch(error){await onlineNotice("Operation not completed",error.message,"warning");}
-  finally{reopenGpxInfo(adapter);}
+  finally{reopenNavigationInfo(adapter);}
 }
 
 function bindInfoSavedViews() {
@@ -2591,7 +2517,7 @@ function showInfo() {
     },
     title: "Sailing GPS Map",
     html: `
-      <div class="compact-info-header"><img class="info-boat-photo" src="data:image/jpeg;base64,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" alt="Sailboat under sail">Version: <b>${app.version}</b> · <a href='javascript: showCredits();'>Open Source Credits</a></div>
+      <div class="compact-info-header"><img class="info-boat-photo" src="data:image/jpeg;base64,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" alt="Sailboat under sail">Version: <b>${app.version}</b>${appBuildSuffix()} · <a href='javascript: showCredits();'>Open Source Credits</a></div>
         <form class="compact-info-form" onsubmit="return false;">
           <details class="info-section" id="info-section-maps"><summary>Maps</summary><div class="info-section-body">
           <div class="info-map-choices"><label for="info-map-select">Maps available for loading</label><select id="info-map-select"></select></div>
@@ -2642,29 +2568,40 @@ function showInfo() {
                 <option id="track-export-online" value="export-online">Save</option>
                 <option id="track-delete" value="delete">Remove</option>
               </select>
-              <div class="gpx-picker">
+              <div class="navigation-picker">
               <button type="button" id="track-online-manage">Browse saved tracks</button>
             </div>
             </div>
           </div></details>
           </div></details>
           <details class="info-section" id="info-section-waypoints"><summary>Waypoints</summary><div class="info-section-body">
-            <div id="waypoint-status" role="status"></div>
-            <label for="waypoint-filter">Visibility</label>
-            <select id="waypoint-filter"><option value="all">Show all</option><option value="none">Hide all</option></select>
-            <label for="waypoint-select">Loaded waypoints</label>
-            <select id="waypoint-select"></select>
-            <select id="waypoint-action" aria-label="Loaded waypoint actions">
-              <option value="">Loaded waypoint actions</option>
-              <option value="mark">Create at current position</option>
-              <option value="inspect">Inspect / edit / remove</option>
-              <option value="move">Move</option>
-              <option value="export-online">Save</option>
-            </select>
-            <div class="gpx-picker">
+            <button type="button" class="gps-dialog-button info-picker-open" id="waypoint-filter-open" aria-haspopup="dialog"><span>Show on chart</span><span id="waypoint-filter-summary"></span></button>
+            <dialog class="gps-suite-dialog info-picker-dialog" id="waypoint-filter-dialog" aria-labelledby="waypoint-filter-title">
+              <div class="info-picker-layout">
+                <h2 id="waypoint-filter-title" tabindex="-1">Show on chart</h2>
+                <div id="waypoint-filter-count" class="navigation-result" aria-live="polite"></div>
+                <input type="search" id="waypoint-filter-search" class="info-picker-search" aria-label="Find category" placeholder="Find category" autocomplete="off" hidden>
+                <div id="waypoint-filter" class="info-picker-list" role="group" aria-label="Visible waypoint categories"></div>
+                <div id="waypoint-filter-empty" class="navigation-result" hidden>No matching categories.</div>
+                <div id="waypoint-visibility-status" class="navigation-result" role="status"></div>
+                <button type="button" class="gps-dialog-button" id="waypoint-filter-done">Done</button>
+              </div>
+            </dialog>
+            <div class="info-control-group">
+              <label for="waypoint-select">Loaded waypoints</label>
+              <div id="waypoint-status" role="status"></div>
+              <select id="waypoint-select"></select>
+              <div id="waypoint-save-status" class="navigation-result" role="status" aria-live="polite"></div>
+              <select id="waypoint-action" aria-label="Waypoint actions">
+                <option value="">Waypoint actions</option>
+                <option value="mark">Create at current position</option>
+                <option value="inspect">Inspect / edit / remove</option>
+                <option value="move">Move</option>
+                <option value="export-online" disabled>Save</option>
+              </select>
               <button type="button" id="waypoint-online-manage">Browse saved waypoints</button>
+              <small>Right-click or hold the chart to add a pin.</small>
             </div>
-            <small>Right-click or hold the chart to add a pin.</small>
           </div></details>
           <details class="info-section" id="info-section-views"><summary>Views</summary><div class="info-section-body">
             <div id="info-views-capacity" role="status"></div>
@@ -2677,7 +2614,7 @@ function showInfo() {
               <option value="delete">Remove</option>
             </select>
             <button type="button" class="info-view-export" id="info-views-online-manage">Browse saved views</button>
-            <div class="gpx-import-result" id="info-views-result" role="status" aria-live="polite"></div>
+            <div class="navigation-result" id="info-views-result" role="status" aria-live="polite"></div>
           </div></details>
           <details class="info-section" id="info-section-settings"><summary>Settings</summary><div class="info-section-body">
           <details class="info-pane" id="info-section-gps"><summary>GPS &amp; Orientation</summary><div class="info-section-body">
@@ -2788,8 +2725,8 @@ function showInfo() {
         else showSavedGpsTrack(name);
         redrawTrack();
       });
-      bindAction(document.getElementById("track-export-online"),()=>{const r=readOnlineTracks().records.find(t=>t.name===savedSelect.value);if(r)exportGpxOnline(trackOnlineAdapter(),r);});
-      document.getElementById("track-online-manage").onclick=()=>manageGpxOnline(trackOnlineAdapter());
+      bindAction(document.getElementById("track-export-online"),()=>{const r=readOnlineTracks().records.find(t=>t.name===savedSelect.value);if(r)saveNavigationOnline(trackOnlineAdapter(),r);});
+      document.getElementById("track-online-manage").onclick=()=>manageNavigationOnline(trackOnlineAdapter());
       bindAction(start, () => { startGpsTrack(); redrawTrack(); });
       bindAction(stop, () => { stopGpsTrack(); redrawTrack(); });
       bindAction(discard, async () => {
@@ -2807,7 +2744,7 @@ function showInfo() {
         const name=savedSelect.value,adapter=trackOnlineAdapter(),before=adapter.read();
         const record=before.records.find(t=>t.name===name);if(!record)return;
         await deleteLocalWithOnline(adapter,record,before,{title:"Remove loaded track?",text:`Remove loaded track "${name}"?`});
-        reopenGpxInfo(adapter);
+        reopenNavigationInfo(adapter);
       });
       bindAction(save, async () => {
         const suggested = `Track ${new Date().toLocaleString()}`;
@@ -2820,7 +2757,7 @@ function showInfo() {
         });
         if(result.isConfirmed){
           if(!saveGpsTrack(result.value.name))await gpsDialog({icon:"warning",text:trackStatusText()});
-          else if(result.value.online){const r=readOnlineTracks().records.find(t=>t.name===result.value.name);if(r)await exportGpxOnline(trackOnlineAdapter(),r,true);else await onlineNotice("Loaded","Unable to read loaded track for saving.","warning");}
+          else if(result.value.online){const r=readOnlineTracks().records.find(t=>t.name===result.value.name);if(r)await saveNavigationOnline(trackOnlineAdapter(),r,true);else await onlineNotice("Loaded","Unable to read loaded track for saving.","warning");}
         }
       });
       redrawTrack();

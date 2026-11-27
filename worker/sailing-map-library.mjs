@@ -21,84 +21,163 @@ async function digest(bytes) {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
 }
 
-// Bounded, deliberately narrow XML parser for our native single-record GPX.
-// No DTD, external entities, processing instructions or arbitrary extensions.
-function parseNativeGpx(bytes,type) {
-  let xml=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
-  xml=xml.replace(/^\s*<\?xml version="1\.0" encoding="UTF-8"\?>/,'');
-  const fail=()=>{throw Error('Invalid GPX');};
-  const decode=s=>s.replace(/&(?:amp|lt|gt|quot|apos|#13);|&/g,m=>{
-    const entities={'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&apos;':"'",'&#13;':'\r'};
-    if(!Object.hasOwn(entities,m))fail();return entities[m];
-  });
-  if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/u.test(xml))fail();
-  const stack=[], roots=[];
-  let pos=0,count=0;
-  while(pos<xml.length){
-    if(xml[pos]!=='<'){
-      let end=xml.indexOf('<',pos);if(end<0)end=xml.length;
-      const t=decode(xml.slice(pos,end));
-      if(stack.length)stack.at(-1).text+=t;else if(t.trim())fail();
-      pos=end;continue;
-    }
-    const end=xml.indexOf('>',pos);if(end<0)fail();
-    const tag=xml.slice(pos+1,end);pos=end+1;
-    if(tag.startsWith('/')){
-      if(!stack.length||stack.pop().name!==tag.slice(1))fail();continue;
-    }
-    const head=/^([a-zA-Z][\w:-]*)([\s\S]*)$/.exec(tag);if(!head||++count>10020||stack.length>=6)fail();
-    const attrs=Object.create(null);let rest=head[2];const self=rest.endsWith('/');if(self)rest=rest.slice(0,-1);
-    while(rest.trim()){
-      const a=/^\s+([a-zA-Z][\w:-]*)="([^"<]*)"/.exec(rest);
-      if(!a||Object.hasOwn(attrs,a[1]))fail();attrs[a[1]]=decode(a[2]);rest=rest.slice(a[0].length);
-    }
-    const node={name:head[1],attrs,children:[],text:''};
-    (stack.length?stack.at(-1).children:roots).push(node);if(!self)stack.push(node);
+// Native single-record JSON; strict shape and matching browser validation.
+  const validText = (s, max, required = false) => typeof s === "string" &&
+    s.length <= max && (!required || !!s.trim()) &&
+    !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(s);
+  const coordinate = (lat, lon) => Number.isFinite(lat) && Math.abs(lat) <= 90 &&
+    Number.isFinite(lon) && Math.abs(lon) <= 180;
+  const validId = id => typeof id === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(id);
+  const validTime = time => typeof time === "string" &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(time) &&
+    Number.isFinite(Date.parse(time)) && new Date(time).toISOString().replace(/\.000Z$/, "Z") ===
+      time.replace(/(?:\.0{1,3})?Z$/, "Z").replace(/\.(\d{1,2})Z$/, (_, n) => "." + n.padEnd(3, "0") + "Z");
+  function valid(w) {
+    return !!w && validId(w.id) && coordinate(w.lat, w.lon) &&
+      validText(w.name, 80, true) && typeof w.category === "string" && ["anchorage","fishing","hazard","marina","general"].includes(w.category) &&
+      validText(w.notes, 1000) && validTime(w.created);
   }
-  if(stack.length||roots.length!==1)fail();
-  const root=roots[0], ns='http://www.topografix.com/GPX/1/1';
-  const structure=(n,name,attrs,children)=>{
-    if(!n||n.name!==name||Object.keys(n.attrs).some(k=>!attrs.includes(k))||n.text.trim()||
-      n.children.some(c=>!children.includes(c.name)))fail();
-  };
-  const leaf=(n,name,max,required=true)=>{
-    if(!n||n.name!==name||Object.keys(n.attrs).length||n.children.length||n.text.length>max||(required&&!n.text.trim()))fail();return n.text;
-  };
-  const coords=n=>{
-    const num=s=>typeof s==='string'&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)?Number(s):NaN;
-    const lat=num(n.attrs.lat),lon=num(n.attrs.lon);if(!Number.isFinite(lat)||Math.abs(lat)>90||!Number.isFinite(lon)||Math.abs(lon)>180)fail();return [lat,lon];
-  };
-  const time=n=>{const s=leaf(n,'time',30);const t=Date.parse(s);if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(s)||!Number.isFinite(t)||new Date(t).toISOString().replace(/\.000Z$/,'Z')!==s.replace(/(?:\.0{1,3})?Z$/,'Z').replace(/\.(\d{1,2})Z$/,(_,n)=>'.'+n.padEnd(3,'0')+'Z'))fail();return t;};
-  structure(root,'gpx',['xmlns','xmlns:sgm','version','creator'],[type==='waypoints'?'wpt':'trk']);
-  if(root.attrs.xmlns!==ns||root.attrs.version!=='1.1'||root.attrs.creator!=='Sailing GPS Map'||root.children.length!==1)fail();
-  const item=root.children[0];
-  if(type==='waypoints'){
-    if(root.attrs['xmlns:sgm']!=='urn:sailing-gps-map:waypoints:1')fail();
-    structure(item,'wpt',['lat','lon'],['time','name','desc','sym','type','extensions']);
-    const [t,n,d,s,c,e]=item.children;if(item.children.length!==6)fail();
-    structure(e,'extensions',[],['sgm:id']);if(e.children.length!==1)fail();
-    const id=leaf(e.children[0],'sgm:id',80);if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id))fail();
-    const category=leaf(c,'type',80);if(!['Anchorage','Fishing spot','Hazard','Marina','General waypoint'].includes(category))fail();
-    return {name:leaf(n,'name',80),coords:coords(item),time:time(t),notes:leaf(d,'desc',1000,false),symbol:leaf(s,'sym',80),category};
-  }
-  structure(item,'trk',[],['name','trkseg']);if(item.children.length!==2)fail();
-  const name=leaf(item.children[0],'name',60),seg=item.children[1];
-  structure(seg,'trkseg',[],['trkpt']);if(!seg.children.length||seg.children.length>5000)fail();
-  let previous=0;const points=seg.children.map(p=>{
-    structure(p,'trkpt',['lat','lon'],['time']);if(p.children.length!==1)fail();
-    const t=time(p.children[0]);if(t<=0||t<previous)fail();previous=t;return [...coords(p),t];
-  });
-  return {name,points};
+
+function trackPointValid(point) {
+  return Array.isArray(point) && point.length === 3 &&
+    Number.isFinite(point[0]) && Math.abs(point[0]) <= 90 &&
+    Number.isFinite(point[1]) && Math.abs(point[1]) <= 180 &&
+    Number.isFinite(point[2]) && point[2] > 0;
 }
-function sameGpx(a,b,type){
-  const x=parseNativeGpx(a,type),y=parseNativeGpx(b,type);
-  x.name=normalizedName(x.name);y.name=normalizedName(y.name);
-  return JSON.stringify(x)===JSON.stringify(y);
+
+
+function validOnlineTrack(record) {
+  return !!record && typeof record === "object" && !Array.isArray(record) &&
+    Object.keys(record).length === 2 && typeof record.name === "string" &&
+    !!record.name.trim() && record.name.length <= 60 &&
+    !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(record.name) &&
+    Array.isArray(record.points) && record.points.length > 0 && record.points.length <= 5000 &&
+    record.points.every((p,i) => trackPointValid(p) && Number.isSafeInteger(p[2]) &&
+      p[2] <= 8640000000000000 && (!i || p[2] >= record.points[i-1][2]));
+}
+
+// BEGIN shared track-v2 codec (browser and standalone Worker must match)
+function createTrackCodec(){
+  const encoding="e7-delta-varint+gzip+base64",scale=10000000,maxPoints=5000,maxTime=8640000000000000,maxWire=2000000,maxDecoded=maxPoints*18;
+  const exact=(v,keys)=>!!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+  const nameOK=n=>typeof n==="string"&&!!n.trim()&&n.length<=60&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(n);
+  const valid=r=>exact(r,["name","points"])&&nameOK(r.name)&&Array.isArray(r.points)&&r.points.length>0&&r.points.length<=maxPoints&&r.points.every((p,i)=>Array.isArray(p)&&p.length===3&&Number.isFinite(p[0])&&Math.abs(p[0])<=90&&Number.isFinite(p[1])&&Math.abs(p[1])<=180&&Number.isSafeInteger(p[2])&&p[2]>0&&p[2]<=maxTime&&(!i||p[2]>=r.points[i-1][2]));
+  const scaled=n=>Math.round(n*scale)||0;
+  const quantize=r=>({name:r.name,points:r.points.map(([lat,lon,t])=>[scaled(lat)/scale,scaled(lon)/scale,t])});
+  const same=(a,b)=>a.name.trim().toLowerCase()===b.name.trim().toLowerCase()&&JSON.stringify(a.points)===JSON.stringify(b.points);
+  function put(out,n){
+    if(!Number.isSafeInteger(n)||n<0)throw Error("Invalid track integer");
+    while(n>=128){out.push(n%128+128);n=Math.floor(n/128);}
+    out.push(n);
+  }
+  const zig=n=>n<0?-2*n-1:2*n;
+  const unzig=n=>n%2?-(n+1)/2:n/2;
+  function binary(r){
+    if(!valid(r))throw Error("Invalid saved track");
+    let a=0,b=0,t=0;const out=[];
+    for(const [lat,lon,time] of r.points){
+      const x=scaled(lat),y=scaled(lon);
+      put(out,zig(x-a));put(out,zig(y-b));put(out,time-t);
+      a=x;b=y;t=time;
+    }
+    return Uint8Array.from(out);
+  }
+  function unbinary(bytes,name,count){
+    let at=0,a=0,b=0,t=0;
+    function get(limit){
+      let n=0,factor=1;
+      for(let i=0;i<8;i++){
+        if(at>=bytes.length)throw Error("Truncated track data");
+        const byte=bytes[at++],part=byte%128;
+        if(part>Math.floor((limit-n)/factor))throw Error("Track integer overflow");
+        n+=part*factor;
+        if(byte<128){if(i&&part===0)throw Error("Noncanonical track integer");return n;}
+        factor*=128;
+      }
+      throw Error("Track integer overflow");
+    }
+    const points=[];
+    for(let i=0;i<count;i++){
+      a+=unzig(get(3600000000));b+=unzig(get(7200000000));t+=get(maxTime-t);
+      if(Math.abs(a)>900000000||Math.abs(b)>1800000000||t<=0)throw Error("Invalid decoded track point");
+      points.push([a/scale,b/scale,t]);
+    }
+    if(at!==bytes.length)throw Error("Trailing track data");
+    const r={name,points};if(!valid(r))throw Error("Invalid decoded track");return r;
+  }
+  function base64(bytes){
+    let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s);
+  }
+  function fromBase64(s){
+    if(typeof s!=="string"||!s.length||s.length>maxWire||s.length%4||!/^[A-Za-z0-9+/]*={0,2}$/.test(s))throw Error("Invalid track Base64");
+    const raw=atob(s),bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+    if(base64(bytes)!==s)throw Error("Noncanonical track Base64");
+    return bytes;
+  }
+  async function transform(bytes,compress,bound){
+    const Stream=compress?globalThis.CompressionStream:globalThis.DecompressionStream;
+    if(typeof Stream!=="function")throw Error("Track compression is unavailable in this browser.");
+    const reader=new Blob([bytes]).stream().pipeThrough(new Stream("gzip")).getReader();
+    const chunks=[];let size=0;
+    try{
+      while(true){
+        const {done,value}=await reader.read();if(done)break;
+        size+=value.byteLength;if(size>bound){await reader.cancel().catch(()=>{});throw Error("Decoded track exceeds size limit");}
+        chunks.push(value);
+      }
+    }finally{reader.releaseLock();}
+    const out=new Uint8Array(size);let at=0;for(const c of chunks){out.set(c,at);at+=c.byteLength;}return out;
+  }
+  async function encode(r){
+    const bytes=binary(r),data=base64(await transform(bytes,true,maxWire));
+    const text=JSON.stringify({format:"track",version:2,track:{name:r.name,pointCount:r.points.length,encoding,data}});
+    if(new TextEncoder().encode(text).byteLength>maxWire)throw Error("Track exceeds size limit");
+    return text;
+  }
+  async function decode(text){
+    if(typeof text!=="string"||new TextEncoder().encode(text).byteLength>maxWire)throw Error("Invalid or oversized track");
+    const d=JSON.parse(text);
+    if(!exact(d,["format","version","track"])||d.format!=="track")throw Error("Invalid saved track");
+    if(d.version===1){if(!valid(d.track))throw Error("Invalid saved track");return {version:1,record:d.track};}
+    const r=d.track;
+    if(d.version!==2||!exact(r,["name","pointCount","encoding","data"])||!nameOK(r.name)||r.encoding!==encoding||!Number.isSafeInteger(r.pointCount)||r.pointCount<1||r.pointCount>maxPoints)throw Error("Invalid compressed track");
+    const compressed=fromBase64(r.data);
+    if(compressed.length<18||compressed[0]!==31||compressed[1]!==139||compressed[2]!==8)throw Error("Invalid track gzip header");
+    const bytes=await transform(compressed,false,Math.min(maxDecoded,r.pointCount*18));
+    // ISIZE must describe the entire decoded stream, not a trailing member.
+    const length=new DataView(compressed.buffer,compressed.byteOffset,compressed.byteLength).getUint32(compressed.length-4,true);
+    if(length!==bytes.length)throw Error("Invalid track gzip size or trailing data");
+    return {version:2,record:unbinary(bytes,r.name,r.pointCount)};
+  }
+  return {encoding,encode,decode,valid,quantize,same};
+}
+// END shared track-v2 codec
+const trackCodec=createTrackCodec();
+const waypointFields=["id","lat","lon","name","category","notes","created"];
+function exactKeys(value,keys){
+  return !!value && typeof value==="object" && !Array.isArray(value) &&
+    Object.keys(value).length===keys.length && keys.every(k=>Object.hasOwn(value,k));
+}
+function parseNativeJson(bytes,type){
+  const data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+  const format=type==="waypoints"?"waypoint":"track";
+  if(!exactKeys(data,["format","version",format]) || data.format!==format || data.version!==1)
+    throw Error("Invalid record envelope");
+  const record=data[format];
+  if(type==="waypoints"){
+    if(!exactKeys(record,waypointFields)||!valid(record))throw Error("Invalid waypoint");
+  }else if(!validOnlineTrack(record))throw Error("Invalid track");
+  return record;
+}
+function sameNative(a,b,type){
+  const x=parseNativeJson(a,type),y=parseNativeJson(b,type);
+  const fields=type==="waypoints"?waypointFields:["name","points"];
+  return fields.every(k=>k==="name"?normalizedName(x.name)===normalizedName(y.name):JSON.stringify(x[k])===JSON.stringify(y[k]));
 }
 
 const adapters = Object.freeze({
-  waypoints:{contentType:'application/gpx+xml',format:'gpx',version:1,limit:65536,validate:bytes=>parseNativeGpx(bytes,'waypoints').name.trim(),same:(a,b)=>sameGpx(a,b,'waypoints')},
-  tracks:{contentType:'application/gpx+xml',format:'gpx',version:1,limit:2000000,validate:bytes=>parseNativeGpx(bytes,'tracks').name.trim(),same:(a,b)=>sameGpx(a,b,'tracks')},
+  waypoints:{contentType:'application/json',format:'json',version:1,limit:65536,validate:bytes=>parseNativeJson(bytes,'waypoints').name.trim(),same:(a,b)=>sameNative(a,b,'waypoints')},
+  tracks:{contentType:'application/json',format:'json',version:1,limit:2000000,validate:bytes=>parseNativeJson(bytes,'tracks').name.trim(),same:(a,b)=>sameNative(a,b,'tracks')},
   views: {
     contentType: 'application/json', format: 'json', version: 1, limit: 65536, same:sameView,
     validate(bytes) {
@@ -166,16 +245,31 @@ async function readBounded(request, limit) {
 }
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const normalizedName=name=>name.trim().toLowerCase();
+// Distinguish a known stored-data conflict from an actual KV failure.
+class StoredRecordError extends Error {
+  constructor(code){super(code);this.code=code;}
+}
+function verifyMetadata(m,type,id){
+  if(!m || !UUID.test(id) || m.id!==id || m.type!==type)
+    throw new StoredRecordError('invalid_record_metadata');
+  if(type!=='views' && m.format==='gpx')
+    throw new StoredRecordError('legacy_record_format');
+  if(m.format!==adapters[type].format || !(m.version===1 || (type==='tracks' && m.version===2)))
+    throw new StoredRecordError('unsupported_record_schema');
+  if(typeof m.name!=='string' || !m.name.trim() ||
+     !/^[0-9a-f]{64}$/.test(m.checksum) || !Number.isSafeInteger(m.size) ||
+     typeof m.createdAt!=='string' || m.size<1 || m.size>adapters[type].limit ||
+     (type==='waypoints' && !validId(m.waypointId)))
+    throw new StoredRecordError('invalid_record_metadata');
+}
 async function ownedRecords(kv,prefix,type){
   const records=[]; let cursor;
   for(let page=0;page<20;page++){
     const result=await kv.list({prefix,limit:100,...(cursor?{cursor}:{})});
     for(const key of result.keys){
+      if(!key.name.startsWith(prefix))throw new StoredRecordError('invalid_record_metadata');
       const m=key.metadata;
-      if(!key.name.startsWith(prefix) || !m || !UUID.test(m.id) || key.name!==prefix+m.id ||
-         m.type!==type || typeof m.name!=='string' || !m.name.trim() ||
-         !/^[0-9a-f]{64}$/.test(m.checksum) || !Number.isSafeInteger(m.size) ||
-         typeof m.createdAt!=='string') throw Error('Invalid record metadata');
+      verifyMetadata(m,type,key.name.slice(prefix.length));
       records.push(m);
     }
     if(result.list_complete)return records;
@@ -187,10 +281,19 @@ async function ownedRecords(kv,prefix,type){
 async function verifiedRecord(kv,key,adapter,type,id){
   const {value,metadata:m}=await kv.getWithMetadata(key,{type:'arrayBuffer'});
   if(value===null)return null;
-  if(!m || m.id!==id || m.type!==type || m.format!==adapter.format || m.version!==adapter.version ||
-     value.byteLength>adapter.limit || value.byteLength!==m.size || await digest(value)!==m.checksum ||
-     normalizedName(adapter.validate(value))!==normalizedName(m.name))throw Error('Invalid stored record');
-  return {value,m};
+  verifyMetadata(m,type,id);
+  if(value.byteLength!==m.size || await digest(value)!==m.checksum)
+    throw new StoredRecordError('invalid_stored_record');
+  let track=null;
+  try{
+    if(type==='tracks'){
+      track=await trackCodec.decode(new TextDecoder("utf-8",{fatal:true}).decode(value));
+      if(track.version!==m.version||normalizedName(track.record.name)!==normalizedName(m.name))throw Error('Invalid stored track');
+    }else if(normalizedName(adapter.validate(value))!==normalizedName(m.name) ||
+       (type==='waypoints' && parseNativeJson(value,type).id!==m.waypointId))
+      throw Error('Invalid stored record');
+  }catch{throw new StoredRecordError('invalid_stored_record');}
+  return {value,m,track};
 }
 function sameView(a,b){
   const parse=bytes=>JSON.parse(new TextDecoder().decode(bytes)).views[0];
@@ -247,7 +350,7 @@ async function navigation(request, env, url) {
       if(!record)return reply({error:'Not found'},404);
       headers.set('Content-Type',adapter.contentType);
       return new Response(record.value,{status:200,headers});
-    }catch{return reply({error:'Storage read failed'},502);}
+    }catch(error){return error instanceof StoredRecordError?reply({error:error.code},409):reply({error:'Storage read failed'},502);}
   }
   if(request.method==='DELETE'){
     try{await kv.delete(key);return new Response(null,{status:204,headers});}
@@ -255,17 +358,21 @@ async function navigation(request, env, url) {
   }
   if ((request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase() !== adapter.contentType)
     return reply({error:'Unsupported media type'},415);
-  let bytes, name;
+  let bytes, name, track=null;
   try {
     bytes = await readBounded(request,adapter.limit);
     if (bytes === null) return reply({error:'File too large'},413);
-    name = adapter.validate(bytes);
+    if(type==='tracks'){track=await trackCodec.decode(new TextDecoder('utf-8',{fatal:true}).decode(bytes));name=track.record.name.trim();}
+    else name = adapter.validate(bytes);
   } catch { return reply({error:'Invalid payload'},400); }
   try {
-    const matches=(await ownedRecords(kv,prefix,type)).filter(m=>normalizedName(m.name)===normalizedName(name));
+    const records=await ownedRecords(kv,prefix,type);
+    const same=existing=>type==='tracks'?trackCodec.same(existing.track.record,track.record):adapter.same(existing.value,bytes);
+    const waypointId=type==='waypoints'?parseNativeJson(bytes,type).id:null;
+    const matches=records.filter(m=>normalizedName(m.name)===normalizedName(name));
     if(request.method==='POST' && matches.length){
       const existing=matches.length===1?await verifiedRecord(kv,prefix+matches[0].id,adapter,type,matches[0].id):null;
-      return reply({error:matches.length>1?'duplicate_names':existing && adapter.same(existing.value,bytes)?'identical':'name_conflict',records:matches},409);
+      return reply({error:matches.length>1?'duplicate_names':existing && same(existing)?'identical':'name_conflict',records:matches},409);
     }
     if(request.method==='PUT'){
       const previous=await verifiedRecord(kv,key,adapter,type,id);
@@ -273,14 +380,16 @@ async function navigation(request, env, url) {
       if(normalizedName(previous.m.name)!==normalizedName(name) || matches.some(m=>m.id!==id))
         return reply({error:'duplicate_names',records:matches},409);
       if(url.searchParams.get('checksum')!==previous.m.checksum)return reply({error:'record_changed'},409);
-      if(adapter.same(previous.value,bytes))return reply({error:'identical',records:[previous.m]},409);
+      if(same(previous))return reply({error:'identical',records:[previous.m]},409);
     }
+    if(waypointId && records.some(m=>m.id!==id && m.waypointId===waypointId))
+      return reply({error:'duplicate_id'},409);
     const recordId=id||crypto.randomUUID();
-    const metadata = {id:recordId,type,name,format:adapter.format,version:adapter.version,createdAt:new Date().toISOString(),size:bytes.byteLength,checksum:await digest(bytes)};
+    const metadata = {id:recordId,type,name,format:adapter.format,version:track?.version??adapter.version,createdAt:new Date().toISOString(),size:bytes.byteLength,checksum:await digest(bytes),...(waypointId?{waypointId}:{})};
     if (encoder.encode(JSON.stringify(metadata)).byteLength > 1024) return reply({error:'Metadata too large'},400);
     await kv.put(prefix+recordId,bytes.buffer,{metadata});
     return reply(metadata,request.method==='PUT'?200:201);
-  } catch { return reply({error:'Storage write failed'},502); }
+  } catch(error) { return error instanceof StoredRecordError?reply({error:error.code},409):reply({error:'Storage write failed'},502); }
 }
 
 export default {
