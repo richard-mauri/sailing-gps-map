@@ -14,7 +14,7 @@ function gpsDialog(options) {
 const app = {
   version: "2.0.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.27.26.17"
+  build: "11.27.26.18"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -2557,18 +2557,18 @@ function showInfo() {
               <p><strong>Pocket Mode</strong><br>Darkens the screen and protects against accidental app interactions while GPS and recording continue in foreground Safari. Check screen wake status; do not manually lock the iPhone or switch away. Press and hold the exit button for 1.5 seconds to return to the map. Keyboard Enter or Escape also exits Pocket Mode. Browser and system controls remain available; background GPS and prevention of all system prompts are not guaranteed.</p>
               <button type="button" id="recording-help-close" autofocus>Close</button>
             </dialog>
-          <details class="info-pane" id="info-pane-saved-tracks"><summary>Saved Tracks</summary><div class="info-section-body">
+          <details class="info-pane" id="info-pane-saved-tracks"><summary>Loaded Tracks</summary><div class="info-section-body">
             <div class="track-saved-manager">
-              <label for="track-saved-select">Loaded tracks</label>
               <select id="track-saved-select" aria-label="Select a loaded track"></select>
               <div id="track-selected-summary" role="status"></div>
-              <button type="button" id="track-show" aria-describedby="track-visibility-status">Show track</button>
-              <small id="track-visibility-status" role="status" hidden></small>
-              <select id="saved-track-action" aria-label="Loaded track actions">
+              <select id="saved-track-action" aria-label="Loaded track actions" aria-describedby="track-visibility-status">
                 <option value="">Loaded track actions</option>
+                <option id="track-show" value="show">Show</option>
+                <option id="track-hide" value="hide">Hide</option>
                 <option id="track-export-online" value="export-online">Save</option>
                 <option id="track-delete" value="delete">Remove</option>
               </select>
+              <small id="track-visibility-status" role="status" hidden></small>
               <div class="navigation-picker">
               <button type="button" id="track-online-manage">Browse saved tracks</button>
             </div>
@@ -2679,6 +2679,7 @@ function showInfo() {
       const discard = document.getElementById("track-discard");
       const deleteSaved = document.getElementById("track-delete");
       const showSaved = document.getElementById("track-show");
+      const hideSaved = document.getElementById("track-hide");
       const savedSelect = document.getElementById("track-saved-select");
       const selectedSummary = document.getElementById("track-selected-summary");
       const visibilityStatus = document.getElementById("track-visibility-status");
@@ -2705,9 +2706,9 @@ function showInfo() {
         savedSelect.disabled = !hasSaved;
         deleteSaved.disabled = !hasSaved;
         document.getElementById("track-export-online").disabled = !hasSaved || !canUseSavedRecords();
-        showSaved.disabled = !hasSaved || trackState !== "idle";
-        showSaved.textContent = hasSaved && isSavedTrackDisplayed(savedSelect.value) ?
-          "Hide track" : "Show track";
+        const selectedDisplayed = hasSaved && isSavedTrackDisplayed(savedSelect.value);
+        showSaved.disabled = !hasSaved || trackState !== "idle" || selectedDisplayed;
+        hideSaved.disabled = !hasSaved || trackState !== "idle" || !selectedDisplayed;
         visibilityStatus.hidden = !hasSaved || trackState === "idle";
         visibilityStatus.textContent = visibilityStatus.hidden ? "" :
           (trackState === "recording" ? "Stop recording, then Load or Discard it to show a loaded track." :
@@ -2725,11 +2726,12 @@ function showInfo() {
         });
       }
       savedSelect.addEventListener("change", redrawTrack);
-      showSaved.addEventListener("click", () => {
-        if (showSaved.disabled) return;
-        const name = savedSelect.value;
-        if (isSavedTrackDisplayed(name)) hideGpsTrack();
-        else showSavedGpsTrack(name);
+      bindAction(showSaved, () => {
+        showSavedGpsTrack(savedSelect.value);
+        redrawTrack();
+      });
+      bindAction(hideSaved, () => {
+        if (isSavedTrackDisplayed(savedSelect.value)) hideGpsTrack();
         redrawTrack();
       });
       bindAction(document.getElementById("track-export-online"),()=>{const r=readOnlineTracks().records.find(t=>t.name===savedSelect.value);if(r)saveNavigationOnline(trackOnlineAdapter(),r);});

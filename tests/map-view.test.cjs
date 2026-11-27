@@ -834,47 +834,59 @@ test("track JSON preserves recorded fix order, timestamps, name and gap metrics"
   assert.deepEqual(api.savedTrackMetrics(parsed.points),api.savedTrackMetrics(record.points));
   assert.equal(await api.savedTrackToJson({name:"Bad",points:[[200,0,1000]]}),null);
   assert.equal(await api.savedTrackToJson({name:"Empty",points:[]}),null);
-  assert.match(appSource,/<button type="button" id="track-show"/);
-  assert.doesNotMatch(appSource,/<option[^>]*id="track-show"/);
+  assert.match(appSource,/<option id="track-show" value="show">Show<\/option>/);
+  assert.match(appSource,/<option id="track-hide" value="hide">Hide<\/option>/);
+  assert.doesNotMatch(appSource,/<button[^>]*id="track-(?:show|hide)"/);
   assert.doesNotMatch(appSource,/id="track-export"/);
-  assert.match(appSource,/showSaved\.disabled = !hasSaved \|\| trackState !== "idle"/);
+  assert.match(appSource,/showSaved\.disabled = !hasSaved \|\| trackState !== "idle" \|\| selectedDisplayed/);
+  assert.match(appSource,/hideSaved\.disabled = !hasSaved \|\| trackState !== "idle" \|\| !selectedDisplayed/);
   assert.match(appSource,/document.getElementById\("track-export-online"\).disabled = !hasSaved/);
   assert.match(appSource,/isSavedTrackDisplayed\(savedSelect\.value\)/);
 });
 
-test("dedicated loaded-track button is local and explains recording protection", () => {
-  const start = appSource.indexOf('        showSaved.disabled = !hasSaved');
+test("loaded-track menu Show and Hide are local, selection-specific and draft-safe", () => {
+  const start = appSource.indexOf('        const selectedDisplayed = hasSaved');
   const end = appSource.indexOf('        selectedSummary.textContent', start);
   assert.ok(start >= 0 && end > start);
-  const listenerStart = appSource.indexOf('      showSaved.addEventListener("click"');
+  const listenerStart = appSource.indexOf('      const actionHandlers = new Map();',end);
   const listenerEnd = appSource.indexOf('      bindAction(document.getElementById("track-export-online")', listenerStart);
   assert.ok(listenerStart >= 0 && listenerEnd > listenerStart);
-  let click, displayed = false, showCalls = 0, hideCalls = 0;
-  const showSaved = {addEventListener(type, fn) {assert.equal(type,"click");click=fn;}};
-  const visibilityStatus = {};
-  const ctx = {hasSaved:true,trackState:"idle",showSaved,visibilityStatus,savedSelect:{value:"Trip"},
-    isSavedTrackDisplayed:name=>name==="Trip" && displayed,
-    showSavedGpsTrack:name=>{assert.equal(name,"Trip");displayed=true;showCalls++;},
-    hideGpsTrack:()=>{displayed=false;hideCalls++;}};
-  ctx.redrawTrack=()=>vm.runInNewContext(appSource.slice(start,end),ctx);
+  let displayed = null, showCalls = 0, hideCalls = 0;
+  const showSaved = {value:"show"}, hideSaved = {value:"hide"}, visibilityStatus = {};
+  const menu = () => ({selectedOptions:[],value:"",addEventListener(type, fn) {assert.equal(type,"change");this.change=fn;}});
+  const action = menu(), recording = menu(), savedSelect = {value:"Trip",addEventListener(type,fn){this.change=fn;}};
+  const ctx = {hasSaved:true,trackState:"idle",showSaved,hideSaved,visibilityStatus,savedSelect,
+    document:{getElementById:id=>id==="recording-action"?recording:action},
+    isSavedTrackDisplayed:name=>name===displayed,
+    showSavedGpsTrack:name=>{displayed=name;showCalls++;},
+    hideGpsTrack:()=>{displayed=null;hideCalls++;}};
+  ctx.redrawTrack=()=>vm.runInNewContext("(()=>{"+appSource.slice(start,end)+"})()",ctx);
   vm.runInNewContext(appSource.slice(listenerStart,listenerEnd),ctx);
-  // Deliberately provide no token, network API, or NavigationLibrary to the local UI.
+  function choose(option){action.selectedOptions=[option];action.value=option.value;action.change();assert.equal(action.value,"");}
+  // No token, network API or NavigationLibrary is available to these local actions.
   ctx.redrawTrack();
-  assert.equal(showSaved.disabled,false);
-  assert.equal(showSaved.textContent,"Show track");
+  assert.equal(showSaved.disabled,false);assert.equal(hideSaved.disabled,true);
   assert.equal(visibilityStatus.hidden,true);
-  click();assert.equal(showSaved.textContent,"Hide track");
-  click();assert.equal(showSaved.textContent,"Show track");
-  assert.equal(showCalls,1);assert.equal(hideCalls,1);
+  choose(hideSaved);assert.equal(hideCalls,0);
+  choose(showSaved);assert.equal(displayed,"Trip");assert.equal(showSaved.disabled,true);assert.equal(hideSaved.disabled,false);
+  choose(showSaved);assert.equal(showCalls,1);
+  savedSelect.value="Other";savedSelect.change();
+  assert.equal(showSaved.disabled,false);assert.equal(hideSaved.disabled,true);
+  choose(hideSaved);assert.equal(displayed,"Trip");
+  choose(showSaved);assert.equal(displayed,"Other");assert.equal(showCalls,2);
+  choose(hideSaved);assert.equal(displayed,null);assert.equal(hideCalls,1);
+  assert.equal(showSaved.disabled,false);assert.equal(hideSaved.disabled,true);
+  choose(showSaved);assert.equal(showCalls,3);
   for(const state of ["recording","stopped"]){
     ctx.trackState=state;ctx.redrawTrack();
-    assert.equal(showSaved.disabled,true);assert.equal(visibilityStatus.hidden,false);
+    assert.equal(showSaved.disabled,true);assert.equal(hideSaved.disabled,true);
+    assert.equal(visibilityStatus.hidden,false);
     assert.match(visibilityStatus.textContent,/Load or Discard/);
-    click();assert.equal(showCalls,1);assert.equal(hideCalls,1);
+    choose(showSaved);choose(hideSaved);assert.equal(showCalls,3);assert.equal(hideCalls,1);
   }
   ctx.trackState="idle";ctx.hasSaved=false;ctx.redrawTrack();
-  assert.equal(showSaved.disabled,true);assert.equal(visibilityStatus.hidden,true);
-  click();assert.equal(showCalls,1);
+  assert.equal(showSaved.disabled,true);assert.equal(hideSaved.disabled,true);assert.equal(visibilityStatus.hidden,true);
+  choose(showSaved);choose(hideSaved);assert.equal(showCalls,3);assert.equal(hideCalls,1);
 });
 
 test('shown saved track displays total statute miles and duration', () => {
@@ -1394,7 +1406,12 @@ test('Saved Views accepts imports beyond eight and enforces 100 without eviction
 });
 
 test("navigation collection selectors explicitly identify local records",()=>{
- for(const [id,label] of [["track-saved-select","Loaded tracks"],["waypoint-select","Loaded waypoints"],["info-view-select","Loaded views"]])assert.ok(appSource.includes('<label for="'+id+'">'+label+'</label>'));
+ assert.match(appSource,/<details class="info-pane" id="info-pane-saved-tracks"><summary>Loaded Tracks<\/summary>/);
+ assert.match(appSource,/<select id="track-saved-select" aria-label="Select a loaded track">/);
+ assert.doesNotMatch(appSource,/<label for="track-saved-select">/);
+ const menu=appSource.match(/<select id="saved-track-action"[^>]*>([\s\S]*?)<\/select>/)[1];
+ assert.deepEqual(Array.from(menu.matchAll(/<option[^>]*>([^<]+)<\/option>/g),m=>m[1]),["Loaded track actions","Show","Hide","Save","Remove"]);
+ for(const [id,label] of [["waypoint-select","Loaded waypoints"],["info-view-select","Loaded views"]])assert.ok(appSource.includes('<label for="'+id+'">'+label+'</label>'));
 });
 
 

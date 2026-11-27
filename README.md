@@ -75,9 +75,9 @@ Right-click the chart on Mac or hold it on iPhone to add a named pin. Info → W
 
 Manual navigation file import/export controls have been removed. Use Save and Browse saved tracks/waypoints/views to transfer private records. Map loading uses the public catalog; desktop drag/drop remains supported.
 
-The Info saved-track distance and duration appear directly beneath the selected track. A separate Show track / Hide track button works without a token, including offline. While a recording is active or awaiting Load/Discard, the button is disabled with an explanation to protect the unsaved recording. Loaded track actions retains Save (token required) and Remove.
+The Info saved-track distance and duration appear directly beneath the selected track. Loaded track actions contains Show, Hide, Save and Remove. Show and Hide work without a token, including offline; Show is enabled for a selected track not currently visible, and Hide for the visible selected track. An explanation appears when an active or unsaved recording blocks both actions. Save requires a token.
 
-Info starts with five collapsed sections: Maps, Tracks, Waypoints, Views and Settings. Tracks contains independently collapsible Track Recording and Saved Tracks; Settings contains GPS & Orientation and General Settings. Open any combination of sections or panes; collapsing does not stop GPS or track recording. Tap ⓘ next to Track Recording for recording and Pocket Mode advice.
+Info starts with five collapsed sections: Maps, Tracks, Waypoints, Views and Settings. Tracks contains independently collapsible Track Recording and Loaded Tracks; Settings contains GPS & Orientation and General Settings. Open any combination of sections or panes; collapsing does not stop GPS or track recording. Tap ⓘ next to Track Recording for recording and Pocket Mode advice.
 
 Info → Views offers Show, Load current view, Load updated view, Save and Remove. Saved Views is available exclusively in Info. Online imports preserve the local limit of 100 views and reject duplicate names or identical viewports.
 
