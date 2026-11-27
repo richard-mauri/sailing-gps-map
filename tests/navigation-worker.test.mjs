@@ -32,7 +32,7 @@ test('rejects unauthorized, unsupported and malformed requests without writes',a
   for(const [opts,status] of [
     [{auth:null},401],[{auth:'c'.repeat(64)},401],
     [{headers:{Origin:'https://evil.example'}},403],
-    [{path:'/navigation/v1/unknown'},404],[{path:'/navigation/v1/waypoints'},415],
+    [{path:'/navigation/v1/unknown'},404],[{path:'/navigation/v1/waypoints'},400],
     [{path:'/navigation/views'},404],[{path:'/navigation/v1/views/abc'},404],
     [{method:'PATCH'},405],[{method:'DELETE'},405],
     [{headers:{'Content-Type':'text/plain'}},415],
@@ -112,37 +112,48 @@ test('list, duplicate, replace, retrieve and delete are owner scoped',async()=>{
  assert.equal((await post(env,{path,method:'GET'})).status,404);
 });
 
-const gpxRoot='<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="Sailing GPS Map">';
-const time='<time>2026-01-01T00:00:00.000Z</time>';
-const trk=gpxRoot+'<trk><name>Track A</name><trkseg><trkpt lat="38" lon="-122">'+time+'</trkpt></trkseg></trk></gpx>';
-const wpt=gpxRoot.replace('<gpx ','<gpx xmlns:sgm="urn:sailing-gps-map:waypoints:1" ')+'<wpt lat="38" lon="-122">'+time+'<name>Pin &amp; A</name><desc>Note</desc><sym>Anchor</sym><type>Anchorage</type><extensions><sgm:id>test-id</sgm:id></extensions></wpt></gpx>';
-test('both GPX types round trip, reject duplicates, replace and isolate owners',async()=>{
- for(const [type,body] of [['tracks',trk],['waypoints',wpt]]){
-  const {env}=setup(),base='/navigation/v1/'+type,headers={'Content-Type':'application/gpx+xml'};
-  const req=(opts={})=>post(env,{path:base,body,headers,...opts});
+const trk=JSON.stringify({format:"track",version:1,track:{name:"Track A",points:[[38,-122,1000],[39,-121,70000]]}});
+const wpt=JSON.stringify({format:"waypoint",version:1,waypoint:{id:"test-id",lat:38,lon:-122,name:"Pin & A",category:"anchorage",notes:"Note",created:"2026-01-01T00:00:00.000Z"}});
+const changedTrack=trk.replace("[38,-122","[37,-122");
+const changedWaypoint=wpt.replace('"lat":38','"lat":39');
+test("both JSON types round trip, reject duplicates, replace and isolate owners",async()=>{
+ for(const [type,body,changed] of [["tracks",trk,changedTrack],["waypoints",wpt,changedWaypoint]]){
+  const {env}=setup(),base="/navigation/v1/"+type;
+  const req=(opts={})=>post(env,{path:base,body,...opts});
   const created=await req();assert.equal(created.status,201);const m=await created.json();
-  assert.equal(m.format,'gpx');assert.equal(m.checksum,hash(body));
-  const path=base+'/'+m.id;assert.equal(await (await req({path,method:'GET'})).text(),body);
-  assert.equal((await req({path,method:'GET',auth:other})).status,404);
-  assert.equal((await (await req()).json()).error,'identical');
-  const changed=body.replace('lat="38"','lat="39"');
+  assert.equal(m.format,"json");assert.equal(m.checksum,hash(body));
+  const path=base+"/"+m.id;const received=await req({path,method:"GET"});
+  assert.equal(received.headers.get("Content-Type"),"application/json");assert.equal(await received.text(),body);
+  assert.equal((await req({path,method:"GET",auth:other})).status,404);
+  assert.equal((await (await req()).json()).error,"identical");
   assert.equal((await req({body:changed})).status,409);
-  assert.equal((await req({path:path+'?checksum='+m.checksum,method:'PUT',body:changed})).status,200);
-  assert.equal((await req({path,method:'DELETE'})).status,204);
+  if(type==="waypoints"){
+    assert.equal(m.waypointId,"test-id");
+    const duplicate=await req({body:body.replace("Pin & A","New name")});
+    assert.equal(duplicate.status,409);assert.equal((await duplicate.json()).error,"duplicate_id");
+    const conflict=await req({body:body.replace("test-id","different-id")});
+    assert.equal(conflict.status,409);assert.equal((await conflict.json()).error,"name_conflict");
+  }
+  assert.equal((await req({path:path+"?checksum="+m.checksum,method:"PUT",body:changed})).status,200);
+  assert.equal((await req({path,method:"DELETE"})).status,204);
  }
 });
-test('GPX rejects wrong type, DTD, malformed XML, mixed objects and invalid coordinates',async()=>{
+test("JSON rejects unsupported XML, wrong envelope, invalid fields and coordinates",async()=>{
  const {env,writes}=setup();
- for(const body of [wpt,'<!DOCTYPE gpx>'+trk,trk.replace('</trk>','</wpt>'),trk.replace('lat="38"','lat="91"'),trk.replace('</gpx>','<wpt/></gpx>'),trk.replace('Track A','&unknown;')]){
-  assert.equal((await post(env,{path:'/navigation/v1/tracks',headers:{'Content-Type':'application/gpx+xml'},body})).status,400);
+ for(const body of [wpt,"<gpx/>","{",trk.replace("[38,-122","[91,-122"),trk.replace("70000","999"),trk.replace('"version":1','"version":2'),trk.replace('"name":','"extra":true,"name":')," ".repeat(2000001)]){
+  assert.equal((await post(env,{path:"/navigation/v1/tracks",body})).status,body.length>2000000?413:400);
  }
+ for(const body of [trk,wpt.replace('"category":"anchorage"','"category":"invalid"'),wpt.replace('"notes":','"symbol":"Anchor","notes":'),wpt.replace("2026-01-01","2026-02-30"),wpt.replace('"id":"test-id",','')]){
+  assert.equal((await post(env,{path:"/navigation/v1/waypoints",body})).status,400);
+ }
+ assert.equal((await post(env,{path:"/navigation/v1/tracks",body:"<gpx/>",headers:{"Content-Type":"application/gpx+xml"}})).status,415);
  assert.equal(writes.length,0);
 });
 
 test('all private navigation types enforce guest rejection, ownership, rotation and revocation',async()=>{
  const {env,writes}=setup();
  const rotated='d'.repeat(64);
- const fixtures=[['views',payload,payload.replace('"zoom":14','"zoom":15'),'application/json'],['tracks',trk,trk.replace('lat="38"','lat="39"'),'application/gpx+xml'],['waypoints',wpt,wpt.replace('lat="38"','lat="39"'),'application/gpx+xml']];
+ const fixtures=[['views',payload,payload.replace('"zoom":14','"zoom":15'),'application/json'],['tracks',trk,changedTrack,'application/json'],['waypoints',wpt,changedWaypoint,'application/json']];
  const records=[];
  for(const [type,body,changed,media] of fixtures){
   const base='/navigation/v1/'+type,headers={'Content-Type':media};

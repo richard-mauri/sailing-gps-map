@@ -5,7 +5,7 @@ const api=require('../assets/js/navigation-library.js');
 const fs=require('node:fs'),path=require('node:path');
 const token='a'.repeat(64);
 const payload=JSON.stringify({format:'sailing-gps-map-saved-views',version:1,views:[{name:'Test',lat:0,lng:0,zoom:14}]});
-const record={id:'12345678-1234-4234-8234-123456789abc',type:'views',name:'Test',checksum:'a'.repeat(64)};
+const record={id:'12345678-1234-4234-8234-123456789abc',type:'views',name:'Test',checksum:'a'.repeat(64),format:'json',version:1,size:Buffer.byteLength(payload)};
 test('session credential and exact trusted request; signout',async()=>{
   api.signOut();assert.equal(api.hasToken(),false);
   let calls=0;
@@ -70,20 +70,20 @@ test('save current view offers opt-in online save and live list discloses propag
  assert.match(app,/footer:"Recent additions or deletions may take a minute or longer to appear."/);
 });
 
-test('GPX transport uses the correct media type and scoped route',async()=>{
+test('JSON transport uses the correct media type and scoped route',async()=>{
  api.setToken(token);
  try {for(const type of ['waypoints','tracks']){
-  const m={...record,type};const body='<gpx/>';
-  await api.exportRecord(type,body,async(url,o)=>{assert.equal(url,api.ORIGIN+'/navigation/v1/'+type);assert.equal(o.headers['Content-Type'],'application/gpx+xml');assert.equal(o.body,body);return new Response(JSON.stringify(m),{status:201});});
+  const body=JSON.stringify({format:type==='tracks'?'track':'waypoint',version:1});const m={...record,type,size:Buffer.byteLength(body)};
+  await api.exportRecord(type,body,async(url,o)=>{assert.equal(url,api.ORIGIN+'/navigation/v1/'+type);assert.equal(o.headers['Content-Type'],'application/json');assert.equal(o.body,body);return new Response(JSON.stringify(m),{status:201});});
  }} finally {api.signOut();}
 });
 
-test('GPX UI uses explicit shared management and opt-in save for both types',()=>{
+test('JSON UI uses explicit shared management and opt-in save for both types',()=>{
  const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
  const wp=fs.readFileSync(path.join(__dirname,'../assets/js/waypoints-ui.js'),'utf8');
  for(const id of ['track-export-online','track-online-manage','waypoint-online-manage','save-track-online'])assert.ok(app.includes(id));
- assert.match(wp,/wp-save-online/);assert.match(wp,/manageGpxOnline\(onlineAdapter\(\)\)/);
- assert.match(app,/manageGpxOnline\(trackOnlineAdapter\(\)\)/);
+ assert.match(wp,/wp-save-online/);assert.match(wp,/manageNavigationOnline\(onlineAdapter\(\)\)/);
+ assert.match(app,/manageNavigationOnline\(trackOnlineAdapter\(\)\)/);
 });
 
 test('retrieval and export share per-type byte limits and verify checksum',async()=>{
@@ -93,14 +93,14 @@ test('retrieval and export share per-type byte limits and verify checksum',async
   const cases=[['views',65536],['waypoints',65536],['tracks',2000000]];
   for(const [type,max] of cases){
    for(const size of [65536,max,max+1]){
-    const body='x'.repeat(size),m={...record,type,checksum:createHash('sha256').update(body).digest('hex')};
-    const fetcher=async(url,o)=>{assert.equal(o.method,'GET');return new Response(body,{status:200});};
+    const body='x'.repeat(size),m={...record,type,size,checksum:createHash('sha256').update(body).digest('hex')};
+    const fetcher=async(url,o)=>{assert.equal(o.method,'GET');return new Response(body,{status:200,headers:{'Content-Type':'application/json'}});};
     if(size<=max)assert.equal((await api.getRecord(type,m,fetcher)).length,size);
-    else await assert.rejects(api.getRecord(type,m,fetcher),/too large/);
+    else await assert.rejects(api.getRecord(type,m,fetcher),/Invalid saved record/);
    }
   }
   const body='x'.repeat(100000),m={...record,type:'tracks'};
-  await assert.rejects(api.getRecord('tracks',m,async()=>new Response(body)),/changed/);
+  await assert.rejects(api.getRecord('tracks',m,async()=>new Response(body,{headers:{'Content-Type':'application/json'}})),/changed/);
  }finally{api.signOut();}
 });
 
@@ -112,7 +112,7 @@ test('local deletion checks unique verified online match and preserves local dat
  let calls=[],records=[local],list=[remote],payload=local,choice=1,fail=false,token=true,dialog;
  const adapter={type:'tracks',label:'Saved Track',read:()=>({ok:true,records:[...records]}),parse:x=>x,equal:(a,b)=>a.name===b.name&&a.value===b.value,remove(){calls.push('local');records=[];return true;}};
  const online={hasToken:()=>token,isPending:()=>false,listRecords:async()=>list,getRecord:async()=>payload,deleteRecord:async()=>{calls.push('online');if(fail)throw Error('network');}};
- const context={NavigationLibrary:online,gpxNameKey:s=>s.toLowerCase(),onlineProgress:async(t,op)=>op(),onlineNotice:async()=>{},gpsDialog:async o=>{dialog=o;return {isConfirmed:choice!==-1,value:choice};}};
+ const context={NavigationLibrary:online,navigationNameKey:s=>s.toLowerCase(),onlineProgress:async(t,op)=>op(),onlineNotice:async()=>{},gpsDialog:async o=>{dialog=o;return {isConfirmed:choice!==-1,value:choice};}};
  vm.runInNewContext(source+';globalThis.run=deleteLocalWithOnline;',context);
  const run=()=>context.run(adapter,local,adapter.read());
  await run();assert.equal(dialog.inputPlaceholder,'Also delete saved copy');assert.equal(dialog.inputValue,0);assert.deepEqual(calls,['online','local']);

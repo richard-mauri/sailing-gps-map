@@ -67,50 +67,28 @@ test("capacity is bounded without eviction", () => {
   assert.equal(result.rejected,1);
   assert.equal(W.read(s).records.length,W.LIMIT);
 });
-test("GPX export preserves fields and escapes XML", () => {
-  const w=record("id",{name:"A < B & \"C\"",notes:"<script>&\r\nhello",symbol:"Custom & icon"});
-  const xml=W.toGpx([w]);
-  assert.match(xml,/<gpx xmlns="http:\/\/www.topografix.com\/GPX\/1\/1"/);
-  assert.match(xml,/<wpt lat="38.02" lon="-121.9">/);
-  assert.match(xml,/<name>A &lt; B &amp; &quot;C&quot;<\/name>/);
-  assert.match(xml,/<desc>&lt;script&gt;&amp;&#13;\nhello<\/desc>/);
-  assert.match(xml,/<sym>Custom &amp; icon<\/sym>/);
-  assert.match(xml,/<type>Anchorage<\/type>/);
-  assert.match(xml,/<sgm:id>id<\/sgm:id>/);
-  assert.match(xml,/<time>2026-11-24T20:00:00.000Z<\/time>/);
-  assert.doesNotMatch(xml,/<trk>|<script>/);
-  assert.equal(W.toGpx([]),null);
+test("native waypoint JSON preserves seven fields, legacy local data and category appearance",()=>{
+  const w=record("id",{name:'A < B & "C"',notes:"<script>&\r\nhello"});
+  const legacy={...w,symbol:"Custom"};
+  const s=storage({[W.KEY]:JSON.stringify({version:1,records:[legacy]})});
+  const raw=s.data.get(W.KEY);
+  assert.deepEqual(W.read(s).records,[legacy]);
+  assert.equal(s.data.get(W.KEY),raw);
+  assert.deepEqual(JSON.parse(W.toJson(legacy)),{format:"waypoint",version:1,waypoint:w});
+  assert.deepEqual(W.parseJson(W.toJson(w)),w);
+  assert.equal(W.equal(w,legacy),true);
+  assert.equal(W.equal(w,{...w,id:"other"}),false);
+  assert.equal(W.categories.anchorage.icon,"⚓");
+  assert.equal(Object.hasOwn(w,"symbol"),false);
 });
-// DOM fixture exercises the same traversal and validation used by Safari.
-// Real browser XML parser and file picker are additionally owner acceptance.
-const NS="http://www.topografix.com/GPX/1/1", EXT="urn:sailing-gps-map:waypoints:1";
-function node(name, value="", children=[], attrs={}, ns=NS) {
-  return {localName:name,namespaceURI:ns,textContent:value,children,getAttribute:k=>attrs[k]??null};
-}
-function parser(children, error=false) {
-  return class {parseFromString(){return {documentElement:node("gpx","",children),getElementsByTagNameNS:()=>error?[{}]:[]};}};
-}
-function wpt(children=[],attrs={lat:"38.02",lon:"-121.9"}) {return node("wpt","",children,attrs);}
-test("GPX parse preserves waypoint metadata and ignores track elements", () => {
-  const w=record("id",{name:"A < B & C",notes:"Note",symbol:"Custom"});
-  const nodes=[node("trk","",[node("trkpt")]),wpt([
-    node("name",w.name),node("desc",w.notes),node("sym",w.symbol),node("type","Anchorage"),node("time",w.created),
-    node("extensions","",[node("id",w.id,[],{},EXT)])
-  ])];
-  const parsed=W.parseGpx(W.toGpx([w]),parser(nodes),time,()=> "new");
-  assert.deepEqual(parsed.records,[w]);
-  assert.equal(parsed.rejected,0);
-});
-test("third-party optional metadata, invalid coordinates, DTD, malformed and oversized inputs", () => {
-  const parsed=W.parseGpx("<gpx/>",parser([wpt(),wpt([],{lat:"",lon:"0"}),wpt([],{lat:"1e2",lon:"0"})]),time,()=> "generated");
-  assert.equal(parsed.records[0].category,"general");
-  assert.equal(parsed.records[0].name,"Imported waypoint");
-  assert.equal(parsed.records[0].created,time);
-  assert.equal(parsed.rejected,2);
-  for(const xml of ["<!DOCTYPE gpx><gpx/>","<!ENTITY x 'x'>","x".repeat(W.MAX_BYTES+1)]) assert.ok(W.parseGpx(xml,parser([wpt()])).error);
-  assert.ok(W.parseGpx("<gpx/>",parser([],true)).error);
-  assert.ok(W.parseGpx("<gpx/>",parser([node("trk")])).error);
-  assert.ok(W.parseGpx("<gpx/>",parser(Array.from({length:501},()=>wpt()))).error);
+test("strict waypoint envelope rejects malformed, wrong type, extra fields and invalid values",()=>{
+  const w=record("id");
+  const envelope=waypoint=>JSON.stringify({format:"waypoint",version:1,waypoint});
+  for(const text of ["<gpx/>","{", " ".repeat(65537),JSON.stringify({format:"track",version:1,waypoint:w}),
+    JSON.stringify({format:"waypoint",version:2,waypoint:w}),envelope({...w,symbol:"Anchor"}),
+    envelope({...w,lat:91}),envelope({...w,category:["anchorage"]}),envelope({...w,created:"2026-02-30T00:00:00Z"}),
+    envelope({...w,id:""}),envelope({...w,notes:undefined}),envelope({...w,extra:true})])
+    assert.throws(()=>W.parseJson(text));
 });
 test("mark requires a live in-range GPS fix, not center", () => {
   const fix={latlng:{lat:38,lng:-121}};
@@ -135,30 +113,16 @@ test("UI and offline wiring preserve separate online navigation controls", () =>
   for(const p of ["assets/js/waypoints.js","assets/js/waypoints-ui.js"]) assert.ok(sw.includes(p));
 });
 
-test('GPX decimal coordinates never use scientific notation', () => {
-  const xml=W.toGpx([record('tiny',{lat:1e-8,lon:-2e-7})]);
-  assert.match(xml, /lat="0\.00000001" lon="-0\.0000002"/);
-});
-
-
-test("waypoint manual file transfer controls are removed but online GPX adapters remain", () => {
+test("JSON retains small coordinates and manual file transfer is absent",()=>{
+  const w=record("tiny",{lat:1e-8,lon:-2e-7});
+  assert.deepEqual(W.parseJson(W.toJson(w)),w);
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
   assert.doesNotMatch(app,/id="waypoint-import(?:-file|-result)?"|value="export-one"|value="export-all"/);
   assert.doesNotMatch(ui,/wp-export|fileInput.onchange|function download\(/);
-  assert.match(ui,/W\.parseGpx\(xml\)/);
-  assert.match(ui,/W\.toGpx\(\[r\]\)/);
-  assert.match(ui,/manageGpxOnline\(onlineAdapter\(\)\)/);
+  assert.match(ui,/serialize:W.toJson, parse:W.parseJson, equal:W.equal/);
+  assert.match(ui,/manageNavigationOnline\(onlineAdapter\(\)\)/);
 });
-
-
-test("native file overlay is directly clickable and hides browser filename text", () => {
-  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
-  assert.match(css,/\.gpx-picker input\[type="file"\]\s*\{[^}]*position: absolute;[^}]*inset: 0;[^}]*opacity: 0;[^}]*\}/);
-  assert.match(css,/\.gpx-picker-button:focus-within/);
-  assert.match(css,/\.gpx-import-result:empty \{ display: none; \}/);
-});
-
 test("automatic waypoint visibility defaults on and selects exactly the new category", () => {
   const s=storage({gpsWaypointFilter:"marina",gpsSavedTracks:"unchanged"});
   assert.equal(W.autoShowEnabled(s),true);
@@ -277,7 +241,7 @@ test("waypoint relocation saves directly with valid coordinates and retains iden
  const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
  const s=storage(),w=record("move");W.save(s,W.read(s),w);
  let online=0;
- const ctx={W,localStorage:s,report(){},reload(){},apply(){},onlineAdapter:()=>({}),exportGpxOnline:async()=>{online++;}};
+ const ctx={W,localStorage:s,report(){},reload(){},apply(){},onlineAdapter:()=>({}),saveNavigationOnline:async()=>{online++;}};
  vm.runInNewContext(ui.slice(ui.indexOf("  async function saveWaypointMove("),ui.indexOf("  function moveWaypoint("))+";globalThis.move=saveWaypointMove;",ctx);
  await ctx.move(W.read(s),w,{lat:91,lon:-122},true);assert.equal(online,0);assert.deepEqual(W.read(s).records[0],w);
  const stale=W.read(s);W.save(s,W.read(s),{...w,notes:"new"},true);await ctx.move(stale,w,{lat:39,lon:-122},true);assert.equal(online,0);
