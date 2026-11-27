@@ -103,6 +103,22 @@
   }
   // Inspect does not write remotely. Check the current copy without opening a
   // second modal; the explicit Save action rechecks before any write.
+  async function checkWaypointSavedCopy(w,current) {
+    const online=globalThis.NavigationLibrary;
+    const records=await online.listRecords("waypoints");
+    if(!current())return null;
+    const named=records.filter(r=>navigationNameKey(r.name)===navigationNameKey(w.name));
+    if(named.length>1)return {label:"Multiple saved records use this name.",action:null};
+    if(records.some(r=>r.waypointId===w.id && navigationNameKey(r.name)!==navigationNameKey(w.name)))
+      return {label:"Another saved waypoint uses this identity.",action:null};
+    if(named.length===1){
+      const saved=W.parseJson(await online.getRecord("waypoints",named[0]));
+      if(!current())return null;
+      return W.equal(w,saved)?{label:"Saved copy matches this waypoint.",action:null,saved:true}:
+        {label:"A different saved copy exists.",action:"replace"};
+    }
+    return {label:"Not saved online.",action:"save"};
+  }
   async function configureInspectionSave(popup,w) {
     const button=popup.querySelector("#wp-save"),status=popup.querySelector("#wp-save-status");
     const current=()=>Swal.getPopup()===popup;
@@ -114,22 +130,12 @@
     }
     status.textContent="Checking saved copy…";
     try{
-      const records=await online.listRecords("waypoints");
-      if(!current())return;
-      const named=records.filter(r=>navigationNameKey(r.name)===navigationNameKey(w.name));
-      if(named.length>1){status.textContent="Multiple saved records use this name.";return;}
-      if(records.some(r=>r.waypointId===w.id && navigationNameKey(r.name)!==navigationNameKey(w.name))){
-        status.textContent="Another saved waypoint uses this identity.";return;
-      }
-      if(named.length===1){
-        const saved=W.parseJson(await online.getRecord("waypoints",named[0]));
-        if(!current())return;
-        if(W.equal(w,saved)){
-          button.textContent="Already saved";status.textContent="Saved copy matches this waypoint.";return;
-        }
-        button.textContent="Update saved copy";
-        status.textContent="A different saved copy exists.";
-      }else status.textContent="Not saved online.";
+      const result=await checkWaypointSavedCopy(w,current);
+      if(!result||!current())return;
+      status.textContent=result.label;
+      if(result.saved)button.textContent="Already saved";
+      else if(result.action==="replace")button.textContent="Update saved copy";
+      if(!result.action)return;
       button.disabled=!canUseSavedRecords();
       button.onclick=()=>{
         if(!current()||!canUseSavedRecords())return;
@@ -220,6 +226,46 @@
     const visibility = document.getElementById("waypoint-filter");
     const action = document.getElementById("waypoint-action");
     const status = document.getElementById("waypoint-status");
+    const section = document.getElementById("info-section-waypoints");
+    const summary = document.getElementById("waypoint-filter-summary");
+    const visibilityStatus = document.getElementById("waypoint-visibility-status");
+    const savedStatus = document.getElementById("waypoint-save-status");
+    const saveOption = Array.from(action.options).find(o=>o.value==="export-online");
+    let generation=0, checking=false;
+    const stillHere=()=>document.getElementById("waypoint-select")===select;
+    const selected=()=>state.records.find(w=>w.id===select.value);
+    const requestSavedStatus=()=>{
+      generation++;
+      saveOption.disabled=true;saveOption.textContent="Save";
+      const w=selected();
+      if(!stillHere()||!section.open){savedStatus.textContent="";return;}
+      if(!w){savedStatus.textContent="";return;}
+      if(!globalThis.NavigationLibrary?.hasToken()){savedStatus.textContent="Set an access token to check saved status.";return;}
+      savedStatus.textContent="Checking saved copy…";
+      if(!checking)checkSelected();
+    };
+    async function checkSelected(){
+      const version=generation,w=selected();
+      const current=()=>stillHere()&&section.open&&generation===version&&select.value===w?.id;
+      if(!w||!current())return;
+      if(!canUseSavedRecords()){savedStatus.textContent="Saved records are busy. Reopen to check.";return;}
+      checking=true;
+      try{
+        const result=await checkWaypointSavedCopy(w,current);
+        if(!result||!current())return;
+        savedStatus.textContent=result.label;
+        saveOption.textContent=result.saved?"Already saved":result.action==="replace"?"Update saved copy":"Save";
+        saveOption.disabled=!result.action||!canUseSavedRecords();
+      }catch(_){
+        if(current())savedStatus.textContent="Could not check saved copy. Reopen to retry.";
+      }finally{
+        checking=false;
+        if(stillHere()&&section.open&&generation!==version&&selected()&&globalThis.NavigationLibrary?.hasToken())checkSelected();
+      }
+    }
+    globalThis.refreshWaypointInfoSavedStatus=()=>{if(stillHere())requestSavedStatus();};
+    section.ontoggle=requestSavedStatus;
+    select.onchange=requestSavedStatus;
     const autoShow = document.getElementById("waypoint-auto-show");
     if (autoShow) {
       autoShow.checked = W.autoShowEnabled(localStorage);
@@ -237,9 +283,9 @@
       if (state.records.some(w => w.id === chosen)) select.value = chosen;
       select.disabled = !state.ok || !state.records.length;
       for (const option of action.options) {
-        option.disabled = !state.ok || (["inspect", "move", "export-online"].includes(option.value) && !state.records.length) || (option.value==="export-online" && !canUseSavedRecords());
+        option.disabled = !state.ok || (["inspect", "move", "export-online"].includes(option.value) && !state.records.length) || (option.value==="export-online");
       }
-      status.textContent = state.ok ? state.records.length + (state.records.length===1?" loaded waypoint":" loaded waypoints") : state.error;
+      status.textContent = state.ok ? state.records.length + (state.records.length===1?" Loaded waypoint":" Loaded waypoints") : state.error;
     };
     visibility.replaceChildren();
     const boxes = Object.entries(W.categories).map(([key,cat]) => {
@@ -253,16 +299,16 @@
     });
     const syncVisibility = () => {
       for (const box of boxes) box.checked = filter.includes(box.value);
+      summary.textContent = filter.length + " of " + boxes.length;
     };
+    syncVisibility();
     for (const box of boxes) box.onchange = () => {
       const current = W.readFilter(localStorage);
       const next = box.checked ? [...current,box.value] : current.filter(k => k !== box.value);
       if (!setFilter(next)) {
         filter = W.readFilter(localStorage); refresh();
-        status.textContent = "Could not save visibility preference";
-      } else {
-        status.textContent = state.ok ? state.records.length + (state.records.length===1?" loaded waypoint":" loaded waypoints") : state.error;
-      }
+        visibilityStatus.textContent = "Could not save visibility preference";
+      } else visibilityStatus.textContent = "";
       syncVisibility();
     };
     action.onchange = () => {
@@ -273,10 +319,11 @@
         edit(position);
       } else if (value === "inspect") inspect(select.value);
       else if(value==="move") moveWaypoint(select.value);
-      else if(value==="export-online" && canUseSavedRecords()){const r=W.read(localStorage).records.find(w=>w.id===select.value);if(r)saveNavigationOnline(onlineAdapter(),r);}
+      else if(value==="export-online" && !saveOption.disabled && canUseSavedRecords()){const r=W.read(localStorage).records.find(w=>w.id===select.value);if(r)saveNavigationOnline(onlineAdapter(),r,false,true);}
     };
-    document.getElementById("waypoint-online-manage").onclick=()=>manageNavigationOnline(onlineAdapter());
+    document.getElementById("waypoint-online-manage").onclick=()=>{if(canUseSavedRecords())manageNavigationOnline(onlineAdapter());};
     update();
+    requestSavedStatus();
   }
   // Leaflet contextmenu is used only for mouse input. Touch holds are tracked
   // separately and cancelled on motion, multiple fingers, zoom or drag.

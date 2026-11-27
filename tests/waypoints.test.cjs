@@ -189,7 +189,7 @@ test("new waypoint editor reveals category only after successful create, not can
 test("visibility uses one native checkbox per category and no all/none dropdown", () => {
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
-  assert.match(app,/class="info-checkbox-group">\s*<legend>Show on chart<\/legend>\s*<div id="waypoint-filter"/);
+  assert.match(app,/class="info-pane info-category-picker">\s*<summary>Show on chart <span id="waypoint-filter-summary"><\/span><\/summary>\s*<div id="waypoint-filter"/);
   assert.doesNotMatch(app,/<select id="waypoint-filter"/);
   assert.equal(Object.keys(W.categories).length,5);
   assert.match(ui,/Object.entries\(W.categories\).map/);
@@ -287,7 +287,7 @@ test("waypoint inspection offers explicit Save only for a verifiable unsaved or 
  const ctx={W,NavigationLibrary:{hasToken:()=>token,async listRecords(type){assert.equal(type,"waypoints");requests++;if(failed)throw Error("offline");return list;},async getRecord(type,m){assert.equal(m,meta);return W.toJson(remote);}},
   canUseSavedRecords:()=>token&&!pending,navigationNameKey:n=>n.trim().toLowerCase(),
   Swal:{getPopup:()=>active,close(){closed++;active=null;}},onlineAdapter:()=>({type:"waypoints"}),saveNavigationOnline:(...args)=>saves.push(args)};
- vm.runInNewContext(ui.slice(ui.indexOf("  async function configureInspectionSave("),ui.indexOf("  async function inspect("))+";globalThis.run=configureInspectionSave;",ctx);
+ vm.runInNewContext(ui.slice(ui.indexOf("  async function checkWaypointSavedCopy("),ui.indexOf("  async function inspect("))+";globalThis.run=configureInspectionSave;",ctx);
  const run=()=>{active=popup;button.textContent="Save";button.onclick=null;status.textContent="";return ctx.run(popup,w);};
  await run();assert.equal(button.disabled,true);assert.equal(requests,0);
  token=true;await run();assert.equal(button.disabled,false);assert.equal(button.textContent,"Save");assert.equal(saves.length,0);
@@ -316,8 +316,8 @@ test("category checkbox changes persist independently and roll back on failed st
  const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
  const s=storage({[W.FILTER_KEY]:"general"});
  const node=()=>({value:"",children:[],options:[],append(...v){this.children.push(...v);},replaceChildren(){this.children=[];this.options=[];},add(v){this.options.push(v);}});
- const ids=["waypoint-select","waypoint-filter","waypoint-action","waypoint-status","waypoint-online-manage"];
- const nodes=Object.fromEntries(ids.map(k=>[k,node()]));
+ const ids=["waypoint-select","waypoint-filter","waypoint-action","waypoint-status","waypoint-online-manage","info-section-waypoints","waypoint-filter-summary","waypoint-visibility-status","waypoint-save-status"];
+ const nodes=Object.fromEntries(ids.map(k=>[k,node()]));nodes["waypoint-action"].options=[{value:"export-online"}];nodes["info-section-waypoints"].open=false;
  let renders=0;
  const ctx={W,localStorage:s,state:W.read(s),filter:W.readFilter(s),document:{getElementById:k=>nodes[k],createElement:node},Option:function(label,value){this.label=label;this.value=value;},reload(){},refresh(){renders++;},canUseSavedRecords:()=>false,setFilter(value){const next=W.saveFilter(s,value);if(!next.ok)return false;ctx.filter=next.filter;ctx.refresh();return true;},report(){}};
  vm.runInNewContext(ui.slice(ui.indexOf("  function bindInfo("),ui.indexOf("  // Leaflet contextmenu"))+";globalThis.bind=bindInfo;",ctx);
@@ -328,6 +328,6 @@ test("category checkbox changes persist independently and roll back on failed st
  boxes.general.checked=false;boxes.general.onchange();assert.deepEqual(W.readFilter(s),["anchorage"]);
  boxes.anchorage.checked=false;boxes.anchorage.onchange();assert.deepEqual(W.readFilter(s),[]);
  s.fail=true;boxes.hazard.checked=true;boxes.hazard.onchange();assert.equal(boxes.hazard.checked,false);
- assert.match(nodes["waypoint-status"].textContent,/Could not save/);
+ assert.match(nodes["waypoint-visibility-status"].textContent,/Could not save/);assert.equal(nodes["waypoint-filter-summary"].textContent,"0 of 5");
  assert.deepEqual(W.read(s).records,[]);assert.equal(renders,4);
 });

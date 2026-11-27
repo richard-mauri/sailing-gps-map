@@ -143,7 +143,7 @@ test("default online save persists only a boolean preference and requires a sess
 
 test('loaded and saved collections use distinct actions',()=>{
  const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../assets/js/app.js'),'utf8');
- for(const label of ['Loaded track actions','Loaded waypoint actions','Loaded view actions','Browse saved tracks','Browse saved waypoints','Browse saved views']) assert.ok(app.includes(label),label);
+ for(const label of ['Loaded track actions','Waypoint actions','Loaded view actions','Browse saved tracks','Browse saved waypoints','Browse saved views']) assert.ok(app.includes(label),label);
  assert.doesNotMatch(app, />(?:Import|Export|Saved track actions|Saved view actions)<\/option>/);
  assert.match(app,/confirmButtonText:"Load",denyButtonText:"Delete"/);
 });
@@ -154,11 +154,11 @@ test('guest controls and optional saves follow token presence without clearing p
  const vm=require('node:vm');let hasToken=false,pending=false;
  const values=new Map([['gpsDefaultOnlineSave','true']]);
  const elements={};for(const id of ['track-online-manage','waypoint-online-manage','info-views-online-manage','default-online-save'])elements[id]={};
- for(const [action,select] of [['saved-track-action','track-saved-select'],['waypoint-action','waypoint-select'],['info-view-action','info-view-select']]){elements[action]={options:[{value:'export-online'},{value:'delete',disabled:false}]};elements[select]={disabled:false,options:[{}]};}
+ for(const [action,select] of [['saved-track-action','track-saved-select'],['info-view-action','info-view-select']]){elements[action]={options:[{value:'export-online'},{value:'delete',disabled:false}]};elements[select]={disabled:false,options:[{}]};}
  const moving={checked:true};const ctx={NavigationLibrary:{hasToken:()=>hasToken,isPending:()=>pending},localStorage:{getItem:k=>values.get(k)},document:{getElementById:id=>elements[id],querySelector:()=>moving}};
  vm.runInNewContext(app.slice(app.indexOf('function readDefaultOnlineSave('),app.indexOf('// Library credentials are independent'))+';globalThis.controls={canUseSavedRecords,configureSaveAlso,refreshSavedRecordControls};',ctx);
  const c=ctx.controls;const checkbox={};
- for(const mode of ['guest','token','busy','signed out']){hasToken=mode==='token'||mode==='busy';pending=mode==='busy';const enabled=mode==='token';c.refreshSavedRecordControls();c.configureSaveAlso(checkbox);for(const id of ['track-online-manage','waypoint-online-manage','info-views-online-manage','default-online-save'])assert.equal(elements[id].disabled,!enabled);for(const id of ['saved-track-action','waypoint-action','info-view-action']){assert.equal(elements[id].options[0].disabled,!enabled);assert.equal(elements[id].options[1].disabled,false);}assert.equal(checkbox.disabled,!enabled);assert.equal(checkbox.checked,enabled);assert.equal(elements['default-online-save'].checked,true);}
+ for(const mode of ['guest','token','busy','signed out']){hasToken=mode==='token'||mode==='busy';pending=mode==='busy';const enabled=mode==='token';c.refreshSavedRecordControls();c.configureSaveAlso(checkbox);for(const id of ['track-online-manage','waypoint-online-manage','info-views-online-manage','default-online-save'])assert.equal(elements[id].disabled,!enabled);for(const id of ['saved-track-action','info-view-action']){assert.equal(elements[id].options[0].disabled,!enabled);assert.equal(elements[id].options[1].disabled,false);}assert.equal(checkbox.disabled,!enabled);assert.equal(checkbox.checked,enabled);assert.equal(elements['default-online-save'].checked,true);}
  assert.equal(values.get('gpsDefaultOnlineSave'),'true');assert.equal(moving.checked,false);
 });
 

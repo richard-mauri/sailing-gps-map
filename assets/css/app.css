@@ -588,8 +588,13 @@ th, td {
 .compact-info-popup.suite-ui .info-section-body > [role=status]:empty {display:none;}
 /* Reusable Info layout: separate task groups without changing button styles. */
 .info-control-group {display:grid;gap:var(--info-control-space);min-width:0;border-top:1px solid var(--suite-line);padding-top:var(--info-group-space);}
-.info-checkbox-group {min-width:0;margin:0;padding:0;border:0;}
-.info-checkbox-group legend {padding:0;color:var(--suite-text);font:650 14px/1.4 var(--suite-font);}
+.compact-info-popup.suite-ui .info-category-picker {margin:0;}
+.info-category-picker summary span {float:right;color:var(--suite-muted);font-weight:400;}
+.info-category-picker .info-checkbox-grid {padding:4px 10px;max-height:176px;overflow-y:auto;}
+.info-category-picker .navigation-result:not(:empty) {padding:4px 10px 10px;}
+.info-category-picker .navigation-result:empty {display:none;}
+.info-control-group [role=status] {color:var(--suite-muted);font:400 13px/1.4 var(--suite-font);}
+.info-control-group [role=status]:empty {display:none;}
 .info-checkbox-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:2px;}
 .info-checkbox-grid label {display:flex;align-items:center;gap:9px;min-height:44px;min-width:0;cursor:pointer;}
 .info-checkbox-grid input[type=checkbox] {flex:none;width:20px;height:20px;margin:0;accent-color:var(--suite-accent);}

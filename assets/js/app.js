@@ -2017,7 +2017,7 @@ function writeDefaultOnlineSave(enabled){try{localStorage.setItem('gpsDefaultOnl
 function defaultOnlineSave(){return !!globalThis.NavigationLibrary?.hasToken() && readDefaultOnlineSave();}
 function canUseSavedRecords(){const api=globalThis.NavigationLibrary;return !!api?.hasToken() && !api.isPending();}
 function configureSaveAlso(input){input.disabled=!canUseSavedRecords();input.checked=!input.disabled && defaultOnlineSave();input.title=input.disabled?"Set an access token in Settings to save.":"";}
-function refreshSavedRecordControls(){const enabled=canUseSavedRecords();for(const id of ["track-online-manage","waypoint-online-manage","info-views-online-manage"]){const button=document.getElementById(id);if(button){button.disabled=!enabled;button.title=enabled?"":"Set an access token in Settings to browse saved records.";}}for(const id of ["saved-track-action","waypoint-action","info-view-action"]){const action=document.getElementById(id);if(!action)continue;const option=Array.from(action.options).find(o=>o.value==="export-online");const select=document.getElementById({"saved-track-action":"track-saved-select","waypoint-action":"waypoint-select","info-view-action":"info-view-select"}[id]);if(option){option.disabled=!enabled||!select||select.disabled||!select.options.length;option.title=enabled?"":"Set an access token in Settings to save.";}}const preference=document.getElementById("default-online-save");if(preference){preference.disabled=!enabled;preference.checked=readDefaultOnlineSave();}const moving=document.querySelector(".waypoint-move-online input");if(moving){moving.disabled=!enabled;if(!enabled)moving.checked=false;}}
+function refreshSavedRecordControls(){const enabled=canUseSavedRecords();for(const id of ["track-online-manage","waypoint-online-manage","info-views-online-manage"]){const button=document.getElementById(id);if(button){button.disabled=!enabled;button.title=enabled?"":"Set an access token in Settings to browse saved records.";}}for(const id of ["saved-track-action","info-view-action"]){const action=document.getElementById(id);if(!action)continue;const option=Array.from(action.options).find(o=>o.value==="export-online");const select=document.getElementById({"saved-track-action":"track-saved-select","info-view-action":"info-view-select"}[id]);if(option){option.disabled=!enabled||!select||select.disabled||!select.options.length;option.title=enabled?"":"Set an access token in Settings to save.";}}const preference=document.getElementById("default-online-save");if(preference){preference.disabled=!enabled;preference.checked=readDefaultOnlineSave();}const moving=document.querySelector(".waypoint-move-online input");if(moving){moving.disabled=!enabled;if(!enabled)moving.checked=false;}globalThis.refreshWaypointInfoSavedStatus?.();}
 
 // Library credentials are independent of all local navigation data.
 function bindOnlineLibrarySettings() {
@@ -2559,26 +2559,25 @@ function showInfo() {
           </div></details>
           </div></details>
           <details class="info-section" id="info-section-waypoints"><summary>Waypoints</summary><div class="info-section-body">
-            <div id="waypoint-status" role="status"></div>
-            <fieldset class="info-checkbox-group">
-              <legend>Show on chart</legend>
-              <div id="waypoint-filter" class="info-checkbox-grid"></div>
-            </fieldset>
+            <details class="info-pane info-category-picker">
+              <summary>Show on chart <span id="waypoint-filter-summary"></span></summary>
+              <div id="waypoint-filter" class="info-checkbox-grid" role="group" aria-label="Visible waypoint categories"></div>
+              <div id="waypoint-visibility-status" class="navigation-result" role="status"></div>
+            </details>
             <div class="info-control-group">
-            <label for="waypoint-select">Loaded waypoints</label>
-            <select id="waypoint-select"></select>
-            <select id="waypoint-action" aria-label="Loaded waypoint actions">
-              <option value="">Loaded waypoint actions</option>
-              <option value="mark">Create at current position</option>
-              <option value="inspect">Inspect / edit / remove</option>
-              <option value="move">Move</option>
-              <option value="export-online">Save</option>
-            </select>
-            <small>Right-click or hold the chart to add a pin.</small>
-            </div>
-            <div class="info-control-group">
-              <label for="waypoint-online-manage">Saved online</label>
+              <label for="waypoint-select">Loaded waypoints</label>
+              <div id="waypoint-status" role="status"></div>
+              <select id="waypoint-select"></select>
+              <div id="waypoint-save-status" class="navigation-result" role="status" aria-live="polite"></div>
+              <select id="waypoint-action" aria-label="Waypoint actions">
+                <option value="">Waypoint actions</option>
+                <option value="mark">Create at current position</option>
+                <option value="inspect">Inspect / edit / remove</option>
+                <option value="move">Move</option>
+                <option value="export-online" disabled>Save</option>
+              </select>
               <button type="button" id="waypoint-online-manage">Browse saved waypoints</button>
+              <small>Right-click or hold the chart to add a pin.</small>
             </div>
           </div></details>
           <details class="info-section" id="info-section-views"><summary>Views</summary><div class="info-section-body">
