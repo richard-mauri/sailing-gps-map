@@ -14,7 +14,7 @@ function gpsDialog(options) {
 const app = {
   version: "2.0.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: ""
+  build: "11.27.26.17"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -2562,9 +2562,10 @@ function showInfo() {
               <label for="track-saved-select">Loaded tracks</label>
               <select id="track-saved-select" aria-label="Select a loaded track"></select>
               <div id="track-selected-summary" role="status"></div>
+              <button type="button" id="track-show" aria-describedby="track-visibility-status">Show track</button>
+              <small id="track-visibility-status" role="status" hidden></small>
               <select id="saved-track-action" aria-label="Loaded track actions">
                 <option value="">Loaded track actions</option>
-                <option id="track-show" value="show">Show</option>
                 <option id="track-export-online" value="export-online">Save</option>
                 <option id="track-delete" value="delete">Remove</option>
               </select>
@@ -2680,6 +2681,7 @@ function showInfo() {
       const showSaved = document.getElementById("track-show");
       const savedSelect = document.getElementById("track-saved-select");
       const selectedSummary = document.getElementById("track-selected-summary");
+      const visibilityStatus = document.getElementById("track-visibility-status");
       const redrawTrack = () => {
         trackStatus.textContent = trackStatusText();
         document.getElementById("pocket-mode-enter").disabled = trackState !== "recording";
@@ -2705,7 +2707,11 @@ function showInfo() {
         document.getElementById("track-export-online").disabled = !hasSaved || !canUseSavedRecords();
         showSaved.disabled = !hasSaved || trackState !== "idle";
         showSaved.textContent = hasSaved && isSavedTrackDisplayed(savedSelect.value) ?
-          "Hide" : "Show";
+          "Hide track" : "Show track";
+        visibilityStatus.hidden = !hasSaved || trackState === "idle";
+        visibilityStatus.textContent = visibilityStatus.hidden ? "" :
+          (trackState === "recording" ? "Stop recording, then Load or Discard it to show a loaded track." :
+            "Load or Discard the unsaved recording to show a loaded track.");
         selectedSummary.textContent = selectedTrackSummary(savedSelect.value);
       };
       const actionHandlers = new Map();
@@ -2719,7 +2725,8 @@ function showInfo() {
         });
       }
       savedSelect.addEventListener("change", redrawTrack);
-      bindAction(showSaved, () => {
+      showSaved.addEventListener("click", () => {
+        if (showSaved.disabled) return;
         const name = savedSelect.value;
         if (isSavedTrackDisplayed(name)) hideGpsTrack();
         else showSavedGpsTrack(name);

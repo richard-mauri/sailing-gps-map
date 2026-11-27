@@ -834,11 +834,47 @@ test("track JSON preserves recorded fix order, timestamps, name and gap metrics"
   assert.deepEqual(api.savedTrackMetrics(parsed.points),api.savedTrackMetrics(record.points));
   assert.equal(await api.savedTrackToJson({name:"Bad",points:[[200,0,1000]]}),null);
   assert.equal(await api.savedTrackToJson({name:"Empty",points:[]}),null);
-  assert.match(appSource,/id="track-show"/);
+  assert.match(appSource,/<button type="button" id="track-show"/);
+  assert.doesNotMatch(appSource,/<option[^>]*id="track-show"/);
   assert.doesNotMatch(appSource,/id="track-export"/);
   assert.match(appSource,/showSaved\.disabled = !hasSaved \|\| trackState !== "idle"/);
   assert.match(appSource,/document.getElementById\("track-export-online"\).disabled = !hasSaved/);
   assert.match(appSource,/isSavedTrackDisplayed\(savedSelect\.value\)/);
+});
+
+test("dedicated loaded-track button is local and explains recording protection", () => {
+  const start = appSource.indexOf('        showSaved.disabled = !hasSaved');
+  const end = appSource.indexOf('        selectedSummary.textContent', start);
+  assert.ok(start >= 0 && end > start);
+  const listenerStart = appSource.indexOf('      showSaved.addEventListener("click"');
+  const listenerEnd = appSource.indexOf('      bindAction(document.getElementById("track-export-online")', listenerStart);
+  assert.ok(listenerStart >= 0 && listenerEnd > listenerStart);
+  let click, displayed = false, showCalls = 0, hideCalls = 0;
+  const showSaved = {addEventListener(type, fn) {assert.equal(type,"click");click=fn;}};
+  const visibilityStatus = {};
+  const ctx = {hasSaved:true,trackState:"idle",showSaved,visibilityStatus,savedSelect:{value:"Trip"},
+    isSavedTrackDisplayed:name=>name==="Trip" && displayed,
+    showSavedGpsTrack:name=>{assert.equal(name,"Trip");displayed=true;showCalls++;},
+    hideGpsTrack:()=>{displayed=false;hideCalls++;}};
+  ctx.redrawTrack=()=>vm.runInNewContext(appSource.slice(start,end),ctx);
+  vm.runInNewContext(appSource.slice(listenerStart,listenerEnd),ctx);
+  // Deliberately provide no token, network API, or NavigationLibrary to the local UI.
+  ctx.redrawTrack();
+  assert.equal(showSaved.disabled,false);
+  assert.equal(showSaved.textContent,"Show track");
+  assert.equal(visibilityStatus.hidden,true);
+  click();assert.equal(showSaved.textContent,"Hide track");
+  click();assert.equal(showSaved.textContent,"Show track");
+  assert.equal(showCalls,1);assert.equal(hideCalls,1);
+  for(const state of ["recording","stopped"]){
+    ctx.trackState=state;ctx.redrawTrack();
+    assert.equal(showSaved.disabled,true);assert.equal(visibilityStatus.hidden,false);
+    assert.match(visibilityStatus.textContent,/Load or Discard/);
+    click();assert.equal(showCalls,1);assert.equal(hideCalls,1);
+  }
+  ctx.trackState="idle";ctx.hasSaved=false;ctx.redrawTrack();
+  assert.equal(showSaved.disabled,true);assert.equal(visibilityStatus.hidden,true);
+  click();assert.equal(showCalls,1);
 });
 
 test('shown saved track displays total statute miles and duration', () => {

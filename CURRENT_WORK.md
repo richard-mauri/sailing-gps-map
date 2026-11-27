@@ -1,4 +1,10 @@
-# CURRENT_WORK — Sailing GPS Map baseline
+# CURRENT_WORK — Sailing GPS Map
+
+## Active Issue #58 — guest loaded-track visibility
+
+Owner NEXT authorizes scoped fix in [Issue #58](https://github.com/richard-mauri/sailing-gps-map/issues/58); branch [fix/issue-58-guest-track-visibility](https://github.com/richard-mauri/sailing-gps-map/tree/fix/issue-58-guest-track-visibility), draft PR not yet created. Base gh-pages `cce88a466ea2d53e7adc149140b2605b9ff2b315` (v2.0.0). No open PR at BEGIN; #56 remains independent. Current merged Homepage policy v1.3.0 retrieved. Source inspection: token refresh only disables remote Save/Browse; existing Show/Hide option disabled for non-idle recording state. Actual iPhone cause unconfirmed. Dedicated local Show track / Hide track button removes native action-picker dependence; visible explanation when active/stopped unsaved draft blocks display. Existing local visibility functions and single-track contract unchanged. Changes: app.js, guide.html, service-worker.js (build 11.27.26.17), focused map-view and navigation-library tests, README/ARCHITECTURE/DEVELOPMENT and this checkpoint. No Worker, storage, config or dependency changes. Semantic v2.0.0 retained until FINISH; expected PATCH 2.0.1. No local Mac/browser check by agent. Next: create draft PR, link from Issue and checkpoint, verify exact head CI, correct failures within scope, then owner Mac/iPhone guest/token/offline acceptance. No merge, deployment, closure or release without FINISH/operational authorization.
+
+# Previous integrated baseline
 
 ## Runtime and authority
 

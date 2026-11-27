@@ -75,7 +75,7 @@ Right-click the chart on Mac or hold it on iPhone to add a named pin. Info → W
 
 Manual navigation file import/export controls have been removed. Use Save and Browse saved tracks/waypoints/views to transfer private records. Map loading uses the public catalog; desktop drag/drop remains supported.
 
-The Info saved-track distance and duration appear directly beneath the selected track.
+The Info saved-track distance and duration appear directly beneath the selected track. A separate Show track / Hide track button works without a token, including offline. While a recording is active or awaiting Load/Discard, the button is disabled with an explanation to protect the unsaved recording. Loaded track actions retains Save (token required) and Remove.
 
 Info starts with five collapsed sections: Maps, Tracks, Waypoints, Views and Settings. Tracks contains independently collapsible Track Recording and Saved Tracks; Settings contains GPS & Orientation and General Settings. Open any combination of sections or panes; collapsing does not stop GPS or track recording. Tap ⓘ next to Track Recording for recording and Pocket Mode advice.
 

@@ -206,6 +206,8 @@ Owner-approved terminology separates Loaded (browser) from Saved (library). UI l
 
 ### Load/Save terminology (current candidate)
 
+The loaded-track Show/Hide button is a dedicated local control outside the action selector; token presence, sign-out and remote pending state affect Save/Browse only. It reuses the existing single-track display functions, and is disabled for an empty collection or active/stopped unsaved recording, with visible draft-protection guidance. No visibility persistence or storage contract changes.
+
 Current UI vocabulary (supersedes earlier terminology): Load creates or updates a browser record; Save creates or updates a remote record; Show/Hide affect visibility only; Remove affects loaded records; Delete affects saved records. Loaded collections have Loaded … actions and Browse saved … opens the separate saved collection with Load and Delete. Save also and Save by default retain their existing semantics. Routine UI avoids online/browser/library and Import/Export. Replacement remains explicitly confirmed with Replace. Public saved maps offer Load, never Delete or Save. Internal identifiers, formats and storage keys are unchanged.
 
 ## Current access policy and user guide — Issue #44
