@@ -331,3 +331,27 @@ test("category checkbox changes persist independently and roll back on failed st
  assert.match(nodes["waypoint-visibility-status"].textContent,/Could not save/);assert.equal(nodes["waypoint-filter-summary"].textContent,"0 of 5");
  assert.deepEqual(W.read(s).records,[]);assert.equal(renders,4);
 });
+
+test("loaded waypoint saved status follows selection, preserves local actions and rejects stale replies",async()=>{
+ const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+ const first=record("first",{name:"First"}),second=record("second",{name:"Second"});
+ const s=storage({[W.KEY]:JSON.stringify({version:1,records:[first,second]})});
+ const node=()=>({value:"",children:[],options:[],append(...v){this.children.push(...v);},replaceChildren(){this.children=[];this.options=[];},add(v){this.options.push(v);if(!this.value)this.value=v.value;}});
+ const ids=["waypoint-select","waypoint-filter","waypoint-action","waypoint-status","waypoint-online-manage","info-section-waypoints","waypoint-filter-summary","waypoint-visibility-status","waypoint-save-status"];
+ const nodes=Object.fromEntries(ids.map(k=>[k,node()]));
+ const save={value:"export-online"},inspect={value:"inspect"};nodes["waypoint-action"].options=[save,inspect];
+ let token=true,resolveFirst,lists=0,fail=false,busy=false,reads=[],written=[];
+ const metadata={name:"Second",waypointId:second.id};
+ const online={hasToken:()=>token,async listRecords(){lists++;if(fail)throw Error("offline");if(lists===1)return new Promise(resolve=>{resolveFirst=resolve;});return [metadata];},async getRecord(type,m){reads.push(m);return W.toJson(second);}};
+ const ctx={W,localStorage:s,state:W.read(s),filter:W.readFilter(s),document:{getElementById:k=>nodes[k],createElement:node},Option:function(label,value){this.label=label;this.value=value;},reload(){},refresh(){},canUseSavedRecords:()=>token&&!busy,NavigationLibrary:online,navigationNameKey:n=>n.toLowerCase(),saveNavigationOnline:(...args)=>written.push(args)};
+ vm.runInNewContext(ui.slice(ui.indexOf("  async function checkWaypointSavedCopy("),ui.indexOf("  async function configureInspectionSave("))+ui.slice(ui.indexOf("  function bindInfo("),ui.indexOf("  // Leaflet contextmenu"))+";globalThis.bind=bindInfo;",ctx);
+ ctx.bind();assert.equal(lists,0);assert.equal(nodes["waypoint-status"].textContent,"2 Loaded waypoints");
+ const section=nodes["info-section-waypoints"],select=nodes["waypoint-select"],status=nodes["waypoint-save-status"];
+ section.open=true;section.ontoggle();assert.equal(lists,1);assert.equal(save.disabled,true);
+ select.value="second";select.onchange();resolveFirst([]);await new Promise(setImmediate);
+ assert.equal(lists,2);assert.equal(reads.length,1);assert.equal(status.textContent,"Saved copy matches this waypoint.");assert.equal(save.textContent,"Already saved");assert.equal(save.disabled,true);
+ select.value="first";select.onchange();await new Promise(setImmediate);assert.equal(status.textContent,"Not saved online.");assert.equal(save.disabled,false);
+ fail=true;select.onchange();await new Promise(setImmediate);assert.match(status.textContent,/Could not check/);assert.equal(save.disabled,true);assert.equal(inspect.disabled,false);
+ token=false;ctx.refreshWaypointInfoSavedStatus();assert.match(status.textContent,/access token/);assert.equal(save.disabled,true);assert.equal(written.length,0);
+ section.open=false;section.ontoggle();assert.equal(status.textContent,"");
+});
