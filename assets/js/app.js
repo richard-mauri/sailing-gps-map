@@ -14,7 +14,7 @@ function gpsDialog(options) {
 const app = {
   version: "2.0.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.27.26.21"
+  build: "11.27.26.22"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -130,6 +130,54 @@ let gpsFollowMode = readGpsFollowMode();
 let gpsFollowSuspended = false;
 let gpsLocateActive = false;
 let gpsRecenterOnNextFix = false;
+const GPS_ACQUISITION_KEY = "gpsAcquisitionEnabled";
+function readGpsAcquisitionPreference() {
+  try { return localStorage.getItem(GPS_ACQUISITION_KEY) !== "false"; }
+  catch (_) { return true; }
+}
+let gpsAcquisitionEnabled = readGpsAcquisitionPreference();
+let gpsStartupAttempted = false;
+
+function setGpsAcquisition(enabled, control) {
+  // Finish recording explicitly before switching off the GPS watch.
+  if (!enabled && trackState === "recording") return false;
+  gpsStartupAttempted = true;
+  gpsAcquisitionEnabled = !!enabled;
+  try { localStorage.setItem(GPS_ACQUISITION_KEY, String(gpsAcquisitionEnabled)); } catch (_) {}
+  if (gpsAcquisitionEnabled && !gpsLocateActive) control.start();
+  else if (!gpsAcquisitionEnabled && gpsLocateActive) control.stop();
+  return true;
+}
+
+function startGpsOnStartup(control) {
+  if (gpsStartupAttempted) return false;
+  gpsStartupAttempted = true;
+  if (!gpsAcquisitionEnabled || gpsLocateActive) return false;
+  control.start();
+  // Startup respects the saved follow mode; no forced one-shot recenter.
+  gpsRecenterOnNextFix = false;
+  return true;
+}
+
+function prepareBullseyeTap(control) {
+  gpsStartupAttempted = true;
+  gpsFollowSuspended = false;
+  gpsRecenterOnNextFix = !control._event;
+  if (!gpsLocateActive) {
+    setGpsAcquisition(true, control);
+    return true; // handled with the same Locate start API
+  }
+  updateGpsBullseye();
+  // LocateControl toggles OFF if clicked while active without its first fix.
+  // Consume this click while waiting; the next fix will recenter.
+  return !control._event;
+}
+
+function gpsAcquisitionSettingState() {
+  return {enabled:gpsAcquisitionEnabled, disabled:trackState === "recording",
+    status:!gpsAcquisitionEnabled ? "GPS off — tap bullseye or Start to enable" :
+      gpsLocateActive ? gpsPanelData().status : "GPS unavailable — tap bullseye to retry"};
+}
 
 // Status strip uses fixes from the existing Locate Control (no second GPS watch).
 // GPS speed is meters/second; present speed-over-ground in nautical knots.
@@ -573,7 +621,10 @@ function bindBullseyeRecordingShortcut(link, recenter, shortcut, now=()=>Date.no
       return;
     }
     lastTap = event.detail > 0 ? time : null;
-    recenter();
+    if (recenter() === true) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
   }, true);
   link.addEventListener("dblclick", event => {
     event.preventDefault();
@@ -771,6 +822,7 @@ function restoreTrackDraft() {
 // the next bullseye click. Programmatic panTo does not emit dragstart.
 map.on("dragstart", () => {
   gpsFollowSuspended = true;
+  gpsRecenterOnNextFix = false;
   updateGpsBullseye();
 });
 map.on("locateactivate", () => {
@@ -1609,12 +1661,10 @@ if (typeof ResizeObserver === "function") {
   observer.observe(chart);
 }
 
-const activateRecordingGps = () => controls.locateCtrl.start();
-bindBullseyeRecordingShortcut(controls.locateCtrl._link, () => {
-  gpsFollowSuspended = false;
-  gpsRecenterOnNextFix = !controls.locateCtrl._event;
-  updateGpsBullseye();
-}, () => confirmTrackShortcut(activateRecordingGps));
+const activateRecordingGps = () => setGpsAcquisition(true, controls.locateCtrl);
+bindBullseyeRecordingShortcut(controls.locateCtrl._link,
+  () => prepareBullseyeTap(controls.locateCtrl),
+  () => confirmTrackShortcut(activateRecordingGps));
 updateGpsBullseye();
 
 function renderMapSourceStatus() {
@@ -1664,7 +1714,7 @@ function loadSavedMaps() {
   }).catch((err) => {
     console.log(err);
     restoreSavedMapView();
-  });
+  }).finally(() => startGpsOnStartup(controls.locateCtrl));
 }
 
 function handleURLparams(keys) {
@@ -1748,7 +1798,6 @@ function handleURLparams(keys) {
       }
     }
   } else {
-    // controls.locateCtrl.start();
     let selected = null;
     try { selected = localStorage.getItem("map"); } catch (_) {}
     if (selected === GpsStreetMap.KEY) {
@@ -2724,6 +2773,12 @@ function showInfo() {
           </div></details>
           <details class="info-section" id="info-section-settings"><summary>Settings</summary><div class="info-section-body">
           <details class="info-pane" id="info-section-gps"><summary>GPS &amp; Orientation</summary><div class="info-section-body">
+          <div class="info-setting-row"><label for="gps-acquisition">GPS acquisition</label>
+          <select id="gps-acquisition" aria-describedby="gps-acquisition-status">
+            <option value="on" ${gpsAcquisitionEnabled ? "selected" : ""}>On</option>
+            <option value="off" ${!gpsAcquisitionEnabled ? "selected" : ""}>Off</option>
+          </select></div>
+          <small id="gps-acquisition-status" role="status"></small>
           <div class="info-setting-row"><label for="gpsFollowMode">GPS Follow</label>
           <select id="gpsFollowMode">
             <option value="off" ${gpsFollowMode === "off" ? "selected" : ""}>Off (stationary map)</option>
@@ -2734,7 +2789,7 @@ function showInfo() {
             <option value="north" ${mapOrientation === "north" ? "selected" : ""}>North-up</option>
             <option value="track" ${mapOrientation === "track" ? "selected" : ""}>Track-up</option>
           </select></div>
-          <small>Dragging pauses GPS follow until the bullseye is tapped.</small>
+          <small>GPS starts automatically unless switched off. Stop recording before switching GPS off. Dragging pauses GPS follow, not acquisition, until the bullseye is tapped.</small>
           </div></details>
           <details class="info-pane" id="info-pane-general-settings"><summary>General Settings</summary><div class="info-section-body">
           <label class="wake-row" for="wakelockCheckbox"><input type="checkbox" id="wakelockCheckbox" ${keepScreenAwake ? "checked" : ""}> Keep Screen Awake</label>
@@ -2882,6 +2937,19 @@ function showInfo() {
       };
       save.addEventListener("click", () => { if (!save.disabled) loadStoppedTrack(); });
       redrawTrack();
+      const acquisitionSelect = document.getElementById("gps-acquisition");
+      const acquisitionStatus = document.getElementById("gps-acquisition-status");
+      const refreshAcquisition = () => {
+        const state = gpsAcquisitionSettingState();
+        acquisitionSelect.value = state.enabled ? "on" : "off";
+        acquisitionSelect.disabled = state.disabled;
+        if (acquisitionStatus.textContent !== state.status) acquisitionStatus.textContent = state.status;
+      };
+      acquisitionSelect.addEventListener("change", () => {
+        setGpsAcquisition(acquisitionSelect.value === "on", controls.locateCtrl);
+        refreshAcquisition();
+      });
+      refreshAcquisition();
       let lastTrackState = trackState;
       refreshOpenTrackInfo = () => {
         if (document.getElementById("track-toggle") !== toggle) {
@@ -2892,6 +2960,7 @@ function showInfo() {
           lastTrackState = trackState;
           redrawTrack();
         } else trackStatus.textContent = trackStatusText();
+        refreshAcquisition();
       };
       document.getElementById("pocket-mode-enter").addEventListener("click",()=>{
         if(trackState !== "recording") return;

@@ -50,7 +50,7 @@ function harness(raw, dialog) {
     localStorage, TextEncoder, Swal:{fire:dialog}, NavigationLibrary:require('../assets/js/navigation-library.js')
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, stopTrackFromInfo, startTrackFromControl, recordingControlState, bindBullseyeRecordingShortcut, confirmTrackShortcut, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
+    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, readGpsAcquisitionPreference, setGpsAcquisition, startGpsOnStartup, prepareBullseyeTap, gpsAcquisitionSettingState, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, stopTrackFromInfo, startTrackFromControl, recordingControlState, bindBullseyeRecordingShortcut, confirmTrackShortcut, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -120,6 +120,60 @@ test('default follow mode is edge and persists independently of saved map view',
   api.setGpsFollowMode('off');
   assert.equal(items.get('gpsFollowMode'), 'off');
   assert.equal(items.has('savedMapView'), false);
+});
+
+test("GPS defaults on at startup without recording, honors follow Off and remembers explicit Off",()=>{
+  const {api,events,items,map}=harness();
+  let starts=0,stops=0;
+  const control={_event:null,start(){starts++;events.get("locateactivate")();},stop(){stops++;events.get("locatedeactivate")();}};
+  api.setGpsFollowMode("off");
+  assert.equal(api.gpsAcquisitionSettingState().enabled,true);
+  assert.equal(api.startGpsOnStartup(control),true);
+  assert.equal(starts,1);
+  assert.equal(api.recordingControlState().label,"Start");
+  assert.equal(items.has("gpsTrackDraft"),false);
+  api.handleGpsPosition({lat:38,lng:-121});assert.equal(map.pans.length,0);
+  assert.equal(api.startGpsOnStartup(control),false);assert.equal(starts,1);
+  assert.equal(api.setGpsAcquisition(false,control),true);assert.equal(stops,1);
+  assert.equal(items.get("gpsAcquisitionEnabled"),"false");
+  assert.equal(api.readGpsAcquisitionPreference(),false);
+  assert.equal(api.gpsAcquisitionSettingState().enabled,false);
+  assert.equal(api.prepareBullseyeTap(control),true);
+  assert.equal(starts,2);assert.equal(items.get("gpsAcquisitionEnabled"),"true");
+  assert.equal(api.prepareBullseyeTap(control),true,"acquiring tap must not reach plugin toggle-off");
+  assert.equal(stops,1);assert.equal(starts,2);
+  control._event={latlng:{lat:38,lng:-121}};
+  assert.equal(api.prepareBullseyeTap(control),false,"normal cached recenter stays with plugin");
+  api.startTrackFromControl(()=>assert.fail("active watch reused"));
+  assert.equal(api.gpsAcquisitionSettingState().disabled,true);
+  assert.equal(api.setGpsAcquisition(false,control),false);assert.equal(stops,1);
+  api.stopTrackFromInfo();
+  assert.equal(api.gpsAcquisitionSettingState().disabled,false);
+  assert.equal(api.setGpsAcquisition(false,control),true);assert.equal(stops,2);
+});
+
+test("startup respects saved Off, never retries permission failure automatically, and recording stays explicit",()=>{
+  const {api,events,items}=harness();
+  const control={start(){events.get("locateactivate")();},stop(){events.get("locatedeactivate")();}};
+  api.setGpsAcquisition(false,control);
+  assert.equal(api.startGpsOnStartup(control),false);
+  assert.equal(api.gpsBullseyeState(),"inactive");
+  api.setGpsAcquisition(true,control);events.get("locatedeactivate")();
+  assert.equal(api.gpsAcquisitionSettingState().enabled,true);
+  assert.match(api.gpsAcquisitionSettingState().status,/unavailable/);
+  assert.equal(api.startGpsOnStartup(control),false);
+  assert.equal(api.recordingControlState().label,"Start");
+  assert.equal(items.has("gpsTrackDraft"),false);
+  assert.match(appSource,/\.finally\(\(\) => startGpsOnStartup\(controls\.locateCtrl\)\)/);
+});
+
+test("acquiring bullseye clicks are consumed before LocateControl can stop",()=>{
+  const {api}=harness();
+  const handlers={};let taps=0,shortcuts=0,now=1000;
+  api.bindBullseyeRecordingShortcut({addEventListener(type,fn){handlers[type]=fn;}},()=>{taps++;return true;},()=>shortcuts++,()=>now);
+  const click=()=>{const e={detail:1,preventDefault(){this.prevented=true;},stopImmediatePropagation(){this.stopped=true;}};handlers.click(e);return e;};
+  assert.equal(click().stopped,true);now+=200;assert.equal(click().stopped,true);
+  assert.equal(taps,1);assert.equal(shortcuts,1);
 });
 
 test('edge following pans only near 10% inset; no zoom changes', () => {
@@ -579,7 +633,7 @@ test("Start activates GPS once, panning continues fixes, Stop leaves GPS active 
   assert.equal(activations,1);
   assert.equal(api.discardGpsTrack(),true);
   assert.equal(api.recordingControlState().recovery,false);
-  assert.match(appSource,/activateRecordingGps = \(\) => controls\.locateCtrl\.start\(\)/);
+  assert.match(appSource,/activateRecordingGps = \(\) => setGpsAcquisition\(true, controls\.locateCtrl\)/);
   assert.match(appSource,/recovery\.hidden = !state\.recovery/);
 });
 
@@ -1245,7 +1299,7 @@ test("Info has five independent initially collapsed sections and nested panes re
   assert.equal(stack.length,0);
   assert.deepEqual(sections,["info-section-maps","info-section-tracks","info-section-waypoints","info-section-views","info-section-settings"]);
   assert.deepEqual(panes,[["info-section-tracks","info-section-recording"],["info-section-tracks","info-pane-saved-tracks"],["info-section-settings","info-section-gps"],["info-section-settings","info-pane-general-settings"]]);
-  const expected={"info-section-maps":["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],"info-section-gps":["gpsFollowMode","map-orientation"],"info-section-recording":["track-status","track-toggle","recording-recovery","track-save","track-discard","recording-wake-status","pocket-mode-enter"],"info-pane-saved-tracks":["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],"info-section-waypoints":["waypoint-filter","waypoint-select","waypoint-action","waypoint-online-manage"],"info-section-views":["info-view-select","info-view-action","info-views-online-manage","info-views-result"],"info-pane-general-settings":["wakelockCheckbox","waypoint-auto-show","default-online-save","online-token-set","online-token-clear","reset-instrument-position"]};
+  const expected={"info-section-maps":["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],"info-section-gps":["gps-acquisition","gps-acquisition-status","gpsFollowMode","map-orientation"],"info-section-recording":["track-status","track-toggle","recording-recovery","track-save","track-discard","recording-wake-status","pocket-mode-enter"],"info-pane-saved-tracks":["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],"info-section-waypoints":["waypoint-filter","waypoint-select","waypoint-action","waypoint-online-manage"],"info-section-views":["info-view-select","info-view-action","info-views-online-manage","info-views-result"],"info-pane-general-settings":["wakelockCheckbox","waypoint-auto-show","default-online-save","online-token-set","online-token-clear","reset-instrument-position"]};
   for(const [pane,ids] of Object.entries(expected)) for(const id of ids) assert.ok(bodies[pane].includes('id="'+id+'"'),id);
   assert.doesNotMatch(bodies["info-section-recording"],/Records are collected/);
   assert.match(info,/<button type="button" id="recording-help-open"[^>]*aria-haspopup="dialog"/);
