@@ -24,3 +24,7 @@ Actual provider CORS allows only https://gps.themauris.org; local and preview or
 
 ## First consumer candidate
 Build 11.27.26.28 implements static client and UI. Exact loopback test origin reserved http://127.0.0.1:8765; no local harness yet. User label Browse online waypoints. Actual browser behavior and provider integration pending. Current provider returns one requested category per record; unrequested keys fail closed; existing general fallback remains at native import boundary for future compatible provider keys. No production enablement.
+
+## Development-only loopback harness
+
+Implemented on GPS Map PR #63 using existing Go tooling, exact reserved origin, four-route local proxy and disposable verified SailingGo process. See DEVELOPMENT.md for owner approval, commands and acceptance. Browser runtime and provider source unchanged; actual Safari/provider integration not yet run. Both PRs remain draft.
