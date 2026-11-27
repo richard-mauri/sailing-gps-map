@@ -71,7 +71,7 @@ Building a functional and useful mapping application on modern web technology is
 Pre-rendered image tiles are still one of the absolute best mapping formats available. PMTiles package everything up in a nice portable format designed specifically for the web & browser.
 
 ### Offline waypoints
-Right-click the chart on Mac or hold it on iPhone to add a named pin. Info → Waypoints offers Create at current position, visibility/category filters, inspection, editing, confirmed deletion and online transfer. Waypoints remain in the current browser origin independently of charts and recorded tracks. Use the Online Navigation Library for backup or transfer; no automatic synchronization.
+Right-click the chart on Mac or hold it on iPhone to add a named pin. Info → Waypoints offers Create at current position, visibility/category filters, inspection, editing, confirmed deletion and online transfer. Waypoints remain in the current browser origin independently of charts and recorded tracks. Use the Online Navigation Library for backup or transfer; no automatic synchronization. Waypoint symbols and colors are determined by category. Waypoints and tracks use native versioned JSON, not navigation files; saved views retain their JSON contract.
 
 Manual navigation file import/export controls have been removed. Use Save and Browse saved tracks/waypoints/views to transfer private records. Map loading uses the public catalog; desktop drag/drop remains supported.
 
@@ -83,7 +83,7 @@ Info → Views offers Show, Load current view, Load updated view, Save and Remov
 
 The right-edge tab reveals Info, GPS, instrument visibility and zoom controls. Hover with a mouse or tap on a touchscreen; tap the chart or wait five seconds when not interacting to retract. The navigation instrument defaults to the lower-left and includes the true-north indicator and active REC badge.
 
-Settings → Automatically show newly created waypoints defaults on. Successfully adding a waypoint switches the visibility selector to its category, including when Show all was selected. Disable this preference for manual visibility only. Editing, cancelling and GPX importing do not change visibility.
+Settings → Automatically show newly created waypoints defaults on. Successfully adding a waypoint switches the visibility selector to its category, including when Show all was selected. Disable this preference for manual visibility only. Editing, cancelling and loading saved waypoints do not change visibility.
 
 ### Hybrid map sources (v1.8.0)
 

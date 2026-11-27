@@ -14,6 +14,10 @@ The Worker accepts a 64-character lowercase hexadecimal bearer token (32 random 
 
 The browser holds a token only in page memory. Reload or Sign Out clears it; loaded records remain. Local storage belongs to the browser profile and origin, not the token: do not assume local records are private from another person using the same browser profile. No automatic synchronization.
 
+## Navigation JSON contract and cutover
+
+Waypoint and track remote values are versioned JSON, with record-type discriminators waypoint and track. All navigation payloads use application/json. Saved views are unchanged. Waypoint graphic symbols are resolved from category. The new Worker does not read old GPX data; legacy remote waypoint/track records must be removed separately by the owner before cutover. Preserve browser-local data, saved views, existing token registry, CORS settings and NAVIGATION_DATA binding. Coordinate compatible Worker/Pages versions and cache refresh; neither cleanup nor production deployment is authorized by development alone. See [API design](NAVIGATION_API_DESIGN.md).
+
 ## Provision a new user (owner only)
 
 1. Choose a unique, stable, non-identifying userId, and confirm it has never belonged to another user. Keep an encrypted master registry outside GitHub; Cloudflare does not reveal existing secret values. If the full registry is unavailable, stop rather than overwrite it until every existing credential is accounted for. If you know you issued only one credential and still possess its token, recover its original userId from existing KV keys, recompute the digest locally, and verify the token against the existing collection before reconstruction. KV keys alone do not establish which credentials exist. Never change a userId to recover a lost registry.
