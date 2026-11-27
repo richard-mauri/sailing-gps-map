@@ -93,7 +93,8 @@ test('retrieval and export share per-type byte limits and verify checksum',async
   const cases=[['views',65536],['waypoints',65536],['tracks',2000000]];
   for(const [type,max] of cases){
    for(const size of [65536,max,max+1]){
-    const body='x'.repeat(size),m={...record,type,size,checksum:createHash('sha256').update(body).digest('hex')};
+    const start=type==="tracks"?'{"version":1}':'';
+    const body=start+' '.repeat(size-start.length),m={...record,type,size,checksum:createHash('sha256').update(body).digest('hex')};
     const fetcher=async(url,o)=>{assert.equal(o.method,'GET');return new Response(body,{status:200,headers:{'Content-Type':'application/json'}});};
     if(size<=max)assert.equal((await api.getRecord(type,m,fetcher)).length,size);
     else await assert.rejects(api.getRecord(type,m,fetcher),/Invalid saved record/);
@@ -221,5 +222,54 @@ test("stored-record conflicts are actionable without losing token or retrying wr
   await assert.rejects(api.exportRecord("tracks",'{}',async()=>{writes++;return Response.json({error:"legacy_record_format"},{status:409});}),/legacy GPX/);
   assert.equal(writes,1);
   await assert.rejects(api.exportRecord("tracks",'{}',async()=>Response.json({error:"Storage write failed"},{status:502})),/could not confirm change/);
+ }finally{api.signOut();}
+});
+
+test("version 2 codec is bounded, quantizes coordinates only and keeps exact timestamps",async()=>{
+ const c=api.trackCodec, {gzipSync,gunzipSync}=require("node:zlib"),{performance}=require("node:perf_hooks");
+ const boundaries={name:"Boundary",points:[[-90,-180,1],[90,180,1],[0.123456789,-0.123456789,8640000000000000],[-0.00000005,0.00000005,8640000000000000]]};
+ const tiny={name:"One",points:[[38.123456789,-121.123456789,1795791600000]]};
+ const max={name:"Synthetic route",points:Array.from({length:5000},(_,i)=>[38+Math.sin(i/100)*0.001+i*0.00000123456789,-121.9+Math.cos(i/100)*0.001+i*0.00000234567891,1795791600000+i*30000+Math.floor(i/250)*120000])};
+ for(const r of [boundaries,tiny,max]){
+   const t=performance.now(),text=await c.encode(r),encoded=performance.now()-t;
+   const d=performance.now(),result=await c.decode(text),decoded=performance.now()-d;
+   const envelope=JSON.parse(text);
+   assert.equal(envelope.version,2);assert.equal(envelope.track.pointCount,r.points.length);assert.equal(envelope.track.encoding,c.encoding);
+   assert.deepEqual(result,{version:2,record:c.quantize(r)});
+   assert.equal(result.record.name,r.name);
+   for(let i=0;i<r.points.length;i++){const [lat,lon,time]=r.points[i],p=result.record.points[i];assert.ok(Math.abs(lat-p[0])<=0.00000005000005);assert.ok(Math.abs(lon-p[1])<=0.00000005000005);assert.equal(p[2],time);}
+   const v1=JSON.stringify({format:"track",version:1,track:r});
+   assert.deepEqual((await c.decode(v1)).record,r);
+   const gzOnly=JSON.stringify({format:"track",version:2,track:{name:r.name,pointCount:r.points.length,encoding:"gzip+base64",data:gzipSync(JSON.stringify(r.points)).toString("base64")}});
+   if(r===max)assert.ok(Buffer.byteLength(text)<Buffer.byteLength(gzOnly)&&Buffer.byteLength(text)<Buffer.byteLength(v1));
+   console.log("TRACK_CODEC_BENCH",JSON.stringify({count:r.points.length,v1Bytes:Buffer.byteLength(v1),gzipOnlyBytes:Buffer.byteLength(gzOnly),v2Bytes:Buffer.byteLength(text),encodeMs:encoded.toFixed(3),decodeMs:decoded.toFixed(3)}));
+ }
+ const one=JSON.parse(await c.encode({name:"One",points:[[0,0,1]]}));
+ const bad=(data,pointCount=1)=>JSON.stringify({...one,track:{...one.track,data,pointCount}});
+ const pack=b=>gzipSync(Buffer.from(b)).toString("base64");
+ const raw=gunzipSync(Buffer.from(one.track.data,"base64"));
+ assert.deepEqual([...raw],[0,0,1]); // canonical zero-relative first sample
+ const malformed=[bad("AAAA"),bad("not base64"),bad(one.track.data+"="),bad(pack([128,0,0,1])),bad(pack([0,0,0])),bad(pack([0,0])),bad(pack([0,0,1,0])),bad(pack([255,255,255,255,255,255,255,255,255])),bad(pack(Buffer.alloc(90001))),bad(one.track.data,0),bad(one.track.data,2),bad(one.track.data,5001)];
+ const corrupt=Buffer.from(one.track.data,"base64");corrupt[corrupt.length-8]^=1;malformed.push(bad(corrupt.toString("base64")));
+ malformed.push(bad(Buffer.concat([Buffer.from(one.track.data,"base64"),gzipSync(Buffer.alloc(0))]).toString("base64")));
+ malformed.push(JSON.stringify({...one,track:{...one.track,encoding:"unknown"}}),JSON.stringify({...one,track:{...one.track,extra:true}}));
+ for(const input of malformed)await assert.rejects(()=>c.decode(input));
+ for(const points of [[[91,0,1]],[[0,0,1.5]],[[0,0,0]],[[0,0,2],[0,0,1]],Array.from({length:5001},()=>[0,0,1])])await assert.rejects(()=>c.encode({name:"Invalid",points}));
+});
+
+test("track transport accepts mixed JSON metadata versions and verifies exact envelope version",async()=>{
+ const c=api.trackCodec, {createHash}=require("node:crypto");
+ const v1=JSON.stringify({format:"track",version:1,track:{name:"Old",points:[[0.123456789,0,1]]}});
+ const v2=await c.encode({name:"New",points:[[0,0,2]]});
+ const meta=(text,version)=>({...record,type:"tracks",version,name:JSON.parse(text).track.name,createdAt:"2026-11-27T00:00:00Z",size:Buffer.byteLength(text),checksum:createHash("sha256").update(text).digest("hex")});
+ const old=meta(v1,1),next={...meta(v2,2),id:"22345678-1234-4234-8234-123456789abc"};
+ api.setToken(token);
+ try{
+   assert.deepEqual(await api.listRecords("tracks",async()=>Response.json({records:[old,next]})),[old,next]);
+   const response=text=>new Response(text,{headers:{"Content-Type":"application/json"}});
+   assert.equal(await api.getRecord("tracks",old,async()=>response(v1)),v1);
+   assert.equal(await api.getRecord("tracks",next,async()=>response(v2)),v2);
+   await assert.rejects(api.getRecord("tracks",{...next,version:1},async()=>response(v2)),/version does not match/);
+   await assert.rejects(api.listRecords("views",async()=>Response.json({records:[{...next,type:"views"}]})),/Invalid saved list/);
  }finally{api.signOut();}
 });

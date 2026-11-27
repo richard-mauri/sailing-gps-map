@@ -90,7 +90,12 @@ function createTrackCodec(){
     if(d.version===1){if(!valid(d.track))throw Error("Invalid saved track");return {version:1,record:d.track};}
     const r=d.track;
     if(d.version!==2||!exact(r,["name","pointCount","encoding","data"])||!nameOK(r.name)||r.encoding!==encoding||!Number.isSafeInteger(r.pointCount)||r.pointCount<1||r.pointCount>maxPoints)throw Error("Invalid compressed track");
-    const bytes=await transform(fromBase64(r.data),false,Math.min(maxDecoded,r.pointCount*18));
+    const compressed=fromBase64(r.data);
+    if(compressed.length<18||compressed[0]!==31||compressed[1]!==139||compressed[2]!==8)throw Error("Invalid track gzip header");
+    const bytes=await transform(compressed,false,Math.min(maxDecoded,r.pointCount*18));
+    // ISIZE must describe the entire decoded stream, not a trailing member.
+    const length=new DataView(compressed.buffer,compressed.byteOffset,compressed.byteLength).getUint32(compressed.length-4,true);
+    if(length!==bytes.length)throw Error("Invalid track gzip size or trailing data");
     return {version:2,record:unbinary(bytes,r.name,r.pointCount)};
   }
   return {encoding,encode,decode,valid,quantize,same};

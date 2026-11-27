@@ -1473,6 +1473,12 @@ test("native online track Load preserves recording and stopped drafts, rejects c
   const adapter=appSource.slice(appSource.indexOf("function navigationOnlineLocalStatus("),appSource.indexOf("// Local deletion is independent;"));
   vm.runInNewContext(point+native+adapter+";globalThis.adapter=trackOnlineAdapter();",ctx);
   const a=ctx.adapter, parsed=await a.parse(await a.serialize(incoming));
+  const precise={name:"Precision",points:[[38.123456789,-122.123456789,1000]]};
+  const rounded=await a.parse(await a.serialize(precise));
+  assert.equal(a.sameSaved(precise,rounded,{version:2}),true);
+  assert.equal(a.sameSaved(precise,rounded,{version:1}),false);
+  assert.equal(a.equal(precise,rounded),false); // combined deletion requires exact equality
+  assert.equal(a.equal(rounded,rounded),true);
   assert.equal(a.import(parsed,a.read()),true);
   assert.deepEqual(JSON.parse(values.get("gpsSavedTracks")),[original,incoming]);
   assert.equal(values.get("gpsTrackDraft"),rawDraft);
