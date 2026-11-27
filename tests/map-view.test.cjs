@@ -811,7 +811,13 @@ test('stopping with accepted GPS fixes still preserves Save and Discard', () => 
 });
 
 test('Info sample wording and zero-fix Discard visibility reflect the idle state', () => {
-  assert.match(appSource, /discard\.disabled = trackState !== "stopped" \|\| trackPoints\.length === 0/);
+  assert.match(appSource, /recovery:trackState === "stopped" && trackPoints\.length > 0/);
+  assert.match(appSource, /recovery\.hidden = !state\.recovery/);
+  assert.match(appSource, /save\.disabled = discard\.disabled = !state\.recovery/);
+  const {api,events}=harness();
+  events.get("locateactivate")();
+  api.startGpsTrack();api.stopTrackFromInfo();
+  assert.equal(api.recordingControlState().recovery,false);
   assert.match(appSource, /Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground\./);
   assert.doesNotMatch(appSource, /10 m movement or 30 s; fixes with reported accuracy/);
 });
