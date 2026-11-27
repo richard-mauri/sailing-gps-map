@@ -148,17 +148,31 @@ async function readBounded(request, limit) {
 }
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const normalizedName=name=>name.trim().toLowerCase();
+// Distinguish a known stored-data conflict from an actual KV failure.
+class StoredRecordError extends Error {
+  constructor(code){super(code);this.code=code;}
+}
+function verifyMetadata(m,type,id){
+  if(!m || !UUID.test(id) || m.id!==id || m.type!==type)
+    throw new StoredRecordError('invalid_record_metadata');
+  if(type!=='views' && m.format==='gpx')
+    throw new StoredRecordError('legacy_record_format');
+  if(m.format!==adapters[type].format || m.version!==adapters[type].version)
+    throw new StoredRecordError('unsupported_record_schema');
+  if(typeof m.name!=='string' || !m.name.trim() ||
+     !/^[0-9a-f]{64}$/.test(m.checksum) || !Number.isSafeInteger(m.size) ||
+     typeof m.createdAt!=='string' || m.size<1 || m.size>adapters[type].limit ||
+     (type==='waypoints' && !validId(m.waypointId)))
+    throw new StoredRecordError('invalid_record_metadata');
+}
 async function ownedRecords(kv,prefix,type){
   const records=[]; let cursor;
   for(let page=0;page<20;page++){
     const result=await kv.list({prefix,limit:100,...(cursor?{cursor}:{})});
     for(const key of result.keys){
+      if(!key.name.startsWith(prefix))throw new StoredRecordError('invalid_record_metadata');
       const m=key.metadata;
-      if(!key.name.startsWith(prefix) || !m || !UUID.test(m.id) || key.name!==prefix+m.id ||
-         m.type!==type || typeof m.name!=='string' || !m.name.trim() ||
-         !/^[0-9a-f]{64}$/.test(m.checksum) || !Number.isSafeInteger(m.size) ||
-         typeof m.createdAt!=='string' || m.format!==adapters[type].format || m.version!==adapters[type].version ||
-         m.size<1 || m.size>adapters[type].limit || (type==='waypoints' && !validId(m.waypointId))) throw Error('Invalid record metadata');
+      verifyMetadata(m,type,key.name.slice(prefix.length));
       records.push(m);
     }
     if(result.list_complete)return records;
@@ -170,10 +184,14 @@ async function ownedRecords(kv,prefix,type){
 async function verifiedRecord(kv,key,adapter,type,id){
   const {value,metadata:m}=await kv.getWithMetadata(key,{type:'arrayBuffer'});
   if(value===null)return null;
-  if(!m || m.id!==id || m.type!==type || m.format!==adapter.format || m.version!==adapter.version ||
-     value.byteLength>adapter.limit || value.byteLength!==m.size || await digest(value)!==m.checksum ||
-     normalizedName(adapter.validate(value))!==normalizedName(m.name) ||
-     (type==='waypoints' && parseNativeJson(value,type).id!==m.waypointId))throw Error('Invalid stored record');
+  verifyMetadata(m,type,id);
+  if(value.byteLength!==m.size || await digest(value)!==m.checksum)
+    throw new StoredRecordError('invalid_stored_record');
+  try{
+    if(normalizedName(adapter.validate(value))!==normalizedName(m.name) ||
+       (type==='waypoints' && parseNativeJson(value,type).id!==m.waypointId))
+      throw Error('Invalid stored record');
+  }catch{throw new StoredRecordError('invalid_stored_record');}
   return {value,m};
 }
 function sameView(a,b){
@@ -231,7 +249,7 @@ async function navigation(request, env, url) {
       if(!record)return reply({error:'Not found'},404);
       headers.set('Content-Type',adapter.contentType);
       return new Response(record.value,{status:200,headers});
-    }catch{return reply({error:'Storage read failed'},502);}
+    }catch(error){return error instanceof StoredRecordError?reply({error:error.code},409):reply({error:'Storage read failed'},502);}
   }
   if(request.method==='DELETE'){
     try{await kv.delete(key);return new Response(null,{status:204,headers});}
@@ -268,7 +286,7 @@ async function navigation(request, env, url) {
     if (encoder.encode(JSON.stringify(metadata)).byteLength > 1024) return reply({error:'Metadata too large'},400);
     await kv.put(prefix+recordId,bytes.buffer,{metadata});
     return reply(metadata,request.method==='PUT'?200:201);
-  } catch { return reply({error:'Storage write failed'},502); }
+  } catch(error) { return error instanceof StoredRecordError?reply({error:error.code},409):reply({error:'Storage write failed'},502); }
 }
 
 export default {

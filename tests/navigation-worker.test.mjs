@@ -214,13 +214,44 @@ test("legacy remote metadata and corrupted JSON fail closed without modifying st
   const legacy={...metadata,format:"gpx"};
   const listed=await original.list({prefix:"navigation/v1/users/u1/waypoints/"});
   const legacyKV={...original,async list(){return {...listed,keys:listed.keys.map(k=>({...k,metadata:legacy}))};},async getWithMetadata(key){const r=await original.getWithMetadata(key);return {...r,metadata:legacy};}};
-  assert.equal((await post({...env,NAVIGATION_DATA:legacyKV},{path:base,method:"GET"})).status,502);
-  assert.equal((await post({...env,NAVIGATION_DATA:legacyKV},{path,method:"GET"})).status,502);
-  assert.equal((await post({...env,NAVIGATION_DATA:legacyKV},{path:base,body:wpt})).status,502);
+  for(const opts of [{path:base,method:"GET"},{path,method:"GET"},{path:base,body:wpt}]){
+    const response=await post({...env,NAVIGATION_DATA:legacyKV},opts);
+    assert.equal(response.status,409);assert.deepEqual(await response.json(),{error:"legacy_record_format"});
+  }
   const corrupted={...original,async getWithMetadata(key){const r=await original.getWithMetadata(key);return {...r,value:new TextEncoder().encode(changedWaypoint).buffer};}};
-  assert.equal((await post({...env,NAVIGATION_DATA:corrupted},{path,method:"GET"})).status,502);
+  {const response=await post({...env,NAVIGATION_DATA:corrupted},{path,method:"GET"});assert.equal(response.status,409);assert.deepEqual(await response.json(),{error:"invalid_stored_record"});}
   const wrongIdentity={...original,async getWithMetadata(key){const r=await original.getWithMetadata(key);return {...r,metadata:{...r.metadata,waypointId:"another-id"}};}};
-  assert.equal((await post({...env,NAVIGATION_DATA:wrongIdentity},{path,method:"GET"})).status,502);
+  {const response=await post({...env,NAVIGATION_DATA:wrongIdentity},{path,method:"GET"});assert.equal(response.status,409);assert.deepEqual(await response.json(),{error:"invalid_stored_record"});}
   assert.equal(writes.length,1);
   assert.equal(await (await post(env,{path,method:"GET"})).text(),wpt);
+});
+
+test("two legacy tracks give actionable conflict; valid records and other owners remain intact",async()=>{
+  const {env,writes}=setup(),kv=env.NAVIGATION_DATA,base="/navigation/v1/tracks";
+  const validTrack=JSON.stringify({format:"track",version:1,track:{name:"New track",points:[[38,-122,1000],[39,-121,2000]]}});
+  const good=await post(env,{path:base,body:validTrack});assert.equal(good.status,201);
+  const goodMeta=await good.json();
+  const friend=await post(env,{path:base,body:validTrack,auth:other});assert.equal(friend.status,201);
+  const prefix="navigation/v1/users/u1/tracks/";
+  for(const id of ["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222"]){
+    const bytes=new TextEncoder().encode("<gpx/>");
+    await kv.put(prefix+id,bytes.buffer,{metadata:{id,type:"tracks",name:id,format:"gpx",version:1,createdAt:"2026-11-27T00:00:00Z",size:bytes.length,checksum:hash(bytes)}});
+  }
+  const before=writes.length;
+  for(const opts of [{path:base,method:"GET"},{path:base,body:validTrack},{path:base+"/"+goodMeta.id+"?checksum="+goodMeta.checksum,method:"PUT",body:validTrack}]){
+    const res=await post(env,opts);assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:"legacy_record_format"});
+  }
+  assert.equal((await post(env,{path:base,method:"GET",auth:other})).status,200);
+  assert.equal((await post(env,{path:base,method:"GET",auth:null})).status,401);
+  assert.equal((await post(env,{path:base+"/"+goodMeta.id,method:"GET"})).status,200);
+  assert.equal(writes.length,before);
+  const fakeList=metadata=>({...kv,async list(){return {keys:[{name:prefix+goodMeta.id,metadata}],list_complete:true};}});
+  for(const [metadata,code] of [[{...goodMeta,version:2},"unsupported_record_schema"],[{...goodMeta,size:-1},"invalid_record_metadata"]]){
+    const res=await post({...env,NAVIGATION_DATA:fakeList(metadata)},{path:base,method:"GET"});
+    assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:code});
+  }
+  const broken={...kv,async list(){throw Error("private service error");}};
+  const res=await post({...env,NAVIGATION_DATA:broken},{path:base,method:"GET"});
+  assert.equal(res.status,502);assert.deepEqual(await res.json(),{error:"Storage read failed"});
+  assert.equal(writes.length,before);
 });

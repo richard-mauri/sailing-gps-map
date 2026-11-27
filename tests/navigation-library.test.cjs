@@ -207,3 +207,19 @@ test("explicit inspection Save creates without redundant confirmation, still con
  list=[];stale=true;await run();assert.equal(writes.length,2);assert.match(notices.at(-1)[1],/changed/);
  stale=false;await ctx.save(adapter,record);assert.equal(dialogs.at(-1).confirmButtonText,"Save");
 });
+
+test("stored-record conflicts are actionable without losing token or retrying writes",async()=>{
+ api.setToken(token);
+ try{
+  for(const [code,message] of [["legacy_record_format",/legacy GPX record is blocking saved tracks/],["unsupported_record_schema",/unsupported format or schema version/],["invalid_record_metadata",/invalid storage metadata/],["invalid_stored_record",/failed integrity or JSON validation/]]){
+    let calls=0;const fetcher=async()=>{calls++;return Response.json({error:code},{status:409});};
+    await assert.rejects(api.listRecords("tracks",fetcher),e=>e.code===code&&message.test(e.message));
+    assert.equal(calls,1);assert.equal(api.hasToken(),true);assert.equal(api.isPending(),false);
+  }
+  await assert.rejects(api.listRecords("tracks",async()=>Response.json({error:"Storage read failed"},{status:502})),/storage service could not complete the read/);
+  let writes=0;
+  await assert.rejects(api.exportRecord("tracks",'{}',async()=>{writes++;return Response.json({error:"legacy_record_format"},{status:409});}),/legacy GPX/);
+  assert.equal(writes,1);
+  await assert.rejects(api.exportRecord("tracks",'{}',async()=>Response.json({error:"Storage write failed"},{status:502})),/could not confirm change/);
+ }finally{api.signOut();}
+});
