@@ -21,10 +21,15 @@ function waypointInspectionOptions(w,categoryLabel,{readOnly=false,website=null,
       '<button type="button" class="gps-dialog-button" id="wp-save" disabled>Save</button><p id="wp-save-status" role="status" aria-live="polite"></p></div>',
     showCancelButton:true,showDenyButton:true,showCloseButton:true,
     confirmButtonText:"Edit",denyButtonText:"Remove",cancelButtonText:"Close",
+    customClass:{popup:"waypoint-inspection-popup"},
     focusConfirm:!readOnly,focusCancel:readOnly,
     ...(readOnly?{preConfirm:()=>false,preDeny:()=>false}:{}),
     didOpen:()=>{
       const popup=Swal.getPopup();
+      // Move the existing buttons into the real SweetAlert action footer.
+      // DOM order also establishes keyboard traversal order.
+      Swal.getActions().append(Swal.getConfirmButton(),popup.querySelector("#wp-move"),
+        popup.querySelector("#wp-save"),Swal.getDenyButton(),Swal.getCancelButton());
       popup.querySelector("#wp-detail").textContent=categoryLabel+" · "+w.lat.toFixed(6)+", "+w.lon.toFixed(6);
       if(readOnly){
         Swal.getConfirmButton().disabled=true;
@@ -52,7 +57,7 @@ function waypointInspectionOptions(w,categoryLabel,{readOnly=false,website=null,
 const app = {
   version: "2.2.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.27.26.36"
+  build: "11.27.26.37"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -2788,7 +2793,7 @@ function showInfo() {
             <div class="info-control-group">
               <button type="button" id="online-waypoint-open" class="gps-dialog-button" aria-haspopup="dialog">Browse online waypoints</button>
               <div id="online-waypoint-status" class="navigation-result" role="status" aria-live="polite"></div>
-              <button type="button" id="online-waypoint-stop" hidden>Stop browsing</button>
+              <button type="button" id="online-waypoint-stop" hidden>Unload online waypoints</button>
               <small>Right-click or hold the chart to create a waypoint. Tap a waypoint to inspect it.</small>
             </div>
             <dialog class="gps-suite-dialog info-picker-dialog" id="online-waypoint-dialog" aria-labelledby="online-waypoint-title">

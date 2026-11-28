@@ -354,13 +354,15 @@ test("category checkbox changes persist independently and roll back on failed st
 test("chart inspection handles edit, move, remove and close directly",async()=>{
  const vm=require("node:vm"),ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
  const w=record("marker"),s=storage({[W.KEY]:JSON.stringify({version:1,records:[w]})});
- const calls=[],nodes={"#wp-detail":{},"#wp-created":{},"#wp-description":{},"#wp-move":{}};
+ const calls=[],nodes={"#wp-detail":{},"#wp-created":{},"#wp-description":{},"#wp-move":{id:"Move"},"#wp-save":{id:"Save"}};
+ const editButton={id:"Edit"},removeButton={id:"Remove"},closeButton={id:"Close"},footer={append(...buttons){this.buttons=buttons;}};
  const popup={querySelector:k=>nodes[k]};
  let response={isConfirmed:true};
- const ctx={W,state:W.read(s),moving:null,reload(){ctx.state=W.read(s);},report:m=>assert.fail(m),Swal:{getPopup:()=>popup,close(){calls.push("close");}},gpsDialog:async options=>{assert.equal(options.titleText,w.name);assert.equal(options.confirmButtonText,"Edit");assert.equal(options.denyButtonText,"Remove");assert.equal(options.cancelButtonText,"Close");options.didOpen();return response;},configureInspectionSave:(_,r)=>calls.push(["save-check",r.id]),edit:(_,id)=>calls.push(["edit",id]),moveWaypoint:id=>calls.push(["move",id]),onlineAdapter:()=>({}),deleteLocalWithOnline:async(_,r,before)=>{assert.equal(before.records.length,1);calls.push(["remove",r.id]);}};
+ const ctx={W,state:W.read(s),moving:null,reload(){ctx.state=W.read(s);},report:m=>assert.fail(m),Swal:{getPopup:()=>popup,getActions:()=>footer,getConfirmButton:()=>editButton,getDenyButton:()=>removeButton,getCancelButton:()=>closeButton,close(){calls.push("close");}},gpsDialog:async options=>{assert.equal(options.titleText,w.name);assert.equal(options.confirmButtonText,"Edit");assert.equal(options.denyButtonText,"Remove");assert.equal(options.cancelButtonText,"Close");options.didOpen();return response;},configureInspectionSave:(_,r)=>calls.push(["save-check",r.id]),edit:(_,id)=>calls.push(["edit",id]),moveWaypoint:id=>calls.push(["move",id]),onlineAdapter:()=>({}),deleteLocalWithOnline:async(_,r,before)=>{assert.equal(before.records.length,1);calls.push(["remove",r.id]);}};
  const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
  vm.runInNewContext(app.slice(app.indexOf("function waypointInspectionOptions("),app.indexOf("const app ="))+ui.slice(ui.indexOf("  async function inspect("),ui.indexOf("  async function saveWaypointMove("))+";globalThis.run=inspect;",ctx);
  await ctx.run(w.id);assert.deepEqual(calls,[["save-check",w.id],["edit",w.id]]);
+ assert.deepEqual(footer.buttons.map(button=>button.id),["Edit","Move","Save","Remove","Close"]);
  response={};await ctx.run(w.id);nodes["#wp-move"].onclick();assert.deepEqual(calls.slice(-2),["close",["move",w.id]]);
  response={isDenied:true};await ctx.run(w.id);assert.deepEqual(calls.at(-1),["remove",w.id]);
  assert.deepEqual(W.read(s).records,[w]);
@@ -445,4 +447,12 @@ test("future provider adapter preserves known keys and maps unknown valid keys t
   for(const key of ["__proto__","<script>","",null,["fuel"],"x".repeat(65)])assert.equal(W.fromProviderWaypoint(w,key),null);
   for(const bad of [{...w,lat:91},{...w,id:""},{...w,notes:null},{...w,symbol:"x"},{...w,category:null}])assert.equal(W.fromProviderWaypoint(bad,"fuel"),null);
   assert.deepEqual(w,record("provider",{category:"general",notes:"Existing note"}));
+});
+
+
+test("waypoint inspection footer remains a single row with compact touch targets",()=>{
+ const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+ assert.match(css,/\.waypoint-inspection-popup \.swal2-actions\s*\{[^}]*flex-wrap:nowrap/);
+ assert.match(css,/\.waypoint-inspection-popup \.swal2-actions \.gps-dialog-button\s*\{[^}]*min-width:44px; min-height:44px; width:auto/);
+ assert.match(css,/@media\(max-width:420px\)\{[\s\S]*?\.waypoint-inspection-popup \.swal2-actions \.gps-dialog-button \{padding:6px 4px;font-size:13px;/);
 });

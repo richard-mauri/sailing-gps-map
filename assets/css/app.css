@@ -1113,3 +1113,18 @@ th, td {
 .online-waypoint-detail {display:flex;flex-direction:column;gap:5px;overflow-wrap:anywhere;}
 .online-waypoint-detail p{margin:4px 0;}
 .online-waypoint-website{color:var(--suite-accent,#08676b);overflow-wrap:anywhere;word-break:break-word;text-decoration:underline;}
+
+/* Shared waypoint inspection: a single compact footer, not full-width editor controls. */
+.gps-suite-dialog.waypoint-inspection-popup .swal2-actions {
+  display:flex; flex-wrap:nowrap; justify-content:center; align-items:stretch;
+  gap:4px; width:calc(100% - 16px); max-width:100%; margin:12px auto 0;
+}
+.gps-suite-dialog.waypoint-inspection-popup .swal2-actions .gps-dialog-button {
+  flex:0 1 auto; min-width:44px; min-height:44px; width:auto; margin:0;
+  padding:6px 8px; font-size:14px; line-height:1.2; white-space:normal;
+  overflow-wrap:anywhere;
+}
+@media(max-width:420px){
+  .gps-suite-dialog.waypoint-inspection-popup .swal2-actions {gap:3px;width:calc(100% - 8px);}
+  .gps-suite-dialog.waypoint-inspection-popup .swal2-actions .gps-dialog-button {padding:6px 4px;font-size:13px;}
+}
