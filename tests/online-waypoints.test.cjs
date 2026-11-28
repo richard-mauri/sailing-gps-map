@@ -119,15 +119,16 @@ test("online category markers inspect read-only without pan, storage writes or r
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   function element(tag){return {tag,children:[],append(...nodes){this.children.push(...nodes);},setAttribute(){}};}
   const markers=[],dialogs=[],layers={clearLayers(){markers.length=0;},addTo(){return this;}};
-  let changed,credits=0,reads=0,badgeNode;
+  let changed,credits=0,reads=0,badgeNode,filter=["coffee"],loaded=[];
+  const events={};
   const snapshot={enabled:true,records:[w],code:"ready",meta:m,selected:["coffee"]};
-  const mockW={...W,read(){reads++;return {ok:true,records:[]};}};
+  const mockW={...W,readFilter(){return filter;},read(){reads++;return {ok:true,records:loaded};}};
   const mockP={...P,create(options){changed=options.changed;return {snapshot:()=>snapshot};}};
   const map={createPane:()=>({style:{}}),on(){},panBy(){assert.fail("inspection moved map");}};
   const L={layerGroup:()=>layers,control:()=>({addTo(){badgeNode=this.onAdd();}}),DomEvent:{disableClickPropagation(){},disableScrollPropagation(){}},divIcon:x=>x,
     marker:(coords,options)=>({on(event,fn){assert.equal(event,"click");this.click=fn;},addTo(){markers.push(this);},bindPopup(){assert.fail("edge-clipped map popup");}})};
   const sandbox={GpsWaypoints:mockW,GpsOnlineWaypoints:mockP,map,L,document:{createElement:element,getElementById:()=>null},localStorage:{setItem(){assert.fail("online browsing mutated storage");}},
-    location:{origin:P.LOOPBACK},navigator:{onLine:true},window:{addEventListener(){}},gpsDialog:o=>dialogs.push(o),showCredits:()=>credits++};
+    location:{origin:P.LOOPBACK},navigator:{onLine:true},window:{addEventListener(name,fn){events[name]=fn;}},gpsDialog:o=>dialogs.push(o),showCredits:()=>credits++};
   vm.runInNewContext(source,sandbox);changed(snapshot);
   assert.equal(markers.length,1);assert.equal(reads,1);markers[0].click();
   assert.equal(dialogs.length,1);assert.equal(dialogs[0].titleText,w.name);
@@ -138,13 +139,21 @@ test("online category markers inspect read-only without pan, storage writes or r
   badgeNode.children[1].onclick();assert.equal(credits,1);
   snapshot.records=[{...w,website:"https://vendor.com/path"}];changed(snapshot);markers[0].click();
   const link=dialogs[1].html.children[2];assert.equal(link.tag,"a");assert.equal(link.href,"https://vendor.com/path");assert.equal(link.rel,"noopener noreferrer");assert.equal(link.referrerPolicy,"no-referrer");
+  const staleClick=markers[0].click;
+  snapshot.records.push({...w,id:"poi-ovt-b",name:"Fuel station",category:"fuel"});snapshot.selected=["coffee","fuel"];changed(snapshot);
+  assert.equal(markers.length,1);assert.equal(badgeNode.children[0].textContent,"1 of 2 online waypoints shown");
+  filter=[];events["gps-loaded-waypoints-changed"]();assert.equal(markers.length,0);assert.equal(badgeNode.children[0].textContent,"0 of 2 online waypoints shown");assert.equal(badgeNode.children[1].hidden,true);
+  staleClick();assert.equal(dialogs.length,2);
+  filter=["coffee","fuel"];events["gps-loaded-waypoints-changed"]();assert.equal(markers.length,2);assert.equal(badgeNode.children[0].textContent,"2 online waypoints");assert.equal(badgeNode.children[1].hidden,false);
+  loaded=[w];events["gps-loaded-waypoints-changed"]();assert.equal(markers.length,1);assert.equal(badgeNode.children[0].textContent,"1 of 2 online waypoints shown");
+  assert.deepEqual(snapshot.selected,["coffee","fuel"]);assert.equal(snapshot.records.length,2);
   changed({...snapshot,records:[]});assert.equal(markers.length,0);assert.equal(badgeNode.children[1].hidden,true);
   assert.doesNotMatch(source,/Load waypoint|loadOne\(|\.merge\(|revealNewCategory\(/);
   assert.match(app,/id="online-poi-full-notice"/);
   assert.match(app,/GpsOnlineWaypoints\.endpoint\(location\.origin\)\+"\/api\/poi\/attribution"/);
 });
 
-test("online category picker uses Load while personal visibility remains separate",()=>{
+test("online category picker uses Load while shared visibility is a separate action",()=>{
   const fs=require("node:fs"),path=require("node:path");
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   assert.match(app,/id="online-waypoint-done" disabled>Load<\/button>/);
@@ -160,4 +169,11 @@ test("optional website is separate from native record and unsafe links are omitt
   assert.equal(P.website(website),website);
   assert.deepEqual(P.result({...envelope,records:[{...envelope.records[0],website}]},m,q,W).records,[{...w,website}]);
   assert.throws(()=>P.result({...envelope,records:[{...envelope.records[0],unknown:true}]},m,q,W));
+});
+
+test("personal waypoint filter changes dispatch the shared redraw event",()=>{
+ const fs=require("node:fs"),path=require("node:path");
+ const source=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
+ assert.match(source,/window\.dispatchEvent\(new Event\("gps-loaded-waypoints-changed"\)\)/);
+ assert.match(source,/filter = result\.filter; refresh\(\); return true;/);
 });
