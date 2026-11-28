@@ -144,7 +144,7 @@ test("default online save persists only a boolean preference and requires a sess
 
 test('loaded and saved collections use distinct actions',()=>{
  const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../assets/js/app.js'),'utf8');
- for(const label of ['Loaded track actions','Waypoint actions','Loaded view actions','Browse saved tracks','Browse saved waypoints','Browse saved views']) assert.ok(app.includes(label),label);
+ for(const label of ['Loaded track actions','Loaded view actions','Browse saved tracks','Browse saved waypoints','Browse saved views']) assert.ok(app.includes(label),label);
  assert.doesNotMatch(app, />(?:Import|Export|Saved track actions|Saved view actions)<\/option>/);
  assert.match(app,/confirmButtonText:"Load",denyButtonText:"Delete"/);
 });
@@ -163,9 +163,7 @@ test('guest controls and optional saves follow token presence without clearing p
  const c=ctx.controls;const checkbox={};
  for(const mode of ['guest','token','busy','signed out']){hasToken=mode==='token'||mode==='busy';pending=mode==='busy';const enabled=mode==='token';c.refreshSavedRecordControls();c.configureSaveAlso(checkbox);for(const id of ['track-online-manage','waypoint-online-manage','info-views-online-manage','default-online-save'])assert.equal(elements[id].disabled,!enabled);for(const id of ['saved-track-action','info-view-action']){assert.equal(elements[id].options[0].disabled,!enabled);assert.equal(elements[id].options[1].disabled,false);}assert.equal(show.disabled,false);assert.equal(hide.disabled,true);assert.equal(checkbox.disabled,!enabled);assert.equal(checkbox.checked,enabled);assert.equal(elements['default-online-save'].checked,true);}
  assert.equal(values.get('gpsDefaultOnlineSave'),'true');assert.equal(moving.checked,false);
- let statusChecks=0;ctx.refreshWaypointInfoSavedStatus=()=>statusChecks++;
- c.refreshSavedRecordControls(false);assert.equal(statusChecks,0);
- c.refreshSavedRecordControls();assert.equal(statusChecks,1);
+ assert.doesNotMatch(app,/refreshWaypointInfoSavedStatus/);
 });
 
 test('guest transport rejects every private operation locally and rejected tokens clear across types',async()=>{

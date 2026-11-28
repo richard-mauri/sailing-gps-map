@@ -131,7 +131,9 @@
     }
     status.textContent="Checking saved copy…";
     try{
-      const result=await checkWaypointSavedCopy(w,current);
+      const pendingCheck=checkWaypointSavedCopy(w,current);
+      refreshSavedRecordControls();
+      const result=await pendingCheck;
       if(!result||!current())return;
       status.textContent=result.label;
       if(result.saved)button.textContent="Already saved";
@@ -145,7 +147,7 @@
       };
     }catch(_){
       if(current())status.textContent="Could not check saved copy. Reopen to retry.";
-    }
+    }finally{refreshSavedRecordControls();}
   }
 
   async function inspect(id) {
@@ -223,11 +225,7 @@
 
   function bindInfo() {
     reload();
-    const select = document.getElementById("waypoint-select");
     const visibility = document.getElementById("waypoint-filter");
-    const action = document.getElementById("waypoint-action");
-    const status = document.getElementById("waypoint-status");
-    const section = document.getElementById("info-section-waypoints");
     const summary = document.getElementById("waypoint-filter-summary");
     const visibilityStatus = document.getElementById("waypoint-visibility-status");
     const picker = document.getElementById("waypoint-filter-dialog");
@@ -238,48 +236,6 @@
     const pickerToggleAll = document.getElementById("waypoint-filter-toggle-all");
     const pickerEmpty = document.getElementById("waypoint-filter-empty");
     const pickerTitle = document.getElementById("waypoint-filter-title");
-    const savedStatus = document.getElementById("waypoint-save-status");
-    const saveOption = Array.from(action.options).find(o=>o.value==="export-online");
-    let generation=0, checking=false;
-    const stillHere=()=>document.getElementById("waypoint-select")===select;
-    const selected=()=>state.records.find(w=>w.id===select.value);
-    const requestSavedStatus=()=>{
-      generation++;
-      saveOption.disabled=true;saveOption.textContent="Save";
-      const w=selected();
-      if(!stillHere()||!section.open){savedStatus.textContent="";return;}
-      if(!w){savedStatus.textContent="";return;}
-      if(!globalThis.NavigationLibrary?.hasToken()){savedStatus.textContent="Set an access token to check saved status.";return;}
-      savedStatus.textContent="Checking saved copy…";
-      if(!checking)checkSelected();
-    };
-    async function checkSelected(){
-      const version=generation,w=selected();
-      const current=()=>stillHere()&&section.open&&generation===version&&select.value===w?.id;
-      if(!w||!current())return;
-      if(!canUseSavedRecords()){savedStatus.textContent="Saved records are busy. Reopen to check.";return;}
-      checking=true;
-      try{
-        const pendingCheck=checkWaypointSavedCopy(w,current);
-        refreshSavedRecordControls(false);
-        const result=await pendingCheck;
-        if(!result||!current())return;
-        savedStatus.textContent=result.label;
-        saveOption.textContent=result.saved?"Already saved":result.action==="replace"?"Update saved copy":"Save";
-        saveOption.disabled=!result.action||!canUseSavedRecords();
-      }catch(_){
-        if(current())savedStatus.textContent="Could not check saved copy. Reopen to retry.";
-      }finally{
-        checking=false;
-        // The transport has released its pending flag. Restore ALL online controls
-        // without requesting another status check (which would loop indefinitely).
-        refreshSavedRecordControls(false);
-        if(stillHere()&&section.open&&generation!==version&&selected()&&globalThis.NavigationLibrary?.hasToken())checkSelected();
-      }
-    }
-    globalThis.refreshWaypointInfoSavedStatus=()=>{if(stillHere())requestSavedStatus();};
-    section.ontoggle=requestSavedStatus;
-    select.onchange=requestSavedStatus;
     const autoShow = document.getElementById("waypoint-auto-show");
     if (autoShow) {
       autoShow.checked = W.autoShowEnabled(localStorage);
@@ -290,17 +246,6 @@
         }
       };
     }
-    const update = () => {
-      const chosen = select.value;
-      select.replaceChildren();
-      for (const w of state.records) select.add(new Option(w.name + " — " + W.categories[w.category].label, w.id));
-      if (state.records.some(w => w.id === chosen)) select.value = chosen;
-      select.disabled = !state.ok || !state.records.length;
-      for (const option of action.options) {
-        option.disabled = !state.ok || (["inspect", "move", "export-online"].includes(option.value) && !state.records.length) || (option.value==="export-online");
-      }
-      status.textContent = state.ok ? state.records.length + (state.records.length===1?" Loaded waypoint":" Loaded waypoints") : state.error;
-    };
     visibility.replaceChildren();
     const boxes = Object.entries(W.categories).sort(([,a],[,b])=>a.label.localeCompare(b.label,"en")).map(([key,cat]) => {
       const label = document.createElement("label");
@@ -362,19 +307,7 @@
       const current = W.readFilter(localStorage);
       applyVisibility(box.checked ? [...current,box.value] : current.filter(k => k !== box.value));
     };
-    action.onchange = () => {
-      const value = action.value; action.value = "";
-      if (value === "mark") {
-        const position = W.currentPosition(gpsLocateActive, gpsLastFix, gpsLastFixAt, Date.now(), GPS_FIX_STALE_MS);
-        if (!position) { status.textContent = "A current valid GPS fix is required"; return; }
-        edit(position);
-      } else if (value === "inspect") inspect(select.value);
-      else if(value==="move") moveWaypoint(select.value);
-      else if(value==="export-online" && !saveOption.disabled && canUseSavedRecords()){const r=W.read(localStorage).records.find(w=>w.id===select.value);if(r)saveNavigationOnline(onlineAdapter(),r,false,true);}
-    };
     document.getElementById("waypoint-online-manage").onclick=()=>{if(canUseSavedRecords())manageNavigationOnline(onlineAdapter());};
-    update();
-    requestSavedStatus();
   }
   // Leaflet contextmenu is used only for mouse input. Touch holds are tracked
   // separately and cancelled on motion, multiple fingers, zoom or drag.

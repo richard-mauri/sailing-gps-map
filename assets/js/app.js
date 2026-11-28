@@ -14,7 +14,7 @@ function gpsDialog(options) {
 const app = {
   version: "2.2.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.27.26.34"
+  build: "11.27.26.35"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -2174,7 +2174,7 @@ function defaultOnlineSave(){return !!globalThis.NavigationLibrary?.hasToken() &
 function canUseSavedRecords(){const api=globalThis.NavigationLibrary;return !!api?.hasToken() && !api.isPending();}
 function configureSaveAlso(input){input.disabled=!canUseSavedRecords();input.checked=!input.disabled && defaultOnlineSave();input.title=input.disabled?"Set an access token in Settings to save.":"";}
 // Refresh control availability independently of requesting another saved-copy check.
-function refreshSavedRecordControls(refreshWaypointStatus=true){
+function refreshSavedRecordControls(){
   const api=globalThis.NavigationLibrary,hasToken=!!api?.hasToken(),pending=!!api?.isPending(),enabled=hasToken&&!pending;
   const unavailable=hasToken?"Another saved-record operation is in progress.":"Set an access token in Settings first.";
   for(const id of ["track-online-manage","waypoint-online-manage","info-views-online-manage"]){
@@ -2190,7 +2190,6 @@ function refreshSavedRecordControls(refreshWaypointStatus=true){
   if(status)status.textContent=hasToken?"Access token set for this session":"No access token set";
   const preference=document.getElementById("default-online-save");if(preference){preference.disabled=!enabled;preference.checked=readDefaultOnlineSave();}
   const moving=document.querySelector(".waypoint-move-online input");if(moving){moving.disabled=!enabled;if(!enabled)moving.checked=false;}
-  if(refreshWaypointStatus)globalThis.refreshWaypointInfoSavedStatus?.();
 }
 
 // Library credentials are independent of all local navigation data.
@@ -2217,7 +2216,7 @@ function bindOnlineLibrarySettings() {
   });
   clear.addEventListener("click",()=>{api.signOut();redraw();});
   // Waypoint binding already requested its initial status; do not restart it.
-  refreshSavedRecordControls(false);
+  refreshSavedRecordControls();
 }
 
 // Info is the sole Saved Views interface; existing storage and navigation functions remain.
@@ -2746,24 +2745,13 @@ function showInfo() {
               </div>
             </dialog>
             <div class="info-control-group">
-              <label for="waypoint-select">Loaded waypoints</label>
-              <div id="waypoint-status" role="status"></div>
-              <select id="waypoint-select"></select>
-              <div id="waypoint-save-status" class="navigation-result" role="status" aria-live="polite"></div>
-              <select id="waypoint-action" aria-label="Waypoint actions">
-                <option value="">Waypoint actions</option>
-                <option value="mark">Create at current position</option>
-                <option value="inspect">Inspect / edit / remove</option>
-                <option value="move">Move</option>
-                <option value="export-online" disabled>Save</option>
-              </select>
               <button type="button" id="waypoint-online-manage">Browse saved waypoints</button>
-              <small>Right-click or hold the chart to add a pin.</small>
             </div>
             <div class="info-control-group">
               <button type="button" id="online-waypoint-open" class="gps-dialog-button" aria-haspopup="dialog">Browse online waypoints</button>
               <div id="online-waypoint-status" class="navigation-result" role="status" aria-live="polite"></div>
               <button type="button" id="online-waypoint-stop" hidden>Stop browsing</button>
+              <small>Right-click or hold the chart to create a waypoint. Tap a waypoint to inspect it.</small>
             </div>
             <dialog class="gps-suite-dialog info-picker-dialog" id="online-waypoint-dialog" aria-labelledby="online-waypoint-title">
               <div class="info-picker-layout">
