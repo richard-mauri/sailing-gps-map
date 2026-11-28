@@ -4,6 +4,8 @@ package main
 import (
 	"bytes"
 	"context"
+ "crypto/rand"
+ "encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -26,6 +28,8 @@ const (
 	previewAddr = "127.0.0.1:8765"
 	previewOrigin = "http://" + previewAddr
 	bodyCap = 512 * 1024
+ marineDigest = "830225558ed19e950e58d577db6fad41a46521c2f3023ee98b4d1c6c31f26fc3"
+ marineHeader = "X-POI-Local-Preview"
 )
 
 // Explicit, reviewed browser asset inventory; never serve the checkout directory.
@@ -122,6 +126,7 @@ type preview struct {
 	client *http.Client
 	childDone <-chan struct{}
 	slots chan struct{}
+ marineToken string
 }
 
 func (p *preview) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -184,7 +189,7 @@ func (p *preview) proxy(w http.ResponseWriter,r *http.Request) {
 	if err != nil { http.Error(w,"Invalid query",400); return }
 	// Construct a new request. Never forward cookies, authorization, Origin,
 	// Referer, forwarding headers, or any user-selected upstream address.
-	if v := r.Header.Get("If-None-Match"); v != "" && len(v) <= 1024 { req.Header.Set("If-None-Match",v) }
+	if p.marineToken!="" { req.Header.Set(marineHeader,p.marineToken) } else if v := r.Header.Get("If-None-Match"); v != "" && len(v) <= 1024 { req.Header.Set("If-None-Match",v) }
 	resp,err := p.client.Do(req)
 	if err != nil { http.Error(w,"Local provider unavailable",502); return }
 	defer resp.Body.Close()
@@ -207,7 +212,7 @@ func (p *preview) proxy(w http.ResponseWriter,r *http.Request) {
 		w.Header().Set("Content-Type",want+"; charset=utf-8")
 	}
 	for _, h:=range []string{"Cache-Control","ETag","Retry-After"} {
-		if v:=resp.Header.Get(h);v!="" { w.Header().Set(h,v) }
+		if p.marineToken!="" && (h=="Cache-Control"||h=="ETag"){continue};if v:=resp.Header.Get(h);v!="" { w.Header().Set(h,v) }
 	}
 	w.WriteHeader(resp.StatusCode)
 	if resp.StatusCode!=304 { _,_=w.Write(b) }
@@ -218,12 +223,14 @@ func (p *preview) proxy(w http.ResponseWriter,r *http.Request) {
 func validWebsiteDigest(v string) bool {
  if len(v)!=64{return false};for _,c:=range v{if !strings.ContainsRune("0123456789abcdef",c){return false}};return true
 }
-func run(ctx context.Context, root, binary, generation, websiteDigest string) error {
+func run(ctx context.Context, root, binary, generation, websiteDigest, marineAsset string) error {
  if websiteDigest!=""&&!validWebsiteDigest(websiteDigest){return errors.New("invalid reviewed website SHA-256")}
 	assets,err:=loadAssets(root,staticFiles)
 	if err!=nil{return err}
 	binary,err=filepath.Abs(binary);if err!=nil{return err}
 	generation,err=filepath.Abs(generation);if err!=nil{return err}
+ marineToken:=""
+ if marineAsset!=""{marineAsset,err=filepath.Abs(marineAsset);if err!=nil{return err};var secret [32]byte;if _,err=rand.Read(secret[:]);err!=nil{return err};marineToken=hex.EncodeToString(secret[:])}
 	info,err:=os.Stat(binary);if err!=nil||!info.Mode().IsRegular(){return errors.New("fresh provider binary required")}
 	info,err=os.Stat(generation);if err!=nil||!info.IsDir(){return errors.New("reviewed generation directory required")}
 	lsof,err:=exec.LookPath("lsof");if err!=nil{return errors.New("lsof required for exact child ownership verification")}
@@ -244,7 +251,8 @@ func run(ctx context.Context, root, binary, generation, websiteDigest string) er
 	cmd.Env=[]string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin","HOME="+scratch,"TMPDIR="+scratch,
 		"SAILING_ACTIVITY_TEST_LISTEN="+addr,"SAILING_ACTIVITY_URL=","HOMEPAGE_ACTIVITY_KEY_SAILING=",
 		"SAILING_STREET_TILE_UPSTREAM=disabled-for-loopback-test","SAILING_NAUTICAL_TILE_DIR="+filepath.Join(scratch,"no-chart-cache"),
-		"SAILING_POI_GENERATION="+generation,"SAILING_POI_WEBSITES_SHA256="+websiteDigest}
+		"SAILING_POI_GENERATION="+generation,"SAILING_POI_WEBSITES_SHA256="+websiteDigest,
+ "SAILING_POI_MARINE_PREVIEW_ASSET="+marineAsset,"SAILING_POI_MARINE_PREVIEW_TOKEN="+marineToken}
 	cmd.Stdout=log;cmd.Stderr=log
 	if err=cmd.Start();err!=nil{return err}
 	done:=make(chan struct{})
@@ -276,14 +284,17 @@ func run(ctx context.Context, root, binary, generation, websiteDigest string) er
 	}
 	if !owned {return errors.New("verified loopback readiness not established")}
 	select{case <-done:return errors.New("disposable provider stopped");default:}
-	resp,err:=client.Get(base+"/api/poi/status")
+	req,err:=http.NewRequestWithContext(ctx,http.MethodGet,base+"/api/poi/status",nil);if err!=nil{return err};if marineToken!=""{req.Header.Set(marineHeader,marineToken)}
+ resp,err:=client.Do(req)
 	if err!=nil{return errors.New("local dataset status unavailable")}
 	b,err:=io.ReadAll(io.LimitReader(resp.Body,bodyCap+1));resp.Body.Close()
 	var status struct{Version int `json:"version"`;Available bool `json:"available"`;DatasetVersion string `json:"dataset_version"`;Counts map[string]int `json:"category_counts"`}
-	if err!=nil||len(b)>bodyCap||resp.StatusCode!=200||json.Unmarshal(b,&status)!=nil||status.Version!=1||!status.Available||status.DatasetVersion==""||len(status.Counts)!=7{return errors.New("reviewed dataset not available")}
-	n:=0;for _,v:=range status.Counts{n+=v};if n!=199475{return errors.New("reviewed dataset count mismatch")}
- if websiteDigest!=""&&!strings.HasSuffix(status.DatasetVersion,"-web-"+websiteDigest){return errors.New("reviewed website enrichment not available")}
-	p:=&preview{assets:assets,base:base,client:client,childDone:done,slots:make(chan struct{},4)}
+	if err!=nil||len(b)>bodyCap||resp.StatusCode!=200||json.Unmarshal(b,&status)!=nil||status.Version!=1||!status.Available||status.DatasetVersion==""{return errors.New("reviewed dataset not available")}
+	n:=0;for _,v:=range status.Counts{n+=v}
+ if marineAsset!="" {if n!=199940||len(status.Counts)!=10||status.Counts["marina"]!=234||status.Counts["boat_ramp"]!=151||status.Counts["marine_fuel"]!=80||!strings.HasSuffix(status.DatasetVersion,"-marine-"+marineDigest){return errors.New("reviewed regional marine layer not available")}}else if n!=199475||len(status.Counts)!=7{return errors.New("reviewed dataset count mismatch")}
+ version:=strings.TrimSuffix(status.DatasetVersion,"-marine-"+marineDigest)
+ if websiteDigest!=""&&!strings.HasSuffix(version,"-web-"+websiteDigest){return errors.New("reviewed website enrichment not available")}
+	p:=&preview{assets:assets,base:base,client:client,childDone:done,slots:make(chan struct{},4),marineToken:marineToken}
 	server:=&http.Server{Handler:p,ReadHeaderTimeout:3*time.Second,ReadTimeout:5*time.Second,WriteTimeout:8*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:8192}
 	served:=make(chan error,1)
 	go func(){served<-server.Serve(listener)}()
@@ -300,9 +311,10 @@ func main() {
 	binary:=flag.String("provider-binary","","freshly built SailingGo executable")
 	generation:=flag.String("generation","","reviewed immutable generation directory")
 	websiteDigest:=flag.String("website-sha256","","explicitly reviewed optional local website index SHA-256")
-	flag.Parse()
+	marineAsset:=flag.String("marine-preview-asset","","local-only reviewed curated marine asset")
+ flag.Parse()
 	if *binary==""||*generation==""||flag.NArg()!=0 {flag.Usage();os.Exit(2)}
 	ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
 	defer stop()
-	if err:=run(ctx,".",*binary,*generation,*websiteDigest);err!=nil {fmt.Fprintln(os.Stderr,"Preview:",err);os.Exit(1)}
+	if err:=run(ctx,".",*binary,*generation,*websiteDigest,*marineAsset);err!=nil {fmt.Fprintln(os.Stderr,"Preview:",err);os.Exit(1)}
 }

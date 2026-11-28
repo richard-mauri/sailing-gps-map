@@ -74,9 +74,10 @@
     done.disabled=!s.meta?.available||draft.length===0||draft.length>4;
     if(s.meta?.available)status.textContent=draft.length+" of 4 selected";
   }
+  const hasMarine=s=>location.origin===P.LOOPBACK&&s.meta?.sources?.some(v=>v.name==="California State Parks/DBW");
   function sync(s){
     render(s);
-    if(badgeNode){badgeNode.hidden=!s.enabled;badgeStatus.textContent=describe(s);badgeLink.hidden=visibleRecords.size===0;}
+    if(badgeNode){badgeNode.hidden=!s.enabled;badgeStatus.textContent=describe(s);badgeLink.hidden=visibleRecords.size===0;badgeLink.textContent=hasMarine(s)?"Overture · Foursquare · AllThePlaces · © OpenStreetMap contributors · DBW":"Overture Maps · Foursquare · AllThePlaces";}
     const infoStatus=document.getElementById("online-waypoint-status"),stop=document.getElementById("online-waypoint-stop");
     if(infoStatus)infoStatus.textContent=s.enabled?describe(s):"";
     if(stop)stop.hidden=!s.enabled;
@@ -104,5 +105,6 @@
   window.addEventListener("offline",()=>controller.offline());
   window.addEventListener("online",()=>controller.reconnected());
   window.addEventListener("gps-loaded-waypoints-changed",()=>sync(controller.snapshot()));
+  globalThis.hasLocalMarinePOI=()=>!!hasMarine(controller.snapshot());
   globalThis.bindOnlineWaypointInfo=bind;
 })();

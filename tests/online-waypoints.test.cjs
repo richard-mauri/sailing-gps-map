@@ -177,3 +177,16 @@ test("personal waypoint filter changes dispatch the shared redraw event",()=>{
  assert.match(source,/window\.dispatchEvent\(new Event\("gps-loaded-waypoints-changed"\)\)/);
  assert.match(source,/filter = result\.filter; refresh\(\); return true;/);
 });
+
+
+test("regional marine metadata and native records coexist with terrestrial categories",()=>{
+ const marineSource={name:"California State Parks/DBW",release:"2026-09-25",license:"Redistribution not cleared",attribution:"Local study only",url:"https://dbw.parks.ca.gov/ConditionsOfUse"};
+ const version="2026-11-18.0-ca-terrestrial-v1-"+"a".repeat(64)+"-web-"+"b".repeat(64)+"-marine-"+"c".repeat(64);
+ const status={...s,dataset_version:version,category_counts:{coffee:2,marina:234,boat_ramp:151,marine_fuel:80},sources:[source,marineSource]};
+ const cats={...c,dataset_version:version,categories:Object.fromEntries(Object.entries(c.categories).map(([k,v])=>[k,{...v,available:status.category_counts[k]>0}]))};
+ const meta=P.metadata(status,cats),query=P.query(bbox,["marina","coffee"]);
+ assert.ok(meta.keys.includes("marina"));assert.ok(!meta.keys.includes("pumpout"));
+ const marine={...w,id:"poi-marine-"+"a".repeat(64),category:"marina",name:"Marina",created:"2026-09-25T00:00:00Z"};
+ const result=P.result({...envelope,dataset_version:version,categories:query.categories,sources:status.sources,records:[{provider_categories:["marina"],waypoint:marine,website:"https://vendor.com"},{provider_categories:["coffee"],waypoint:w}]},meta,query,W);
+ assert.equal(result.records[0].category,"marina");assert.equal(result.records[0].website,"https://vendor.com");assert.equal(result.records[1].category,"coffee");
+});
