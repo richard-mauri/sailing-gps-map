@@ -103,17 +103,6 @@
       throw e.code?e:failure("invalid");
     }finally{reader.releaseLock();}
   }
-  function loadOne(W,storage,record){
-    if(!W.valid(record))return {ok:false,error:"Invalid waypoint"};
-    const before=W.read(storage);
-    if(!before.ok)return {ok:false,error:before.error};
-    if(before.records.some(w=>w.id===record.id||W.duplicateKey(w)===W.duplicateKey(record)))return {ok:false,error:"Waypoint already loaded"};
-    if(before.records.length>=W.LIMIT)return {ok:false,error:"Waypoint collection is full"};
-    const saved=W.merge(storage,before,[record]);
-    if(!saved.ok||saved.imported!==1)return {ok:false,error:saved.error||"Waypoint could not be loaded"};
-    const visible=W.revealNewCategory(storage,record.category);
-    return {ok:true,visibilityFailed:!visible.ok};
-  }
   // All metadata and bbox work is serialized. A newer intent cancels the
   // current fetch and invalidates its result even if the transport ignores abort.
   function create({W,fetcher,origin,online=()=>true,now=Date.now,schedule=setTimeout,cancel=clearTimeout,changed=()=>{}}){
@@ -206,5 +195,5 @@
     function reconnected(){if(enabled||code==="offline"){code="retry";notify();}}
     return {snapshot,refresh,openBrowse,show,moving,moved,stop,offline,reconnected,attribution:base+PATH+"attribution"};
   }
-  return {PRODUCTION,LOOPBACK,KEYS,MAX_BYTES,LIMIT,viewport,query,metadata,result,getJSON,loadOne,create,endpoint};
+  return {PRODUCTION,LOOPBACK,KEYS,MAX_BYTES,LIMIT,viewport,query,metadata,result,getJSON,create,endpoint};
 });

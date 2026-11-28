@@ -15,7 +15,7 @@
   badge.onAdd=()=>{
     badgeNode=node("div");badgeNode.className="online-waypoint-badge";badgeNode.hidden=true;
     badgeStatus=node("div");badgeStatus.setAttribute("role","status");
-    badgeLink=node("a","Data sources & licenses");badgeLink.href=controller.attribution;badgeLink.target="_blank";badgeLink.rel="noopener noreferrer";
+    badgeLink=node("button","Overture Maps · Foursquare · AllThePlaces");badgeLink.type="button";badgeLink.className="online-waypoint-credit";badgeLink.title="Open Source Credits";badgeLink.onclick=()=>showCredits();
     badgeNode.append(badgeStatus,badgeLink);
     L.DomEvent.disableClickPropagation(badgeNode);L.DomEvent.disableScrollPropagation(badgeNode);
     return badgeNode;
@@ -26,24 +26,15 @@
     return s.code==="ready"?count+" online waypoint"+(count===1?"":"s"):
       (s.code==="truncated"||s.code==="partial")?count+" shown. "+messages[s.code]:messages[s.code]||"";
   }
-  function inspect(w,marker){
+  function inspect(w){
+    // Inspection is read-only and centered. A map popup auto-pan would
+    // invalidate the viewport and discard its own marker during movement.
+    if(!controller.snapshot().records.includes(w))return;
     const wrap=node("div");wrap.className="online-waypoint-detail";
-    wrap.append(node("strong",w.name),node("div",W.categories[w.category].label),node("div",w.lat.toFixed(6)+", "+w.lon.toFixed(6)),node("p",w.notes),node("p","Location, access and hours are unverified. Not for navigation."));
-    const a=node("a","Data sources & licenses");a.href=controller.attribution;a.target="_blank";a.rel="noopener noreferrer";wrap.append(a);
-    const button=node("button","Load waypoint");button.type="button";button.className="gps-dialog-button";
-    const status=node("div");status.setAttribute("role","status");
-    const before=W.read(localStorage);
-    if(!before.ok||before.records.some(x=>x.id===w.id||W.duplicateKey(x)===W.duplicateKey(w))){button.disabled=true;status.textContent=before.ok?"Already loaded":before.error;}
-    button.onclick=()=>{
-      // Stale popup or viewport must never import a superseded result.
-      if(!controller.snapshot().records.includes(w)){status.textContent="Waypoint is no longer in the current results.";button.disabled=true;return;}
-      const outcome=P.loadOne(W,localStorage,w);
-      if(!outcome.ok){status.textContent=outcome.error;return;}
-      marker.closePopup();globalThis.refreshLoadedWaypoints?.();
-      if(outcome.visibilityFailed)gpsDialog({icon:"warning",title:"Online waypoints",text:"Waypoint loaded, but category visibility could not be saved."});
-    };
-    wrap.append(button,status);
-    marker.bindPopup(wrap,{autoPan:false,maxWidth:260}).openPopup();
+    wrap.append(node("div",W.categories[w.category].label),
+      node("div",w.lat.toFixed(6)+", "+w.lon.toFixed(6)),
+      node("p","Location, access and hours are unverified. Not for navigation."));
+    gpsDialog({titleText:w.name,html:wrap,confirmButtonText:"Close"});
   }
   function render(s){
     group.clearLayers();
@@ -54,7 +45,7 @@
       const c=W.categories[w.category];
       const icon=L.divIcon({className:"gps-waypoint-icon online-waypoint-icon",html:'<span style="background:'+c.color+'">'+c.icon+'</span>',iconSize:[26,26],iconAnchor:[13,13]});
       const marker=L.marker([w.lat,w.lon],{pane:"onlineWaypointPane",icon,title:w.name,alt:w.name,bubblingMouseEvents:false,rotation:0,rotateWithView:false});
-      marker.on("click",()=>inspect(w,marker));marker.addTo(group);
+      marker.on("click",()=>inspect(w));marker.addTo(group);
     }
   }
   function drawPicker(s){
@@ -81,7 +72,7 @@
   }
   function sync(s){
     render(s);
-    if(badgeNode){badgeNode.hidden=!s.enabled;badgeStatus.textContent=describe(s);badgeLink.hidden=!s.meta?.available;}
+    if(badgeNode){badgeNode.hidden=!s.enabled;badgeStatus.textContent=describe(s);badgeLink.hidden=s.records.length===0;}
     const infoStatus=document.getElementById("online-waypoint-status"),stop=document.getElementById("online-waypoint-stop");
     if(infoStatus)infoStatus.textContent=s.enabled?describe(s):"";
     if(stop)stop.hidden=!s.enabled;

@@ -35,16 +35,9 @@ test("credentialless bounded GET, media type, errors, body cap",async()=>{
   await assert.rejects(()=>P.getJSON(async()=>new Response("{}",{headers:{"Content-Type":"text/html"}}),P.PRODUCTION,"status",signal),e=>e.code==="invalid");
   await assert.rejects(()=>P.getJSON(async()=>new Response("",{status:429,headers:{"Retry-After":"3"}}),P.PRODUCTION,"status",signal),e=>e.code==="limited"&&e.retry===3000);
 });
-function store(){const v=new Map();return {getItem:k=>v.get(k)??null,setItem:(k,x)=>v.set(k,x)};}
-test("explicit single local load retains native schema; duplicate and failed write preserve records",()=>{
-  const storage=store();
-  assert.equal(P.loadOne(W,storage,w).ok,true);assert.deepEqual(W.read(storage).records,[w]);
-  assert.equal(P.loadOne(W,storage,w).ok,false);
-  assert.equal(P.loadOne(W,storage,{...w,id:"other"}).ok,false);
-  const before=storage.getItem(W.KEY);storage.setItem=()=>{throw Error("blocked");};
-  assert.equal(P.loadOne(W,storage,{...w,id:"other",name:"different"}).ok,false);assert.equal(storage.getItem(W.KEY),before);
-  const full=store();full.setItem(W.KEY,JSON.stringify({version:1,records:Array.from({length:W.LIMIT},(_,i)=>({...w,id:"id-"+i,name:"n-"+i}))}));
-  assert.equal(P.loadOne(W,full,w).ok,false);assert.equal(W.read(full).records.length,W.LIMIT);
+test("online discovery has no local import operation",()=>{
+  assert.equal(P.loadOne,undefined);
+  assert.deepEqual(P.result(envelope,m,q,W).records,[w]);
 });
 const flush=async()=>{for(let i=0;i<12;i++)await new Promise(resolve=>setImmediate(resolve));};
 function clock(){
@@ -118,4 +111,33 @@ test("online waypoint UI has no dedicated Retry controls",()=>{
     assert.doesNotMatch(source,/online-waypoint-(?:picker-)?retry/);
   }
   assert.match(fs.readFileSync(path.join(__dirname,"../assets/js/online-waypoints-ui.js"),"utf8"),/controller\.openBrowse\(\)/);
+});
+
+test("online category markers inspect read-only without pan, storage writes or repeated credits",()=>{
+  const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+  const source=fs.readFileSync(path.join(__dirname,"../assets/js/online-waypoints-ui.js"),"utf8");
+  const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+  function element(tag){return {tag,children:[],append(...nodes){this.children.push(...nodes);},setAttribute(){}};}
+  const markers=[],dialogs=[],layers={clearLayers(){markers.length=0;},addTo(){return this;}};
+  let changed,credits=0,reads=0,badgeNode;
+  const snapshot={enabled:true,records:[w],code:"ready",meta:m,selected:["coffee"]};
+  const mockW={...W,read(){reads++;return {ok:true,records:[]};}};
+  const mockP={...P,create(options){changed=options.changed;return {snapshot:()=>snapshot};}};
+  const map={createPane:()=>({style:{}}),on(){},panBy(){assert.fail("inspection moved map");}};
+  const L={layerGroup:()=>layers,control:()=>({addTo(){badgeNode=this.onAdd();}}),DomEvent:{disableClickPropagation(){},disableScrollPropagation(){}},divIcon:x=>x,
+    marker:(coords,options)=>({on(event,fn){assert.equal(event,"click");this.click=fn;},addTo(){markers.push(this);},bindPopup(){assert.fail("edge-clipped map popup");}})};
+  const sandbox={GpsWaypoints:mockW,GpsOnlineWaypoints:mockP,map,L,document:{createElement:element,getElementById:()=>null},localStorage:{setItem(){assert.fail("online browsing mutated storage");}},
+    location:{origin:P.LOOPBACK},navigator:{onLine:true},window:{addEventListener(){}},gpsDialog:o=>dialogs.push(o),showCredits:()=>credits++};
+  vm.runInNewContext(source,sandbox);changed(snapshot);
+  assert.equal(markers.length,1);assert.equal(reads,1);markers[0].click();
+  assert.equal(dialogs.length,1);assert.equal(dialogs[0].titleText,w.name);
+  assert.equal(dialogs[0].confirmButtonText,"Close");assert.equal(dialogs[0].html.children.length,3);
+  assert.equal(dialogs[0].html.children.filter(n=>n.tag==="p").length,1);
+  assert.ok(dialogs[0].html.children.every(n=>n.tag!=="a"&&n.tag!=="button"));
+  assert.equal(reads,1);assert.equal(badgeNode.children[1].textContent,"Overture Maps · Foursquare · AllThePlaces");
+  badgeNode.children[1].onclick();assert.equal(credits,1);
+  changed({...snapshot,records:[]});assert.equal(markers.length,0);assert.equal(badgeNode.children[1].hidden,true);
+  assert.doesNotMatch(source,/Load waypoint|loadOne\(|\.merge\(|revealNewCategory\(/);
+  assert.match(app,/id="online-poi-full-notice"/);
+  assert.match(app,/GpsOnlineWaypoints\.endpoint\(location\.origin\)\+"\/api\/poi\/attribution"/);
 });
