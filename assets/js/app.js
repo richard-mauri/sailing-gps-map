@@ -11,10 +11,48 @@ function gpsDialog(options) {
     denyButton:classes("gps-dialog-button",denyDestructive?"gps-dialog-danger":"",custom.denyButton)
   }});
 }
+// Both loaded waypoint sources use the same inspection layout. Source POIs
+// are read-only, even if a dialog result is programmatically confirmed.
+function waypointInspectionOptions(w,categoryLabel,{readOnly=false,website=null,onMove,configureSave}={}){
+  return {
+    titleText:w.name,
+    html:'<div class="waypoint-editor"><p id="wp-detail"></p><p id="wp-created" hidden></p><p id="wp-description" hidden></p><p id="wp-website" hidden></p>' +
+      '<button type="button" class="gps-dialog-button" id="wp-move"'+(readOnly?' disabled':'')+'>Move</button>' +
+      '<button type="button" class="gps-dialog-button" id="wp-save" disabled>Save</button><p id="wp-save-status" role="status" aria-live="polite"></p></div>',
+    showCancelButton:true,showDenyButton:true,showCloseButton:true,
+    confirmButtonText:"Edit",denyButtonText:"Remove",cancelButtonText:"Close",
+    focusConfirm:!readOnly,focusCancel:readOnly,
+    ...(readOnly?{preConfirm:()=>false,preDeny:()=>false}:{}),
+    didOpen:()=>{
+      const popup=Swal.getPopup();
+      popup.querySelector("#wp-detail").textContent=categoryLabel+" · "+w.lat.toFixed(6)+", "+w.lon.toFixed(6);
+      if(readOnly){
+        Swal.getConfirmButton().disabled=true;
+        Swal.getDenyButton().disabled=true;
+        popup.querySelector("#wp-move").disabled=true;
+        popup.querySelector("#wp-save").disabled=true;
+        popup.querySelector("#wp-save-status").textContent="Online waypoint — read-only.";
+        if(website){
+          const row=popup.querySelector("#wp-website"),link=document.createElement("a");
+          link.textContent=website;link.href=website;link.target="_blank";
+          link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";link.className="online-waypoint-website";
+          row.append(link);row.hidden=false;
+        }
+        return;
+      }
+      const created=popup.querySelector("#wp-created"),description=popup.querySelector("#wp-description");
+      created.textContent="Created: "+w.created;created.hidden=false;
+      description.textContent=w.notes;description.hidden=false;
+      popup.querySelector("#wp-move").onclick=onMove;
+      configureSave(popup,w);
+    }
+  };
+}
+
 const app = {
   version: "2.2.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.27.26.35"
+  build: "11.27.26.36"
 }
 
 function appBuildSuffix(build=app.build) {

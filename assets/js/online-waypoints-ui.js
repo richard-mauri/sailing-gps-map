@@ -32,12 +32,9 @@
     // Inspection is read-only and centered. A map popup auto-pan would
     // invalidate the viewport and discard its own marker during movement.
     if(!visibleRecords.has(w)||!controller.snapshot().records.includes(w))return;
-    const wrap=node("div");wrap.className="online-waypoint-detail";
-    wrap.append(node("div",W.categories[w.category].label),
-      node("div",w.lat.toFixed(6)+", "+w.lon.toFixed(6)));
-    const url=P.website(w.website);
-    if(url){const a=node("a",url);a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.referrerPolicy="no-referrer";a.className="online-waypoint-website";wrap.append(a);}
-    gpsDialog({titleText:w.name,html:wrap,confirmButtonText:"Close"});
+    gpsDialog(waypointInspectionOptions(w,W.categories[w.category].label,{
+      readOnly:true,website:P.website(w.website)
+    }));
   }
   function render(s){
     group.clearLayers();visibleRecords.clear();

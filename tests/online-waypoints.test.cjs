@@ -119,6 +119,7 @@ test("online category markers inspect read-only without pan, storage writes or r
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   function element(tag){return {tag,children:[],append(...nodes){this.children.push(...nodes);},setAttribute(){}};}
   const markers=[],dialogs=[],layers={clearLayers(){markers.length=0;},addTo(){return this;}};
+  let popup,confirm,deny;const controlIDs=["#wp-detail","#wp-created","#wp-description","#wp-website","#wp-move","#wp-save","#wp-save-status"];
   let changed,credits=0,reads=0,badgeNode,filter=["coffee"],loaded=[];
   const events={};
   const snapshot={enabled:true,records:[w],code:"ready",meta:m,selected:["coffee"]};
@@ -128,17 +129,19 @@ test("online category markers inspect read-only without pan, storage writes or r
   const L={layerGroup:()=>layers,control:()=>({addTo(){badgeNode=this.onAdd();}}),DomEvent:{disableClickPropagation(){},disableScrollPropagation(){}},divIcon:x=>x,
     marker:(coords,options)=>({on(event,fn){assert.equal(event,"click");this.click=fn;},addTo(){markers.push(this);},bindPopup(){assert.fail("edge-clipped map popup");}})};
   const sandbox={GpsWaypoints:mockW,GpsOnlineWaypoints:mockP,map,L,document:{createElement:element,getElementById:()=>null},localStorage:{setItem(){assert.fail("online browsing mutated storage");}},
-    location:{origin:P.LOOPBACK},navigator:{onLine:true},window:{addEventListener(name,fn){events[name]=fn;}},gpsDialog:o=>dialogs.push(o),showCredits:()=>credits++};
-  vm.runInNewContext(source,sandbox);changed(snapshot);
+    location:{origin:P.LOOPBACK},navigator:{onLine:true},window:{addEventListener(name,fn){events[name]=fn;}},Swal:{getPopup:()=>popup,getConfirmButton:()=>confirm,getDenyButton:()=>deny},gpsDialog:o=>{const nodes=Object.fromEntries(controlIDs.map(k=>[k,{...element(k),hidden:true}]));popup={querySelector:k=>nodes[k]};confirm={};deny={};o.didOpen();dialogs.push({options:o,nodes,confirm,deny});},showCredits:()=>credits++};
+  vm.runInNewContext(app.slice(app.indexOf("function waypointInspectionOptions("),app.indexOf("const app ="))+source,sandbox);changed(snapshot);
   assert.equal(markers.length,1);assert.equal(reads,1);markers[0].click();
-  assert.equal(dialogs.length,1);assert.equal(dialogs[0].titleText,w.name);
-  assert.equal(dialogs[0].confirmButtonText,"Close");assert.equal(dialogs[0].html.children.length,2);
-  assert.equal(dialogs[0].html.children.filter(n=>n.tag==="p").length,0);
-  assert.ok(dialogs[0].html.children.every(n=>n.tag!=="a"&&n.tag!=="button"));
+  assert.equal(dialogs.length,1);const first=dialogs[0];assert.equal(first.options.titleText,w.name);
+  assert.equal(first.options.confirmButtonText,"Edit");assert.equal(first.options.denyButtonText,"Remove");assert.equal(first.options.cancelButtonText,"Close");assert.equal(first.options.focusCancel,true);
+  assert.equal(first.confirm.disabled,true);assert.equal(first.deny.disabled,true);assert.equal(first.nodes["#wp-move"].disabled,true);assert.equal(first.nodes["#wp-save"].disabled,true);
+  assert.equal(first.nodes["#wp-move"].onclick,undefined);assert.equal(first.nodes["#wp-save"].onclick,undefined);
+  assert.equal(first.options.preConfirm(),false);assert.equal(first.options.preDeny(),false);
+  assert.equal(first.nodes["#wp-created"].hidden,true);assert.equal(first.nodes["#wp-description"].hidden,true);assert.equal(first.nodes["#wp-website"].hidden,true);assert.equal(first.nodes["#wp-website"].children.length,0);
   assert.equal(reads,1);assert.equal(badgeNode.children[1].textContent,"Overture Maps · Foursquare · AllThePlaces");
   badgeNode.children[1].onclick();assert.equal(credits,1);
   snapshot.records=[{...w,website:"https://vendor.com/path"}];changed(snapshot);markers[0].click();
-  const link=dialogs[1].html.children[2];assert.equal(link.tag,"a");assert.equal(link.href,"https://vendor.com/path");assert.equal(link.rel,"noopener noreferrer");assert.equal(link.referrerPolicy,"no-referrer");
+  const link=dialogs[1].nodes["#wp-website"].children[0];assert.equal(dialogs[1].nodes["#wp-website"].hidden,false);assert.equal(link.tag,"a");assert.equal(link.href,"https://vendor.com/path");assert.equal(link.rel,"noopener noreferrer");assert.equal(link.referrerPolicy,"no-referrer");
   const staleClick=markers[0].click;
   snapshot.records.push({...w,id:"poi-ovt-b",name:"Fuel station",category:"fuel"});snapshot.selected=["coffee","fuel"];changed(snapshot);
   assert.equal(markers.length,1);assert.equal(badgeNode.children[0].textContent,"1 of 2 online waypoints shown");

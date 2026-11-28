@@ -157,22 +157,10 @@
     const before = state;
     const w = before.records.find(item => item.id === id);
     if (!w) return report("Waypoint no longer exists");
-    const result = await gpsDialog({
-      titleText: w.name,
-      html: '<div class="waypoint-editor"><p id="wp-detail"></p><p id="wp-created"></p><p id="wp-description"></p>' +
-        '<button type="button" class="gps-dialog-button" id="wp-move">Move</button>' +
-        '<button type="button" class="gps-dialog-button" id="wp-save" disabled>Save</button><p id="wp-save-status" role="status" aria-live="polite"></p></div>',
-      showCancelButton: true, showDenyButton: true, showCloseButton: true,
-      confirmButtonText: "Edit", denyButtonText: "Remove", cancelButtonText: "Close",
-      didOpen: () => {
-        const popup = Swal.getPopup();
-        popup.querySelector("#wp-detail").textContent = W.categories[w.category].label + " · " + w.lat.toFixed(6) + ", " + w.lon.toFixed(6);
-        popup.querySelector("#wp-created").textContent = "Created: " + w.created;
-        popup.querySelector("#wp-description").textContent = w.notes;
-        popup.querySelector("#wp-move").onclick = () => {Swal.close();moveWaypoint(w.id);};
-        configureInspectionSave(popup,w);
-      }
-    });
+    const result = await gpsDialog(waypointInspectionOptions(w,W.categories[w.category].label,{
+      onMove:()=>{Swal.close();moveWaypoint(w.id);},
+      configureSave:configureInspectionSave
+    }));
     if (result.isConfirmed) return edit(null, id);
     if (result.isDenied) {
       await deleteLocalWithOnline(onlineAdapter(),w,before,{title:"Remove loaded waypoint?",text:w.name});

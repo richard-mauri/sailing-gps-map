@@ -109,7 +109,7 @@ test("UI and offline wiring preserve separate online navigation controls", () =>
   assert.match(ui,/map\.on\("contextmenu"/);assert.match(ui,/edit\(\{lat: event\.latlng\.lat/);
   assert.match(ui,/marker\.on\("click", \(\) => inspect\(w\.id\)\)/);
   assert.doesNotMatch(app,/id="waypoint-(?:select|action|status|save-status)"/);
-  assert.match(ui,/textContent = w\.notes/);
+  assert.match(app,/description\.textContent=w\.notes/);
   assert.ok(html.indexOf("assets/js/waypoints.js")<html.indexOf("assets/js/app.js"));
   assert.ok(html.indexOf("assets/js/app.js")<html.indexOf("assets/js/waypoints-ui.js"));
   for(const p of ["assets/js/waypoints.js","assets/js/waypoints-ui.js"]) assert.ok(sw.includes(p));
@@ -309,13 +309,13 @@ test("waypoint inspection offers explicit Save only for a verifiable unsaved or 
  list=[];failed=true;await run();assert.equal(button.disabled,true);assert.match(status.textContent,/Could not check/);
  failed=false;pending=true;await run();assert.equal(button.disabled,true);
  pending=false;const task=run();active=null;await task;assert.equal(button.disabled,true);assert.equal(saves.length,1);
- assert.match(ui,/class="gps-dialog-button" id="wp-save" disabled>Save/);assert.match(ui,/configureInspectionSave\(popup,w\)/);
+ const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");assert.match(app,/class="gps-dialog-button" id="wp-save" disabled>Save/);assert.match(ui,/configureSave:configureInspectionSave/);
 });
 
 test("inspection Move and Save use canonical neutral, hover, focus and disabled styling",()=>{
  const ui=fs.readFileSync(path.join(__dirname,"../assets/js/waypoints-ui.js"),"utf8");
  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
- for(const id of ["wp-move","wp-save"])assert.ok(ui.includes('class="gps-dialog-button" id="'+id+'"'));
+ const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");for(const id of ["wp-move","wp-save"])assert.ok(app.includes('class="gps-dialog-button" id="'+id+'"'));
  assert.match(css,/\.gps-suite-dialog \.gps-dialog-button,\s*\.gps-suite-dialog \.waypoint-editor button\s*\{[^}]*background:var\(--suite-surface\); color:var\(--suite-text\)/);
  assert.match(css,/\.gps-suite-dialog \.gps-dialog-button:not\(:disabled\):hover,\s*\.gps-suite-dialog \.waypoint-editor button:not\(:disabled\):hover\s*\{[^}]*color:var\(--suite-accent\);border-color:var\(--suite-accent\)/);
  assert.match(css,/\.gps-suite-dialog \.gps-dialog-button:disabled,\s*\.gps-suite-dialog \.waypoint-editor button:disabled,[^{]*\{[^}]*opacity:1; color:var\(--suite-disabled-text\); background:var\(--suite-disabled-bg\);[^}]*border-color:var\(--suite-disabled-line\);[^}]*cursor:not-allowed/);
@@ -358,7 +358,8 @@ test("chart inspection handles edit, move, remove and close directly",async()=>{
  const popup={querySelector:k=>nodes[k]};
  let response={isConfirmed:true};
  const ctx={W,state:W.read(s),moving:null,reload(){ctx.state=W.read(s);},report:m=>assert.fail(m),Swal:{getPopup:()=>popup,close(){calls.push("close");}},gpsDialog:async options=>{assert.equal(options.titleText,w.name);assert.equal(options.confirmButtonText,"Edit");assert.equal(options.denyButtonText,"Remove");assert.equal(options.cancelButtonText,"Close");options.didOpen();return response;},configureInspectionSave:(_,r)=>calls.push(["save-check",r.id]),edit:(_,id)=>calls.push(["edit",id]),moveWaypoint:id=>calls.push(["move",id]),onlineAdapter:()=>({}),deleteLocalWithOnline:async(_,r,before)=>{assert.equal(before.records.length,1);calls.push(["remove",r.id]);}};
- vm.runInNewContext(ui.slice(ui.indexOf("  async function inspect("),ui.indexOf("  async function saveWaypointMove("))+";globalThis.run=inspect;",ctx);
+ const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+ vm.runInNewContext(app.slice(app.indexOf("function waypointInspectionOptions("),app.indexOf("const app ="))+ui.slice(ui.indexOf("  async function inspect("),ui.indexOf("  async function saveWaypointMove("))+";globalThis.run=inspect;",ctx);
  await ctx.run(w.id);assert.deepEqual(calls,[["save-check",w.id],["edit",w.id]]);
  response={};await ctx.run(w.id);nodes["#wp-move"].onclick();assert.deepEqual(calls.slice(-2),["close",["move",w.id]]);
  response={isDenied:true};await ctx.run(w.id);assert.deepEqual(calls.at(-1),["remove",w.id]);
