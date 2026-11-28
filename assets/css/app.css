@@ -1107,7 +1107,7 @@ th, td {
 /* Online waypoint markers are transient and visually distinct from loaded pins. */
 .gps-waypoint-icon.online-waypoint-icon span {width:26px;height:26px;font-size:15px;border:2px dashed white;opacity:.88;}
 .online-waypoint-badge {max-width:min(235px,55vw);padding:6px 9px;border-radius:8px;background:var(--suite-bg,#fff);color:var(--suite-text,#222);box-shadow:0 1px 5px #0005;font:12px/1.35 system-ui,sans-serif;overflow-wrap:anywhere;}
-.online-waypoint-badge[hidden],#online-waypoint-stop[hidden],#online-waypoint-retry[hidden],#online-waypoint-picker-retry[hidden]{display:none!important;}
+.online-waypoint-badge[hidden],#online-waypoint-stop[hidden]{display:none!important;}
 .online-waypoint-badge a,.online-waypoint-detail a{color:var(--suite-accent,#08676b);}
 .online-waypoint-detail {display:flex;flex-direction:column;gap:5px;overflow-wrap:anywhere;}
 .online-waypoint-detail p{margin:4px 0;}

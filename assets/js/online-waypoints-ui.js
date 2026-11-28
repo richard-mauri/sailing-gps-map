@@ -6,7 +6,7 @@
   pane.style.zIndex="590";
   const group=L.layerGroup().addTo(map);
   let picker=null,draft=[],lastMeta=null;
-  const messages={off:"",loading:"Loading online waypoints…",select:"Select up to four categories.",unavailable:"Online waypoints are unavailable.",invalid:"Online waypoint response could not be verified.",network:"Online waypoints could not be loaded.",limited:"Too many requests. Wait briefly, then retry.",offline:"Offline — online waypoints unavailable.",retry:"Connection restored. Retry to browse.",zoom:"Zoom in to browse this area.",moving:"Waiting for the chart to settle…",empty:"No online waypoints in this area.",partial:"Some categories are unavailable.",truncated:"Results limited. Zoom in or select fewer categories.",ready:""};
+  const messages={off:"",loading:"Loading online waypoints…",select:"Select up to four categories.",unavailable:"Online waypoints are unavailable. Reopen Browse online waypoints later.",invalid:"Online waypoint response could not be verified. Reopen Browse online waypoints.",network:"Online waypoints could not be loaded. Reopen Browse online waypoints.",limited:"Too many requests. Wait briefly before reopening Browse online waypoints.",offline:"Offline — online waypoints unavailable.",retry:"Connection restored. Reopen Browse online waypoints.",zoom:"Zoom in to browse this area.",moving:"Waiting for the chart to settle…",empty:"No online waypoints in this area.",partial:"Some categories are unavailable.",truncated:"Results limited. Zoom in or select fewer categories.",ready:""};
   const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
   const bounds=()=>{if(!map._loaded)return null;const b=map.getBounds();return {west:b.getWest(),south:b.getSouth(),east:b.getEast(),north:b.getNorth()};};
   const controller=P.create({W,fetcher:(...a)=>fetch(...a),origin:location.origin,online:()=>navigator.onLine!==false,changed:sync});
@@ -59,11 +59,10 @@
   }
   function drawPicker(s){
     if(!picker?.isConnected||!picker.open)return;
-    const list=picker.querySelector("#online-waypoint-categories"),status=picker.querySelector("#online-waypoint-picker-status"),done=picker.querySelector("#online-waypoint-done"),retry=picker.querySelector("#online-waypoint-picker-retry");
+    const list=picker.querySelector("#online-waypoint-categories"),status=picker.querySelector("#online-waypoint-picker-status"),done=picker.querySelector("#online-waypoint-done");
     status.textContent=s.code==="select"||s.meta?.available?draft.length+" of 4 selected":describe(s);
-    retry.hidden=s.code==="loading"||!!s.meta?.available;
     if(lastMeta!==s.meta||!list.children.length){
-      lastMeta=s.meta;draft=draft.filter(k=>s.meta?.keys.includes(k));
+      lastMeta=s.meta;if(s.meta?.available)draft=draft.filter(k=>s.meta.keys.includes(k));
       list.replaceChildren();
       for(const k of [...P.KEYS].sort((a,b)=>W.categories[a].label.localeCompare(W.categories[b].label,"en"))){
         const c=W.categories[k],label=node("label"),input=node("input"),icon=node("span",c.icon),name=node("span",c.label+(s.meta&&!s.meta.keys.includes(k)?" — unavailable":""));
@@ -83,10 +82,9 @@
   function sync(s){
     render(s);
     if(badgeNode){badgeNode.hidden=!s.enabled;badgeStatus.textContent=describe(s);badgeLink.hidden=!s.meta?.available;}
-    const infoStatus=document.getElementById("online-waypoint-status"),stop=document.getElementById("online-waypoint-stop"),retry=document.getElementById("online-waypoint-retry");
+    const infoStatus=document.getElementById("online-waypoint-status"),stop=document.getElementById("online-waypoint-stop");
     if(infoStatus)infoStatus.textContent=s.enabled?describe(s):"";
     if(stop)stop.hidden=!s.enabled;
-    if(retry)retry.hidden=!s.enabled||!["network","invalid","limited","unavailable","retry","offline"].includes(s.code);
     drawPicker(s);
   }
   function bind(){
@@ -95,17 +93,15 @@
     open.onclick=()=>{
       const s=controller.snapshot();draft=[...s.selected];lastMeta=null;
       picker.showModal();picker.querySelector("h2").focus();
-      if(!s.meta||!s.meta.available)controller.refresh();else drawPicker(s);
+      controller.openBrowse();
     };
     picker.querySelector("#online-waypoint-done").onclick=()=>{
       if(controller.show(draft,bounds()))picker.close();
     };
     picker.querySelector("#online-waypoint-cancel").onclick=()=>picker.close();
-    picker.querySelector("#online-waypoint-picker-retry").onclick=()=>controller.refresh();
     picker.onclose=()=>{if(open.isConnected)open.focus();};
     picker.onkeydown=e=>e.stopPropagation();
     document.getElementById("online-waypoint-stop").onclick=()=>controller.stop();
-    document.getElementById("online-waypoint-retry").onclick=()=>controller.refresh();
     sync(controller.snapshot());
   }
   map.on("movestart zoomstart",()=>controller.moving());

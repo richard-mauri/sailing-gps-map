@@ -80,3 +80,42 @@ test("explicit opt-in, viewport debounce, stale cancellation, offline and rate c
 test("valid unknown provider key remains general only at native import boundary",()=>{
   const x=W.fromProviderWaypoint({...w,category:"future_place"},"future_place");assert.equal(x.category,"general");assert.ok(x.notes.includes("future_place"));assert.equal(P.KEYS.includes("future_place"),false);
 });
+
+test("reopening Browse recovers failed bbox, preserves selected categories and honors cooldown",async()=>{
+  const time=clock();let mode="normal",calls=0,online=true;
+  const ctrl=P.create({W,origin:P.LOOPBACK,online:()=>online,...time,fetcher:async(url)=>{
+    calls++;
+    if(url.endsWith("/status"))return json(s);
+    if(url.endsWith("/categories"))return json(c);
+    if(mode==="network")throw Error("disconnected");
+    if(mode==="limited")return new Response("",{status:429,headers:{"Retry-After":"2"}});
+    return json(envelope);
+  }});
+  ctrl.openBrowse();await flush();
+  assert.equal(ctrl.show(["coffee"],bbox),true);await time.advance(500);
+  assert.equal(ctrl.snapshot().code,"ready");
+  const healthyCalls=calls;ctrl.openBrowse();await time.advance(1000);
+  assert.equal(calls,healthyCalls);
+  mode="network";ctrl.moving();ctrl.moved(bbox);await time.advance(500);
+  assert.equal(ctrl.snapshot().code,"network");assert.equal(ctrl.snapshot().records.length,0);
+  assert.deepEqual(ctrl.snapshot().selected,["coffee"]);
+  mode="normal";ctrl.openBrowse();await time.advance(1500);
+  assert.equal(ctrl.snapshot().code,"ready");assert.deepEqual(ctrl.snapshot().selected,["coffee"]);
+  mode="limited";ctrl.moving();ctrl.moved(bbox);await time.advance(500);
+  assert.equal(ctrl.snapshot().code,"limited");
+  const limitedCalls=calls;ctrl.openBrowse();await time.advance(100);
+  assert.equal(calls,limitedCalls);assert.equal(ctrl.snapshot().code,"limited");
+  mode="normal";await time.advance(2000);ctrl.openBrowse();await time.advance(1500);
+  assert.equal(ctrl.snapshot().code,"ready");
+  online=false;ctrl.offline();online=true;ctrl.reconnected();
+  const reconnectCalls=calls;await time.advance(5000);assert.equal(calls,reconnectCalls);
+  ctrl.openBrowse();await time.advance(1500);assert.equal(ctrl.snapshot().code,"ready");
+});
+test("online waypoint UI has no dedicated Retry controls",()=>{
+  const fs=require("node:fs"),path=require("node:path");
+  for(const file of ["app.js","online-waypoints-ui.js"]){
+    const source=fs.readFileSync(path.join(__dirname,"../assets/js",file),"utf8");
+    assert.doesNotMatch(source,/online-waypoint-(?:picker-)?retry/);
+  }
+  assert.match(fs.readFileSync(path.join(__dirname,"../assets/js/online-waypoints-ui.js"),"utf8"),/controller\.openBrowse\(\)/);
+});

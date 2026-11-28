@@ -283,7 +283,7 @@ func run(ctx context.Context, root, binary, generation string) error {
 	served:=make(chan error,1)
 	go func(){served<-server.Serve(listener)}()
 	defer server.Close()
-	fmt.Printf("Verified local provider: %d points. Open %s/ in Mac Safari. Ctrl-C stops both processes; 30 minute maximum.\n",n,previewOrigin)
+	fmt.Printf("Verified local provider: %d points. Open %s/ in Mac Safari. Ctrl-C stops both processes.\n",n,previewOrigin)
 	select {
 	case <-ctx.Done():return nil
 	case <-done:return errors.New("disposable provider exited")
@@ -298,7 +298,5 @@ func main() {
 	if *binary==""||*generation==""||flag.NArg()!=0 {flag.Usage();os.Exit(2)}
 	ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
 	defer stop()
-	ctx,cancel:=context.WithTimeout(ctx,30*time.Minute)
-	defer cancel()
 	if err:=run(ctx,".",*binary,*generation);err!=nil {fmt.Fprintln(os.Stderr,"Preview:",err);os.Exit(1)}
 }

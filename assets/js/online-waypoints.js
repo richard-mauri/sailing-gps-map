@@ -177,6 +177,11 @@
     function refresh(){
       invalidate();meta=null;enqueue("meta");
     }
+    // Reopening the existing picker is the explicit recovery action.
+    function openBrowse(){
+      if(!meta?.available||["network","invalid","limited","unavailable","retry","offline"].includes(code))refresh();
+      else notify();
+    }
     function scheduleBox(delay=DEBOUNCE){
       if(!enabled||!meta?.available||!selected.length)return;
       const q=query(box,selected);
@@ -190,7 +195,7 @@
     }
     function moving(){
       if(!enabled)return;
-      // Metadata may still be refreshing after deliberate Retry.
+      // Metadata may still be refreshing after deliberately reopening the picker.
       if(meta){invalidate();code="moving";notify();}
     }
     function moved(bounds){
@@ -199,7 +204,7 @@
     function stop(){invalidate();enabled=false;selected=[];meta=null;code="off";notify();}
     function offline(){invalidate();meta=null;code="offline";notify();}
     function reconnected(){if(enabled||code==="offline"){code="retry";notify();}}
-    return {snapshot,refresh,show,moving,moved,stop,offline,reconnected,attribution:base+PATH+"attribution"};
+    return {snapshot,refresh,openBrowse,show,moving,moved,stop,offline,reconnected,attribution:base+PATH+"attribution"};
   }
   return {PRODUCTION,LOOPBACK,KEYS,MAX_BYTES,LIMIT,viewport,query,metadata,result,getJSON,loadOne,create,endpoint};
 });
