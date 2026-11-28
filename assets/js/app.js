@@ -3064,11 +3064,11 @@ function showCredits() {
           <a href='https://www.usgs.gov/programs/national-geospatial-program/us-topo-maps-america' target='_blank' rel='noopener noreferrer'>USGS topographic map source</a><br>
           <p>USGS Topo uses The National Map and other public-domain data, including U.S. Census, U.S. Forest Service, Natural Earth, U.S. Department of State and NOAA sources. <a href="https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer" target="_blank" rel="noopener noreferrer">USGS service credits</a>.</p>
           <div id="active-archive-credits" hidden></div>
-          <p id="local-marine-credits" hidden><strong>Regional nautical waypoint study</strong><br>California State Parks/DBW, © OpenStreetMap contributors and curated overrides. September 2026 snapshot. Local preview only; redistribution not cleared.</p>
+          <p id="marine-poi-credits" hidden><strong>Regional nautical waypoints</strong><br>California State Parks/DBW, © OpenStreetMap contributors and curated overrides. September 2026 snapshot.</p>
           <p><strong>Online waypoint data</strong><br>Overture Maps Foundation (Places), Foursquare and AllThePlaces contributors. California category and boundary filtering and waypoint normalization applied.<br><a id="online-poi-full-notice" target="_blank" rel="noopener noreferrer">Full data attribution, licenses &amp; notices</a> (internet required).</p>`,
     didOpen:()=>{
-      const marineCredits=document.getElementById("local-marine-credits");
-      if(marineCredits)marineCredits.hidden=!globalThis.hasLocalMarinePOI?.();
+      const marineCredits=document.getElementById("marine-poi-credits");
+      if(marineCredits)marineCredits.hidden=!globalThis.hasMarinePOI?.();
       const notice=document.getElementById("online-poi-full-notice");
       if(notice && globalThis.GpsOnlineWaypoints)notice.href=globalThis.GpsOnlineWaypoints.endpoint(location.origin)+"/api/poi/attribution";
       const box=document.getElementById("active-archive-credits");

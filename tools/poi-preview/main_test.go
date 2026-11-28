@@ -89,7 +89,15 @@ func TestWebsiteDigest(t *testing.T){
  if !validWebsiteDigest("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")||validWebsiteDigest("")||validWebsiteDigest("not-a-digest"){t.Fatal("website digest validation")}
 }
 
-func TestMarineCapabilityIsInternal(t *testing.T){
- p:=fixture(t,func(w http.ResponseWriter,r *http.Request){if r.Header.Get(marineHeader)!="internal"{t.Fatal("incorrect capability")};if r.Header.Get("If-None-Match")!=""{t.Fatal("conditional leaked")};w.Header().Set("Content-Type","application/json");w.Header().Set("Cache-Control","public, max-age=60");fmt.Fprint(w,"{}")});p.marineToken="internal"
- w:=request(p,"GET","/api/poi/status",map[string]string{marineHeader:"browser-supplied","If-None-Match":"test"});if w.Code!=200||w.Header().Get("Cache-Control")!="no-store"{t.Fatal(w.Code,w.Header())}
+func TestOrdinaryProxyPreservesPOICache(t *testing.T) {
+ p:=fixture(t,func(w http.ResponseWriter,r *http.Request){
+  if r.Header.Get("X-POI-Local-Preview")!="" {t.Fatal("obsolete preview header forwarded")}
+  if r.Header.Get("If-None-Match")!="test" {t.Fatal("conditional lost")}
+  w.Header().Set("Content-Type","application/json")
+  w.Header().Set("Cache-Control","public, max-age=60")
+  w.Header().Set("ETag","test")
+  fmt.Fprint(w,"{}")
+ })
+ w:=request(p,"GET","/api/poi/status",map[string]string{"X-POI-Local-Preview":"browser-supplied","If-None-Match":"test"})
+ if w.Code!=200||w.Header().Get("Cache-Control")!="public, max-age=60"||w.Header().Get("ETag")!="test"{t.Fatal(w.Code,w.Header())}
 }

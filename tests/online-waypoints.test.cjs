@@ -129,7 +129,7 @@ test("online category markers inspect read-only without pan, storage writes or r
   const L={layerGroup:()=>layers,control:()=>({addTo(){badgeNode=this.onAdd();}}),DomEvent:{disableClickPropagation(){},disableScrollPropagation(){}},divIcon:x=>x,
     marker:(coords,options)=>({on(event,fn){assert.equal(event,"click");this.click=fn;},addTo(){markers.push(this);},bindPopup(){assert.fail("edge-clipped map popup");}})};
   const sandbox={GpsWaypoints:mockW,GpsOnlineWaypoints:mockP,map,L,document:{createElement:element,getElementById:()=>null},localStorage:{setItem(){assert.fail("online browsing mutated storage");}},
-    location:{origin:P.LOOPBACK},navigator:{onLine:true},window:{addEventListener(name,fn){events[name]=fn;}},Swal:{getPopup:()=>popup,getConfirmButton:()=>confirm,getDenyButton:()=>deny,getCancelButton:()=>close,getActions:()=>footer},gpsDialog:o=>{const nodes=Object.fromEntries(controlIDs.map(k=>[k,{...element(k),hidden:true}]));popup={querySelector:k=>nodes[k]};confirm={};deny={};close={};footer={append(...buttons){this.buttons=buttons;}};o.didOpen();dialogs.push({options:o,nodes,confirm,deny,close,footer});},showCredits:()=>credits++};
+    location:{origin:"https://feature-issue-62-poi-browser.sailing-gps-map.pages.dev"},navigator:{onLine:true},window:{addEventListener(name,fn){events[name]=fn;}},Swal:{getPopup:()=>popup,getConfirmButton:()=>confirm,getDenyButton:()=>deny,getCancelButton:()=>close,getActions:()=>footer},gpsDialog:o=>{const nodes=Object.fromEntries(controlIDs.map(k=>[k,{...element(k),hidden:true}]));popup={querySelector:k=>nodes[k]};confirm={};deny={};close={};footer={append(...buttons){this.buttons=buttons;}};o.didOpen();dialogs.push({options:o,nodes,confirm,deny,close,footer});},showCredits:()=>credits++};
   vm.runInNewContext(app.slice(app.indexOf("function waypointInspectionOptions("),app.indexOf("const app ="))+source,sandbox);changed(snapshot);
   assert.equal(markers.length,1);assert.equal(reads,1);markers[0].click();
   assert.equal(dialogs.length,1);const first=dialogs[0];assert.equal(first.options.titleText,w.name);
@@ -141,6 +141,7 @@ test("online category markers inspect read-only without pan, storage writes or r
   assert.equal(first.nodes["#wp-created"].hidden,true);assert.equal(first.nodes["#wp-description"].hidden,true);assert.equal(first.nodes["#wp-website"].hidden,true);assert.equal(first.nodes["#wp-website"].children.length,0);
   assert.equal(reads,1);assert.equal(badgeNode.children[1].textContent,"Overture Maps · Foursquare · AllThePlaces");
   badgeNode.children[1].onclick();assert.equal(credits,1);
+  snapshot.meta={...m,sources:[...m.sources,{name:"California State Parks/DBW"}]};changed(snapshot);assert.match(badgeNode.children[1].textContent,/OpenStreetMap contributors · DBW/);assert.equal(sandbox.hasMarinePOI(),true);snapshot.meta=m;changed(snapshot);
   snapshot.records=[{...w,website:"https://vendor.com/path"}];changed(snapshot);markers[0].click();
   const link=dialogs[1].nodes["#wp-website"].children[0];assert.equal(dialogs[1].nodes["#wp-website"].hidden,false);assert.equal(link.tag,"a");assert.equal(link.href,"https://vendor.com/path");assert.equal(link.rel,"noopener noreferrer");assert.equal(link.referrerPolicy,"no-referrer");
   const staleClick=markers[0].click;
