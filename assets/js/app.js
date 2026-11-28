@@ -14,7 +14,7 @@ function gpsDialog(options) {
 const app = {
   version: "2.2.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.27.26.30"
+  build: "11.27.26.31"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -2770,7 +2770,7 @@ function showInfo() {
                 <h2 id="online-waypoint-title" tabindex="-1">Online waypoints</h2>
                 <div id="online-waypoint-picker-status" class="navigation-result" role="status"></div>
                 <div id="online-waypoint-categories" class="info-picker-list" role="group" aria-label="Online waypoint categories"></div>
-                <button type="button" class="gps-dialog-button" id="online-waypoint-done" disabled>Show on chart</button>
+                <button type="button" class="gps-dialog-button" id="online-waypoint-done" disabled>Load</button>
                 <button type="button" class="gps-dialog-button" id="online-waypoint-cancel">Cancel</button>
               </div>
             </dialog>

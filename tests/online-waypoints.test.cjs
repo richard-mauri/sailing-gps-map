@@ -141,3 +141,10 @@ test("online category markers inspect read-only without pan, storage writes or r
   assert.match(app,/id="online-poi-full-notice"/);
   assert.match(app,/GpsOnlineWaypoints\.endpoint\(location\.origin\)\+"\/api\/poi\/attribution"/);
 });
+
+test("online category picker uses Load while personal visibility remains separate",()=>{
+  const fs=require("node:fs"),path=require("node:path");
+  const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+  assert.match(app,/id="online-waypoint-done" disabled>Load<\/button>/);
+  assert.doesNotMatch(app,/id="online-waypoint-done"[^>]*>Show on chart/);
+});
