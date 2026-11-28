@@ -131,11 +131,13 @@ test("online category markers inspect read-only without pan, storage writes or r
   vm.runInNewContext(source,sandbox);changed(snapshot);
   assert.equal(markers.length,1);assert.equal(reads,1);markers[0].click();
   assert.equal(dialogs.length,1);assert.equal(dialogs[0].titleText,w.name);
-  assert.equal(dialogs[0].confirmButtonText,"Close");assert.equal(dialogs[0].html.children.length,3);
-  assert.equal(dialogs[0].html.children.filter(n=>n.tag==="p").length,1);
+  assert.equal(dialogs[0].confirmButtonText,"Close");assert.equal(dialogs[0].html.children.length,2);
+  assert.equal(dialogs[0].html.children.filter(n=>n.tag==="p").length,0);
   assert.ok(dialogs[0].html.children.every(n=>n.tag!=="a"&&n.tag!=="button"));
   assert.equal(reads,1);assert.equal(badgeNode.children[1].textContent,"Overture Maps · Foursquare · AllThePlaces");
   badgeNode.children[1].onclick();assert.equal(credits,1);
+  snapshot.records=[{...w,website:"https://vendor.com/path"}];changed(snapshot);markers[0].click();
+  const link=dialogs[1].html.children[2];assert.equal(link.tag,"a");assert.equal(link.href,"https://vendor.com/path");assert.equal(link.rel,"noopener noreferrer");assert.equal(link.referrerPolicy,"no-referrer");
   changed({...snapshot,records:[]});assert.equal(markers.length,0);assert.equal(badgeNode.children[1].hidden,true);
   assert.doesNotMatch(source,/Load waypoint|loadOne\(|\.merge\(|revealNewCategory\(/);
   assert.match(app,/id="online-poi-full-notice"/);
@@ -147,4 +149,15 @@ test("online category picker uses Load while personal visibility remains separat
   const app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
   assert.match(app,/id="online-waypoint-done" disabled>Load<\/button>/);
   assert.doesNotMatch(app,/id="online-waypoint-done"[^>]*>Show on chart/);
+});
+
+test("optional website is separate from native record and unsafe links are omitted",()=>{
+  for(const v of ["javascript:alert(1)","https://127.0.0.1","https://host.local","https://user@vendor.com","https://vendor.com:8080","https://vendor.com/%0a","//vendor.com","https://vendor.com\\evil.org",null,123]){
+    assert.equal(P.website(v),null);
+    assert.deepEqual(P.result({...envelope,records:[{...envelope.records[0],website:v}]},m,q,W).records,[w]);
+  }
+  const website="https://vendor.com/a%20b";
+  assert.equal(P.website(website),website);
+  assert.deepEqual(P.result({...envelope,records:[{...envelope.records[0],website}]},m,q,W).records,[{...w,website}]);
+  assert.throws(()=>P.result({...envelope,records:[{...envelope.records[0],unknown:true}]},m,q,W));
 });

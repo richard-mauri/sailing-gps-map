@@ -14,7 +14,7 @@ function gpsDialog(options) {
 const app = {
   version: "2.2.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.27.26.31"
+  build: "11.27.26.32"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -3033,7 +3033,7 @@ function showCredits() {
           <a href='https://www.usgs.gov/programs/national-geospatial-program/us-topo-maps-america' target='_blank' rel='noopener noreferrer'>USGS topographic map source</a><br>
           <p>USGS Topo uses The National Map and other public-domain data, including U.S. Census, U.S. Forest Service, Natural Earth, U.S. Department of State and NOAA sources. <a href="https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer" target="_blank" rel="noopener noreferrer">USGS service credits</a>.</p>
           <div id="active-archive-credits" hidden></div>
-          <p><strong>Online waypoint data</strong><br>Overture Maps Foundation (Places), Foursquare and AllThePlaces contributors. California category and boundary filtering and waypoint normalization applied. Locations, access and hours are unverified; not for navigation.<br><a id="online-poi-full-notice" target="_blank" rel="noopener noreferrer">Full data attribution, licenses &amp; notices</a> (internet required).</p>`,
+          <p><strong>Online waypoint data</strong><br>Overture Maps Foundation (Places), Foursquare and AllThePlaces contributors. California category and boundary filtering and waypoint normalization applied.<br><a id="online-poi-full-notice" target="_blank" rel="noopener noreferrer">Full data attribution, licenses &amp; notices</a> (internet required).</p>`,
     didOpen:()=>{
       const notice=document.getElementById("online-poi-full-notice");
       if(notice && globalThis.GpsOnlineWaypoints)notice.href=globalThis.GpsOnlineWaypoints.endpoint(location.origin)+"/api/poi/attribution";

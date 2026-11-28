@@ -1112,3 +1112,4 @@ th, td {
 .online-waypoint-badge .online-waypoint-credit[hidden]{display:none!important;}
 .online-waypoint-detail {display:flex;flex-direction:column;gap:5px;overflow-wrap:anywhere;}
 .online-waypoint-detail p{margin:4px 0;}
+.online-waypoint-website{color:var(--suite-accent,#08676b);overflow-wrap:anywhere;word-break:break-word;text-decoration:underline;}

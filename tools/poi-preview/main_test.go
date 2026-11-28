@@ -84,3 +84,7 @@ func TestAllowlist(t *testing.T) {
 	a,err:=loadAssets(root,staticFiles);if err!=nil{t.Fatal(err)}
 	for _,path:=range []string{"/index.html","/service-worker.js","/assets/js/online-waypoints.js","/assets/vendor/workbox-7.4.0/workbox-sw.js"}{if len(a[path])==0{t.Errorf("missing %s",path)}}
 }
+
+func TestWebsiteDigest(t *testing.T){
+ if !validWebsiteDigest("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")||validWebsiteDigest("")||validWebsiteDigest("not-a-digest"){t.Fatal("website digest validation")}
+}

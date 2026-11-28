@@ -215,7 +215,11 @@ func (p *preview) proxy(w http.ResponseWriter,r *http.Request) {
 
 // The owner launches only a freshly built binary from the verified provider
 // checkout. Match the already accepted disposable provider test environment.
-func run(ctx context.Context, root, binary, generation string) error {
+func validWebsiteDigest(v string) bool {
+ if len(v)!=64{return false};for _,c:=range v{if !strings.ContainsRune("0123456789abcdef",c){return false}};return true
+}
+func run(ctx context.Context, root, binary, generation, websiteDigest string) error {
+ if websiteDigest!=""&&!validWebsiteDigest(websiteDigest){return errors.New("invalid reviewed website SHA-256")}
 	assets,err:=loadAssets(root,staticFiles)
 	if err!=nil{return err}
 	binary,err=filepath.Abs(binary);if err!=nil{return err}
@@ -240,7 +244,7 @@ func run(ctx context.Context, root, binary, generation string) error {
 	cmd.Env=[]string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin","HOME="+scratch,"TMPDIR="+scratch,
 		"SAILING_ACTIVITY_TEST_LISTEN="+addr,"SAILING_ACTIVITY_URL=","HOMEPAGE_ACTIVITY_KEY_SAILING=",
 		"SAILING_STREET_TILE_UPSTREAM=disabled-for-loopback-test","SAILING_NAUTICAL_TILE_DIR="+filepath.Join(scratch,"no-chart-cache"),
-		"SAILING_POI_GENERATION="+generation}
+		"SAILING_POI_GENERATION="+generation,"SAILING_POI_WEBSITES_SHA256="+websiteDigest}
 	cmd.Stdout=log;cmd.Stderr=log
 	if err=cmd.Start();err!=nil{return err}
 	done:=make(chan struct{})
@@ -278,6 +282,7 @@ func run(ctx context.Context, root, binary, generation string) error {
 	var status struct{Version int `json:"version"`;Available bool `json:"available"`;DatasetVersion string `json:"dataset_version"`;Counts map[string]int `json:"category_counts"`}
 	if err!=nil||len(b)>bodyCap||resp.StatusCode!=200||json.Unmarshal(b,&status)!=nil||status.Version!=1||!status.Available||status.DatasetVersion==""||len(status.Counts)!=7{return errors.New("reviewed dataset not available")}
 	n:=0;for _,v:=range status.Counts{n+=v};if n!=199475{return errors.New("reviewed dataset count mismatch")}
+ if websiteDigest!=""&&!strings.HasSuffix(status.DatasetVersion,"-web-"+websiteDigest){return errors.New("reviewed website enrichment not available")}
 	p:=&preview{assets:assets,base:base,client:client,childDone:done,slots:make(chan struct{},4)}
 	server:=&http.Server{Handler:p,ReadHeaderTimeout:3*time.Second,ReadTimeout:5*time.Second,WriteTimeout:8*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:8192}
 	served:=make(chan error,1)
@@ -294,9 +299,10 @@ func run(ctx context.Context, root, binary, generation string) error {
 func main() {
 	binary:=flag.String("provider-binary","","freshly built SailingGo executable")
 	generation:=flag.String("generation","","reviewed immutable generation directory")
+	websiteDigest:=flag.String("website-sha256","","explicitly reviewed optional local website index SHA-256")
 	flag.Parse()
 	if *binary==""||*generation==""||flag.NArg()!=0 {flag.Usage();os.Exit(2)}
 	ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
 	defer stop()
-	if err:=run(ctx,".",*binary,*generation);err!=nil {fmt.Fprintln(os.Stderr,"Preview:",err);os.Exit(1)}
+	if err:=run(ctx,".",*binary,*generation,*websiteDigest);err!=nil {fmt.Fprintln(os.Stderr,"Preview:",err);os.Exit(1)}
 }

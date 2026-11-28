@@ -59,16 +59,26 @@
     if(!KEYS.every(k=>owns(c.categories,k)))throw failure("invalid");
     return {available:s.available,version:s.dataset_version,registry:s.registry_revision,keys:KEYS.filter(k=>c.categories[k].available),sources:s.sources};
   }
+  function website(v){
+    if(typeof v!=="string"||v.length>1024||!/^(?:https?|http):\/\//.test(v)||/[^\x21-\x7e]|[\\<>"]|%0[ad0]/i.test(v))return null;
+    const authority=v.match(/^https?:\/\/([^/?#]+)/)?.[1];
+    if(!authority||authority.length>253)return null;
+    const parts=authority.toLowerCase().split(".");
+    if(parts.length<2||!/[a-z]/.test(parts.at(-1))||parts.some(p=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(p)))return null;
+    if([".local",".localhost",".internal",".test",".invalid",".example",".onion",".lan",".home",".arpa"].some(s=>authority.toLowerCase().endsWith(s)))return null;
+    try{const u=new URL(v);if(u.username||u.password||u.port||u.hostname!==authority.toLowerCase()||!["https:","http:"].includes(u.protocol))return null;}catch{return null;}
+    return v;
+  }
   function result(v,m,q,W){
     if(!exact(v,["version","dataset_version","registry_revision","categories","unavailable_categories","records","truncated","sources","attribution_url","notice"])||v.version!==1||v.dataset_version!==m.version||v.registry_revision!==m.registry||!Array.isArray(v.categories)||JSON.stringify(v.categories)!==JSON.stringify(q.categories)||!Array.isArray(v.unavailable_categories)||!unique(v.unavailable_categories)||!v.unavailable_categories.every(k=>q.categories.includes(k))||!Array.isArray(v.records)||v.records.length>LIMIT||typeof v.truncated!=="boolean"||!sources(v.sources)||JSON.stringify(v.sources)!==JSON.stringify(m.sources)||v.attribution_url!==PATH+"attribution"||!text(v.notice,1000))throw failure("invalid");
     let previous="";
     const records=v.records.map(r=>{
-      if(!exact(r,["provider_categories","waypoint"])||!Array.isArray(r.provider_categories)||r.provider_categories.length!==1)throw failure("invalid");
+      if(!(exact(r,["provider_categories","waypoint"])||exact(r,["provider_categories","waypoint","website"]))||!Array.isArray(r.provider_categories)||r.provider_categories.length!==1)throw failure("invalid");
       const k=r.provider_categories[0],raw=r.waypoint;
       if(!q.categories.includes(k)||v.unavailable_categories.includes(k)||!object(raw)||raw.category!==k)throw failure("invalid");
       const w=W.fromProviderWaypoint(raw,k);
       if(!w||w.id<=previous||w.lon<q.box.west||w.lon>q.box.east||w.lat<q.box.south||w.lat>q.box.north)throw failure("invalid");
-      previous=w.id;return w;
+      previous=w.id;const link=website(r.website);return link?{...w,website:link}:w;
     });
     return {records,truncated:v.truncated,unavailable:v.unavailable_categories};
   }
@@ -195,5 +205,5 @@
     function reconnected(){if(enabled||code==="offline"){code="retry";notify();}}
     return {snapshot,refresh,openBrowse,show,moving,moved,stop,offline,reconnected,attribution:base+PATH+"attribution"};
   }
-  return {PRODUCTION,LOOPBACK,KEYS,MAX_BYTES,LIMIT,viewport,query,metadata,result,getJSON,create,endpoint};
+  return {PRODUCTION,LOOPBACK,KEYS,MAX_BYTES,LIMIT,viewport,query,metadata,result,getJSON,create,endpoint,website};
 });
