@@ -1106,9 +1106,9 @@ test("strict track JSON rejects malformed or unsupported formats, coordinates, t
 });
 
 test('online track import UI and mph SOG are wired to the saved track interface', () => {
-  assert.match(appSource, /id="track-online-manage"/);
+  assert.match(appSource, /id="track-online-select"/);
   assert.doesNotMatch(appSource, /id="track-import(?:-file)?"/);
-  assert.match(appSource, /manageNavigationOnline\(trackOnlineAdapter\(\)\)/);
+  assert.match(appSource, /operateSavedTrack\(selected,value\)/);
   assert.match(appSource, /<span class="gps-speed-label">SOG<\/span> <strong class="gps-panel-speed">—<\/strong> <span class="gps-speed-unit">mph<\/span>/);
   assert.match(appSource, /const GPS_MPH_PER_MPS = 2\.2369362921;/);
 });
@@ -1257,7 +1257,7 @@ test("successful PMTiles import retains existing map and hides loader", async ()
 
 test("track transfers are online-only and map native picker remains available", () => {
   assert.doesNotMatch(appSource,/id="track-import(?:-file|-result)?"|id="track-export"|bindAction\(exportSaved/);
-  assert.match(appSource,/id="track-online-manage"/);
+  assert.match(appSource,/id="track-online-select"/);
   assert.match(appSource,/id="track-export-online"/);
   assert.doesNotMatch(appSource,/<input\b[^>]*id="info-map-import-file"[^>]*>/);
   assert.match(appSource,/parse:parseSavedTrackJson/);
@@ -1281,12 +1281,12 @@ test("Info selected-track summary is adjacent to selector and independent of dis
   assert.equal(ctx.selected("missing"),"");
   assert.match(appSource, /id="track-saved-select"[^>]*><\/select>\s*<div id="track-selected-summary"/);
   assert.match(appSource, /selectedSummary.textContent = selectedTrackSummary\(savedSelect.value\)/);
-  assert.match(appSource, /id="track-online-manage"/);
+  assert.match(appSource, /id="track-online-select"/);
 });
 
 
 test("Info has five independent initially collapsed sections and nested panes retaining controls", () => {
-  const info=appSource.slice(appSource.indexOf("function showInfo()"),appSource.indexOf("function showCredits()"));
+  const info=appSource.slice(appSource.indexOf("function showInfo("),appSource.indexOf("function showCredits()"));
   const stack=[], sections=[], panes=[], bodies={};
   for(const match of info.matchAll(/<details class="(info-section|info-pane)" id="([^"]+)"([^>]*)>|<\/details>/g)){
     if(match[1]){
@@ -1299,7 +1299,7 @@ test("Info has five independent initially collapsed sections and nested panes re
   assert.equal(stack.length,0);
   assert.deepEqual(sections,["info-section-maps","info-section-tracks","info-section-waypoints","info-section-views","info-section-settings"]);
   assert.deepEqual(panes,[["info-section-tracks","info-section-recording"],["info-section-tracks","info-pane-saved-tracks"],["info-section-settings","info-section-gps"],["info-section-settings","info-pane-general-settings"]]);
-  const expected={"info-section-maps":["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],"info-section-gps":["gps-acquisition","gps-acquisition-status","gpsFollowMode","map-orientation"],"info-section-recording":["track-status","track-toggle","recording-recovery","track-save","track-discard","recording-wake-status","pocket-mode-enter"],"info-pane-saved-tracks":["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],"info-section-waypoints":["waypoint-filter","waypoint-online-manage","online-waypoint-open"],"info-section-views":["info-view-select","info-view-action","info-views-online-manage","info-views-result"],"info-pane-general-settings":["wakelockCheckbox","waypoint-auto-show","default-online-save","online-token-set","online-token-clear","reset-instrument-position"]};
+  const expected={"info-section-maps":["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],"info-section-gps":["gps-acquisition","gps-acquisition-status","gpsFollowMode","map-orientation"],"info-section-recording":["track-status","track-toggle","recording-recovery","track-save","track-discard","recording-wake-status","pocket-mode-enter"],"info-pane-saved-tracks":["track-saved-select","track-selected-summary","saved-track-action","track-online-select","track-online-action","track-online-help"],"info-section-waypoints":["waypoint-filter","waypoint-online-manage","online-waypoint-open"],"info-section-views":["info-view-select","info-view-action","info-views-online-manage","info-views-result"],"info-pane-general-settings":["wakelockCheckbox","waypoint-auto-show","default-online-save","online-token-set","online-token-clear","reset-instrument-position"]};
   for(const [pane,ids] of Object.entries(expected)) for(const id of ids) assert.ok(bodies[pane].includes('id="'+id+'"'),id);
   assert.doesNotMatch(bodies["info-section-recording"],/Records are collected/);
   assert.match(info,/<button type="button" id="recording-help-open"[^>]*aria-haspopup="dialog"/);
@@ -1312,7 +1312,7 @@ test("Info has five independent initially collapsed sections and nested panes re
   assert.match(info,/showConfirmButton: false/);
   assert.match(info,/class="info-boat-photo"/);
   assert.match(info,/Open Source Credits/);
-  assert.doesNotMatch(info,/addEventListener\("toggle"|ontoggle=/);
+  assert.doesNotMatch(info,/ontoggle=/);
 });
 test("Maps library replaces the manual picker",()=>{assert.doesNotMatch(appSource,/id="info-map-import-file"|mapImport\.addEventListener/);assert.match(appSource,/id="map-library-load">Search for saved maps/);assert.match(appSource,/id="map-library-download" disabled>Load/);});
 
@@ -1590,11 +1590,11 @@ test('Saved Views accepts imports beyond eight and enforces 100 without eviction
 });
 
 test("navigation collection selectors explicitly identify local records",()=>{
- assert.match(appSource,/<details class="info-pane" id="info-pane-saved-tracks"><summary>Loaded Tracks<\/summary>/);
+ assert.match(appSource,/<details class="info-pane" id="info-pane-saved-tracks"><summary>Manage Tracks<\/summary>/);
  assert.match(appSource,/<select id="track-saved-select" aria-label="Select a loaded track">/);
  assert.doesNotMatch(appSource,/<label for="track-saved-select">/);
  const menu=appSource.match(/<select id="saved-track-action"[^>]*>([\s\S]*?)<\/select>/)[1];
- assert.deepEqual(Array.from(menu.matchAll(/<option[^>]*>([^<]+)<\/option>/g),m=>m[1]),["Loaded track actions","Show","Hide","Save","Remove"]);
+ assert.deepEqual(Array.from(menu.matchAll(/<option[^>]*>([^<]+)<\/option>/g),m=>m[1]),["Select an action","Show","Hide","Save","Remove","Tracking Diagnostics"]);
  assert.ok(appSource.includes('<label for="info-view-select">Loaded views</label>'));assert.doesNotMatch(appSource,/id="waypoint-(?:select|action)"/);
 });
 
@@ -1811,4 +1811,24 @@ test("diagnostics quota failure does not stop otherwise writable track; corrupt 
   items.set("gpsTrackDraft",JSON.stringify({points:[[38,-121,1000]],diagnostics:{version:99}}));
   api.restoreTrackDraft();assert.equal(api.saveGpsTrack("Old"),true);
   assert.equal(api.readSavedTracks().find(t=>t.name==="Old").diagnostics,undefined);
+});
+
+
+test("Manage Tracks has symmetric selectors and verified online status",()=>{
+  const menu=appSource.match(/<select id="track-online-action"[^>]*>([\s\S]*?)<\/select>/)[1];
+  assert.deepEqual(Array.from(menu.matchAll(/<option[^>]*>([^<]+)<\/option>/g),m=>m[1]),["Select an action","Load","Load and Show","Delete"]);
+  assert.doesNotMatch(appSource,/Browse saved tracks|Loaded track actions|Save to Cloud/);
+  const ctx={navigationNameKey:s=>s.trim().toLowerCase(),readTrackDiagnostics:r=>r.diagnostics||null};
+  vm.runInNewContext(appSource.slice(appSource.indexOf("function trackOnlineStatus("),appSource.indexOf("async function operateSavedTrack(")),ctx);
+  const local={name:"Test",points:[[0,0,1]]},meta={name:"Test",version:2};
+  const adapter={sameSaved:(l,r,m,include)=>JSON.stringify(l.points)===JSON.stringify(r.points)&&JSON.stringify(include?l.diagnostics:null)===JSON.stringify(r.diagnostics||null),conflict:(a,b)=>a.name===b.name};
+  assert.equal(ctx.trackOnlineStatus(adapter,local,null,null),"Unknown");
+  assert.equal(ctx.trackOnlineStatus(adapter,local,[],null),"Not saved");
+  assert.equal(ctx.trackOnlineStatus(adapter,local,[meta],null),"Unknown");
+  assert.equal(ctx.trackOnlineStatus(adapter,local,[meta,meta],local),"Unknown");
+  assert.equal(ctx.trackOnlineStatus(adapter,local,[meta],local),"Saved");
+  assert.equal(ctx.trackOnlineStatus(adapter,{...local,diagnostics:{events:[]}},[meta],local),"Changed");
+  assert.equal(ctx.trackOnlineStatus(adapter,local,[meta],{...local,diagnosticsUnavailable:true}),"Unknown");
+  assert.equal(ctx.matchingLoadedTrack(adapter,local,meta,{ok:true,records:[local]}),local);
+  assert.equal(ctx.matchingLoadedTrack(adapter,local,meta,{ok:true,records:[local,local]}),null);
 });

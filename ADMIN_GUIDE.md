@@ -48,7 +48,7 @@ Do not run in a recorded/shared terminal or paste real values into chat, issues,
 ```
 
 4. Save and deploy the authorized secret configuration using the dashboard's current version/deployment controls. Verify the active version. No Worker source modification, new KV namespace, Pages change or CORS change is needed for provisioning on the production origin. Preserve NAVIGATION_DATA and the active Worker origin policy; provisioning does not authorize enabling previews. Do not deploy an unrelated script version.
-5. Ask the friend to open https://gps.themauris.org/, then Info → Settings → Set Access Token. Browse saved tracks/waypoints/views; a new user should see an empty collection. Use a disposable record to test Save, Load and Delete; keep real data untouched.
+5. Ask the friend to open https://gps.themauris.org/, then Info → Settings → Set Access Token. Saved Tracks/waypoints/views; a new user should see an empty collection. Use a disposable record to test Save, Load and Delete; keep real data untouched.
 
 ## Rotation, revocation and recovery
 

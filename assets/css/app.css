@@ -1156,3 +1156,8 @@ th, td {
   .gps-suite-dialog.waypoint-inspection-popup .swal2-actions {gap:3px;width:calc(100% - 8px);}
   .gps-suite-dialog.waypoint-inspection-popup .swal2-actions .gps-dialog-button {padding:6px 4px;font-size:13px;}
 }
+
+/* Manage Tracks: identical collection spacing and an independent help target. */
+.compact-info-popup.suite-ui .track-online-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.compact-info-popup.suite-ui .track-online-heading .info-pane-help {position:static;width:44px;min-width:44px;min-height:44px;flex:none;}
+.compact-info-popup.suite-ui #track-online-status:empty {display:none;}

@@ -97,10 +97,10 @@ test("post-stop review offers explicit local/cloud choices, never saves on cance
     gpsDialog:async o=>{options=o;o.didOpen();elements['track-review-include'].checked=includeChoice;return {isConfirmed:confirmed,value:o.preConfirm?.()};}
   };
   vm.runInNewContext(app.slice(start,end)+";globalThis.review=showTrackDiagnostics;",ctx);
-  await ctx.review(record,{stopped:true,loaded:true});assert.equal(options.confirmButtonText,"Keep Locally");
+  await ctx.review(record,{stopped:true,loaded:true});assert.equal(options.confirmButtonText,"Keep Loaded");
   assert.equal(saveCalls,0);assert.equal(select.value,record.name);assert.equal(changed,1);assert.equal(rendered.version,1);
-  token=true;await ctx.review(record,{stopped:true,loaded:true});assert.equal(options.confirmButtonText,"Save to Cloud");
-  assert.equal(options.cancelButtonText,"Keep Locally");assert.equal(saveCalls,0);
+  token=true;await ctx.review(record,{stopped:true,loaded:true});assert.equal(options.confirmButtonText,"Save Online");
+  assert.equal(options.cancelButtonText,"Keep Loaded");assert.equal(saveCalls,0);
   confirmed=true;includeChoice=true;await ctx.review(record,{stopped:true,loaded:true});assert.equal(saveCalls,1);assert.equal(chosen,true);
   includeChoice=false;await ctx.review(record,{stopped:true,loaded:true});assert.equal(saveCalls,2);assert.equal(chosen,false);
   confirmed=false;await ctx.review({name:"Recovered recording",points,diagnostics:null},{recovery:true});
