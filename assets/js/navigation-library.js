@@ -176,18 +176,18 @@ function createTrackCodec(){
   const ORIGIN="https://sailing-map-library.richard-ernest-mauri.workers.dev";
   const TYPES=new Set(["views","waypoints","tracks"]);
   const limit=type=>type==="tracks"?2000000:65536;
-  let token="", pending=false;
+  let token="", pending=false, diagnosticWrites=false;
   function setToken(value){
     if(typeof value!=="string" || !/^[a-f0-9]{64}$/.test(value.trim())) return false;
     if(pending) return false;
-    token=value.trim(); return true;
+    token=value.trim(); diagnosticWrites=false; return true;
   }
-  function signOut(){if(pending)return false; token="";return true;}
+  function signOut(){if(pending)return false; token="";diagnosticWrites=false;return true;}
   function hasToken(){return !!token;}
   function isPending(){return pending;}
   const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const checksum=/^[0-9a-f]{64}$/;
-  function validRecord(r,type){return r && r.type===type && UUID.test(r.id) && typeof r.name==="string" && r.format==="json" && (r.version===1 || (type==="tracks" && r.version===2)) && Number.isSafeInteger(r.size) && r.size>0 && r.size<=limit(type) && checksum.test(r.checksum);}
+  function validRecord(r,type){return r && r.type===type && UUID.test(r.id) && typeof r.name==="string" && r.format==="json" && (r.version===1 || (type==="tracks" && (r.version===2 || (r.version===3&&Number.isSafeInteger(r.pointSize)&&r.pointSize>0&&r.pointSize<=limit(type)&&checksum.test(r.pointChecksum))))) && Number.isSafeInteger(r.size) && r.size>0 && r.size<=limit(type) && checksum.test(r.checksum);}
   async function request(type,method,path,payload,fetcher,expected,decode){
     if(!TYPES.has(type))throw Error("Unsupported navigation type");
     if(!token)throw Error("Set an access token in Settings first");
@@ -197,12 +197,12 @@ function createTrackCodec(){
     const writing=method!=="GET";
     try{
       let response;
-      try{response=await fetcher(ORIGIN+"/navigation/v1/"+type+path,{method,mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",headers:{"Authorization":"Bearer "+token,...(payload!==undefined?{"Content-Type":"application/json"}:{})},...(payload!==undefined?{body:payload}:{})});}
+      try{response=await fetcher(ORIGIN+"/navigation/v1/"+type+path+(type==="tracks"?(path.includes("?")?"&":"?")+"diagnostics=1":""),{method,mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",headers:{"Authorization":"Bearer "+token,...(payload!==undefined?{"Content-Type":"application/json"}:{})},...(payload!==undefined?{body:payload}:{})});}
       catch(_){throw Error(writing?"No confirmation received. Save or change may have succeeded; do not retry blindly.":"Could not retrieve saved records.");}
-      if(response.status===401){token="";throw Error("Access token rejected. Enter it again in Settings.");}
+      if(response.status===401){token="";diagnosticWrites=false;throw Error("Access token rejected. Enter it again in Settings.");}
       if(response.status===409){
         const data=await response.json();
-        const messages={identical:"This record is already saved.",name_conflict:"A saved record already uses this name.",duplicate_names:"Multiple records use this name. Delete unwanted duplicates before replacing.",record_changed:"The saved record changed. Reload before replacing.",duplicate_id:"A saved waypoint already uses this identity.",legacy_record_format:"A legacy GPX record is blocking saved "+type+". Preserve its contents and have the administrator remove or convert it before browsing or saving again.",unsupported_record_schema:"A saved "+type+" record uses an unsupported format or schema version. Ask the administrator to check the stored record.",invalid_record_metadata:"A saved "+type+" record has invalid storage metadata. Ask the administrator to check it.",invalid_stored_record:"A saved "+type+" record failed integrity or JSON validation. Ask the administrator to check it."};
+        const messages={diagnostic_client_required:"Update GPS Map before changing a saved track with diagnostic history.",diagnostic_writes_disabled:"Cloud diagnostic saving is not enabled on the Worker. Your local track is retained.",identical:"This record is already saved.",name_conflict:"A saved record already uses this name.",duplicate_names:"Multiple records use this name. Delete unwanted duplicates before replacing.",record_changed:"The saved record changed. Reload before replacing.",duplicate_id:"A saved waypoint already uses this identity.",legacy_record_format:"A legacy GPX record is blocking saved "+type+". Preserve its contents and have the administrator remove or convert it before browsing or saving again.",unsupported_record_schema:"A saved "+type+" record uses an unsupported format or schema version. Ask the administrator to check the stored record.",invalid_record_metadata:"A saved "+type+" record has invalid storage metadata. Ask the administrator to check it.",invalid_stored_record:"A saved "+type+" record failed integrity or JSON validation. Ask the administrator to check it."};
         const error=Error(messages[data.error]||"Saved record conflict.");
         error.code=data.error;
         error.records=Array.isArray(data.records)?data.records.filter(r=>validRecord(r,type)):[];
@@ -222,6 +222,7 @@ function createTrackCodec(){
   function exportRecord(type,payload,fetcher=globalThis.fetch){return request(type,"POST","",payload,fetcher,201,r=>recordResponse(r,type));}
   function listRecords(type,fetcher=globalThis.fetch){return request(type,"GET","",undefined,fetcher,200,async r=>{
     const data=await r.json();
+    if(type==="tracks")diagnosticWrites=data.trackDiagnostics===true;
     if(!Array.isArray(data.records)||data.records.length>2000||!data.records.every(x=>validRecord(x,type)&&typeof x.createdAt==="string"))throw Error("Invalid saved list");
     return data.records;
   });}
@@ -247,5 +248,5 @@ function createTrackCodec(){
     if(!UUID.test(id))throw Error("Invalid saved record ID");
     return request(type,"DELETE","/"+id,undefined,fetcher,204,()=>true);
   }
-  return {trackCodec,ORIGIN,setToken,signOut,hasToken,isPending,exportRecord,listRecords,getRecord,replaceRecord,deleteRecord};
+  return {trackCodec,ORIGIN,setToken,signOut,hasToken,isPending,trackDiagnosticsAvailable:()=>diagnosticWrites,exportRecord,listRecords,getRecord,replaceRecord,deleteRecord};
 });

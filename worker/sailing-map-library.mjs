@@ -325,7 +325,8 @@ function verifyMetadata(m,type,id){
     throw new StoredRecordError('invalid_record_metadata');
   if(type!=='views' && m.format==='gpx')
     throw new StoredRecordError('legacy_record_format');
-  if(m.format!==adapters[type].format || !(m.version===1 || (type==='tracks' && m.version===2)))
+  if(m.format!==adapters[type].format || !(m.version===1 || (type==='tracks' && (m.version===2 ||
+      (m.version===3 && Number.isSafeInteger(m.pointSize) && m.pointSize>0 && m.pointSize<=adapters.tracks.limit && /^[0-9a-f]{64}$/.test(m.pointChecksum))))))
     throw new StoredRecordError('unsupported_record_schema');
   if(typeof m.name!=='string' || !m.name.trim() ||
      !/^[0-9a-f]{64}$/.test(m.checksum) || !Number.isSafeInteger(m.size) ||
@@ -349,22 +350,36 @@ async function ownedRecords(kv,prefix,type){
   }
   throw Error('Collection exceeds supported size');
 }
+function pointProjection(text){
+  const d=JSON.parse(text);
+  return encoder.encode(JSON.stringify({format:"track",version:2,track:d.track}));
+}
+function publicMetadata(m,extended){
+  if(m.version!==3||extended)return m;
+  const {pointSize,pointChecksum,...legacy}=m;
+  return {...legacy,version:2,size:pointSize,checksum:pointChecksum};
+}
 async function verifiedRecord(kv,key,adapter,type,id){
   const {value,metadata:m}=await kv.getWithMetadata(key,{type:'arrayBuffer'});
   if(value===null)return null;
   verifyMetadata(m,type,id);
   if(value.byteLength!==m.size || await digest(value)!==m.checksum)
     throw new StoredRecordError('invalid_stored_record');
-  let track=null;
+  let track=null,projection=null;
   try{
     if(type==='tracks'){
-      track=await trackCodec.decode(new TextDecoder("utf-8",{fatal:true}).decode(value));
+      const text=new TextDecoder("utf-8",{fatal:true}).decode(value);
+      track=await trackCodec.decodeWithDiagnostics(text);
+      if(track.version===3){
+        projection=pointProjection(text);
+        if(projection.byteLength!==m.pointSize||await digest(projection)!==m.pointChecksum)throw Error('Invalid points projection');
+      }
       if(track.version!==m.version||normalizedName(track.record.name)!==normalizedName(m.name))throw Error('Invalid stored track');
     }else if(normalizedName(adapter.validate(value))!==normalizedName(m.name) ||
        (type==='waypoints' && parseNativeJson(value,type).id!==m.waypointId))
       throw Error('Invalid stored record');
   }catch{throw new StoredRecordError('invalid_stored_record');}
-  return {value,m,track};
+  return {value,m,track,projection};
 }
 function sameView(a,b){
   const parse=bytes=>JSON.parse(new TextDecoder().decode(bytes)).views[0];
@@ -415,19 +430,27 @@ async function navigation(request, env, url) {
     user = await authenticate(request,entries);
   } catch { return reply({error:'Export unavailable'},503); }
   if (!user) return reply({error:'Unauthorized'},401);
+  const extended=type==='tracks'&&url.searchParams.getAll('diagnostics').length===1&&url.searchParams.get('diagnostics')==='1';
+  const diagnosticsEnabled=env.NAVIGATION_ENABLE_TRACK_DIAGNOSTICS==='1';
   const kv=env.NAVIGATION_DATA, prefix='navigation/v1/users/'+user+'/'+type+'/';
   const key=id?prefix+id:null;
   if(request.method==='GET'){
     try{
-      if(!id)return reply({records:await ownedRecords(kv,prefix,type)},200);
+      if(!id)return reply({records:(await ownedRecords(kv,prefix,type)).map(m=>publicMetadata(m,extended)),...(extended?{trackDiagnostics:diagnosticsEnabled}:{})},200);
       const record=await verifiedRecord(kv,key,adapter,type,id);
       if(!record)return reply({error:'Not found'},404);
       headers.set('Content-Type',adapter.contentType);
-      return new Response(record.value,{status:200,headers});
+      return new Response(record.m.version===3&&!extended?record.projection:record.value,{status:200,headers});
     }catch(error){return error instanceof StoredRecordError?reply({error:error.code},409):reply({error:'Storage read failed'},502);}
   }
   if(request.method==='DELETE'){
-    try{await kv.delete(key);return new Response(null,{status:204,headers});}
+    try{
+      if(type==='tracks'&&!extended){
+        const {metadata}=await kv.getWithMetadata(key,{type:'arrayBuffer'});
+        if(metadata?.version===3)return reply({error:'diagnostic_client_required'},409);
+      }
+      await kv.delete(key);return new Response(null,{status:204,headers});
+    }
     catch{return reply({error:'Storage delete failed'},502);}
   }
   if ((request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase() !== adapter.contentType)
@@ -436,21 +459,28 @@ async function navigation(request, env, url) {
   try {
     bytes = await readBounded(request,adapter.limit);
     if (bytes === null) return reply({error:'File too large'},413);
-    if(type==='tracks'){track=await trackCodec.decode(new TextDecoder('utf-8',{fatal:true}).decode(bytes));name=track.record.name.trim();}
+    if(type==='tracks'){
+      const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+      if(JSON.parse(text).version===3&&(!extended||!diagnosticsEnabled))return reply({error:'diagnostic_writes_disabled'},409);
+      track=await trackCodec.decodeWithDiagnostics(text,{strict:true});name=track.record.name.trim();
+    }
     else name = adapter.validate(bytes);
   } catch { return reply({error:'Invalid payload'},400); }
   try {
     const records=await ownedRecords(kv,prefix,type);
-    const same=existing=>type==='tracks'?trackCodec.same(existing.track.record,track.record):adapter.same(existing.value,bytes);
+    const same=existing=>type==='tracks'?(!existing.track.diagnosticsUnavailable&&trackCodec.same(existing.track.record,track.record)&&
+      JSON.stringify(existing.track.record.diagnostics||null)===JSON.stringify(track.record.diagnostics||null)):adapter.same(existing.value,bytes);
     const waypointId=type==='waypoints'?parseNativeJson(bytes,type).id:null;
     const matches=records.filter(m=>normalizedName(m.name)===normalizedName(name));
     if(request.method==='POST' && matches.length){
       const existing=matches.length===1?await verifiedRecord(kv,prefix+matches[0].id,adapter,type,matches[0].id):null;
-      return reply({error:matches.length>1?'duplicate_names':existing && same(existing)?'identical':'name_conflict',records:matches},409);
+      if(existing?.m.version===3&&!extended)return reply({error:'diagnostic_client_required',records:matches.map(m=>publicMetadata(m,false))},409);
+      return reply({error:matches.length>1?'duplicate_names':existing && same(existing)?'identical':'name_conflict',records:matches.map(m=>publicMetadata(m,extended))},409);
     }
     if(request.method==='PUT'){
       const previous=await verifiedRecord(kv,key,adapter,type,id);
       if(!previous)return reply({error:'Not found'},404);
+      if(previous.m.version===3&&!extended)return reply({error:'diagnostic_client_required'},409);
       if(normalizedName(previous.m.name)!==normalizedName(name) || matches.some(m=>m.id!==id))
         return reply({error:'duplicate_names',records:matches},409);
       if(url.searchParams.get('checksum')!==previous.m.checksum)return reply({error:'record_changed'},409);
@@ -460,6 +490,10 @@ async function navigation(request, env, url) {
       return reply({error:'duplicate_id'},409);
     const recordId=id||crypto.randomUUID();
     const metadata = {id:recordId,type,name,format:adapter.format,version:track?.version??adapter.version,createdAt:new Date().toISOString(),size:bytes.byteLength,checksum:await digest(bytes),...(waypointId?{waypointId}:{})};
+    if(track?.version===3){
+      const projection=pointProjection(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+      metadata.pointSize=projection.byteLength;metadata.pointChecksum=await digest(projection);
+    }
     if (encoder.encode(JSON.stringify(metadata)).byteLength > 1024) return reply({error:'Metadata too large'},400);
     await kv.put(prefix+recordId,bytes.buffer,{metadata});
     return reply(metadata,request.method==='PUT'?200:201);

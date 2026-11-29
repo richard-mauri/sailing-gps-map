@@ -422,3 +422,30 @@ test("all static browser categories round trip through the private Worker; unkno
   assert.equal(writes.length,before);
   assert.equal((await (await post(env,{path:base,method:"GET"})).json()).records.length,15);
 });
+
+test("diagnostic track negotiation, legacy projection, protected changes and owner isolation",async()=>{
+ const {env,writes}=setup(),base="/navigation/v1/tracks",q="?diagnostics=1";
+ const c=(await import("../assets/js/navigation-library.js")).default.trackCodec;
+ const record={name:"Diagnostic",points:[[38,-121,1000]]};
+ const history={version:1,omitted:0,events:[{id:1,at:1000,lastAt:1000,kind:"recording-start",severity:"info",message:"Started",count:1}]};
+ const v2=await c.encode(record),v3=await c.encodeWithDiagnostics(record,history);
+ const disabled=await post(env,{path:base+q,body:v3});assert.equal(disabled.status,409);assert.equal(writes.length,0);
+ env.NAVIGATION_ENABLE_TRACK_DIAGNOSTICS="1";
+ const unnegotiated=await post(env,{path:base,body:v3});assert.equal(unnegotiated.status,409);
+ const created=await post(env,{path:base+q,body:v3});assert.equal(created.status,201);const m=await created.json();assert.equal(m.version,3);
+ const legacy=await (await post(env,{path:base,method:"GET"})).json();assert.equal(legacy.records[0].version,2);assert.equal(legacy.records[0].checksum,hash(v2));
+ assert.equal(await (await post(env,{path:base+"/"+m.id,method:"GET"})).text(),v2);
+ const modern=await (await post(env,{path:base+q,method:"GET"})).json();assert.equal(modern.trackDiagnostics,true);assert.deepEqual(modern.records,[m]);
+ assert.equal(await (await post(env,{path:base+"/"+m.id+q,method:"GET"})).text(),v3);
+ assert.equal((await post(env,{path:base+"/"+m.id+"?checksum="+legacy.records[0].checksum,method:"PUT",body:v2})).status,409);
+ assert.equal((await post(env,{path:base+"/"+m.id,method:"DELETE"})).status,409);
+ assert.equal((await post(env,{path:base+"/"+m.id+q,method:"GET",auth:other})).status,404);
+ assert.equal((await post(env,{path:base+q,method:"GET",auth:null})).status,401);
+ assert.equal((await (await post(env,{path:base+q,method:"GET",auth:other})).json()).records.length,0);
+ const malformed=JSON.parse(v3);malformed.diagnostics.eventCount=9;
+ assert.equal((await post(env,{path:base+q,body:JSON.stringify(malformed)})).status,400);
+ env.NAVIGATION_ENABLE_TRACK_DIAGNOSTICS="0";
+ assert.equal((await (await post(env,{path:base+q,method:"GET"})).json()).trackDiagnostics,false);
+ assert.equal(await (await post(env,{path:base+"/"+m.id+q,method:"GET"})).text(),v3);
+ const replace=await post(env,{path:base+"/"+m.id+"?checksum="+m.checksum+"&diagnostics=1",method:"PUT",body:v2});assert.equal(replace.status,200);assert.equal((await replace.json()).version,2);
+});

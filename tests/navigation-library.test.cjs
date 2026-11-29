@@ -74,7 +74,7 @@ test('JSON transport uses the correct media type and scoped route',async()=>{
  api.setToken(token);
  try {for(const type of ['waypoints','tracks']){
   const body=JSON.stringify({format:type==='tracks'?'track':'waypoint',version:1});const m={...record,type,size:Buffer.byteLength(body)};
-  await api.exportRecord(type,body,async(url,o)=>{assert.equal(url,api.ORIGIN+'/navigation/v1/'+type);assert.equal(o.headers['Content-Type'],'application/json');assert.equal(o.body,body);return new Response(JSON.stringify(m),{status:201});});
+  await api.exportRecord(type,body,async(url,o)=>{assert.equal(url,api.ORIGIN+'/navigation/v1/'+type+(type==='tracks'?'?diagnostics=1':''));assert.equal(o.headers['Content-Type'],'application/json');assert.equal(o.body,body);return new Response(JSON.stringify(m),{status:201});});
  }} finally {api.signOut();}
 });
 
