@@ -149,7 +149,78 @@ function createTrackCodec(){
     if(length!==bytes.length)throw Error("Invalid track gzip size or trailing data");
     return {version:2,record:unbinary(bytes,r.name,r.pointCount)};
   }
-  return {encoding,encode,decode,valid,quantize,same};
+
+  // Phase 3a: candidate codec only; existing route and UI still use v1/v2.
+  const MAX_EVENTS=2000;
+  const MAX_LOCAL_BYTES=262144, MAX_DATE=8640000000000000;
+  const kinds=new Set(["recording-start","recording-stop","execution-gap","timing-anomaly","gps-gap","gps-recovery",
+    "accuracy-degraded","accuracy-recovery","filter-anomaly","filter-recovery","geolocation-error","wake-lock","visibility","pocket"]);
+  const integer=(n,min,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+  const date=n=>integer(n,0,MAX_DATE);
+  const bytes=o=>new TextEncoder().encode(JSON.stringify(o)).length;
+  const optional=(e,k,valid)=>!Object.hasOwn(e,k)||e[k]===null||valid(e[k]);
+  function validateLocal(history){
+    try{
+      if(!history||history.version!==1||!integer(history.omitted,0)||!Array.isArray(history.events)||
+         history.events.length>MAX_EVENTS)return null;
+      let lastId=0;
+      const events=[];
+      for(const e of history.events){
+        if(!e||!integer(e.id,1)||e.id<=lastId||!date(e.at)||!date(e.lastAt)||e.lastAt<e.at||
+           !integer(e.count,1)||!kinds.has(e.kind)||!["info","warning","error"].includes(e.severity)||
+           typeof e.message!=="string"||e.message.length>500||
+           !optional(e,"durationMs",v=>Number.isFinite(v)&&v>=0&&v<=MAX_DATE)||
+           !optional(e,"lastObservationAt",date)||!optional(e,"accuracy",Number.isFinite)||
+           !optional(e,"code",Number.isFinite))return null;
+        const clean={id:e.id,at:e.at,lastAt:e.lastAt,kind:e.kind,severity:e.severity,message:e.message,count:e.count};
+        for(const k of ["durationMs","lastObservationAt","accuracy","code"])if(Object.hasOwn(e,k))clean[k]=e[k];
+        events.push(clean);lastId=e.id;
+      }
+      const clean={version:1,omitted:history.omitted,events};
+      return bytes(clean)<=MAX_LOCAL_BYTES?clean:null;
+    }catch(_){return null;}
+  }
+  const diagnosticsEncoding="json+gzip+base64",maxDiagnosticWire=360000;
+  async function encodeWithDiagnostics(r,history){
+    const clean=validateLocal(history);
+    if(!clean)throw Error("Invalid tracking diagnostics");
+    const d=JSON.parse(await encode(r));
+    const bytes=new TextEncoder().encode(JSON.stringify(clean));
+    const data=base64(await transform(bytes,true,Math.floor(maxDiagnosticWire/4)*3));
+    if(data.length>maxDiagnosticWire)throw Error("Compressed diagnostics exceed size limit");
+    d.version=3;
+    d.diagnostics={version:1,encoding:diagnosticsEncoding,eventCount:clean.events.length,data};
+    const text=JSON.stringify(d);
+    if(new TextEncoder().encode(text).byteLength>maxWire)throw Error("Track exceeds size limit");
+    return text;
+  }
+  async function decodeWithDiagnostics(text,{strict=false}={}){
+    if(typeof text!=="string"||new TextEncoder().encode(text).byteLength>maxWire)throw Error("Invalid or oversized track");
+    const d=JSON.parse(text);
+    if(d?.version!==3)return decode(text);
+    if(!exact(d,["format","version","track","diagnostics"])||d.format!=="track")throw Error("Invalid diagnostic track");
+    const pointRecord=(await decode(JSON.stringify({format:"track",version:2,track:d.track}))).record;
+    try{
+      const p=d.diagnostics;
+      if(!exact(p,["version","encoding","eventCount","data"])||p.version!==1||p.encoding!==diagnosticsEncoding||
+        !Number.isSafeInteger(p.eventCount)||p.eventCount<0||p.eventCount>MAX_EVENTS||
+        typeof p.data!=="string"||p.data.length>maxDiagnosticWire)throw Error("Invalid diagnostic envelope");
+      const compressed=fromBase64(p.data);
+      if(compressed.length<18||compressed[0]!==31||compressed[1]!==139||compressed[2]!==8)throw Error("Invalid diagnostic gzip header");
+      const bytes=await transform(compressed,false,MAX_LOCAL_BYTES);
+      const length=new DataView(compressed.buffer,compressed.byteOffset,compressed.byteLength).getUint32(compressed.length-4,true);
+      if(length!==bytes.length)throw Error("Invalid diagnostic gzip size");
+      const raw=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+      const clean=validateLocal(JSON.parse(raw));
+      // Require canonical normalized history; reject unrecognized fields.
+      if(!clean||clean.events.length!==p.eventCount||JSON.stringify(clean)!==raw)throw Error("Invalid diagnostic history");
+      return {version:3,record:{...pointRecord,diagnostics:clean}};
+    }catch(_){
+      if(strict)throw Error("Invalid tracking diagnostics");
+      return {version:3,record:pointRecord,diagnosticsUnavailable:true};
+    }
+  }
+  return {encoding,encode,decode,valid,quantize,same,encodeWithDiagnostics,decodeWithDiagnostics};
 }
 // END shared track-v2 codec
 const trackCodec=createTrackCodec();
