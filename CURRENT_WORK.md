@@ -1,6 +1,10 @@
 # CURRENT_WORK — Sailing GPS Map
 
-## Intended source baseline and authority
+## Active Issue #64 — phase 1 in progress
+
+Owner authorized NEXT and confirmed internal-only heartbeat. Branch `feature/issue-64-tracking-diagnostics`, base gh-pages `f90d9a93afe9b02b235051b652bc2581d67c6b34` (2.3.0). This checkpoint adds isolated diagnostic session engine and reusable text-only history renderer with synthetic tests; not yet wired into runtime or CI. One 5s recording timer, >15s execution gaps, >60s callback gap and recovery, sustained >30m accuracy for 15s, abnormal rejection 60s, lifecycle events, 2000 event cap with visible omitted count. No GPS requests, routine heartbeat events, storage or network. Raw Leaflet locationerror must be captured before LocateControl suppresses watch timeouts or stops recording. Next: wire app and Pocket overlay, cache assets, CI and preview harness; reconcile README, ARCHITECTURE, DEVELOPMENT and guide; verify exact head. No deployment, storage changes or semantic increment. Issue #64 will link draft PR; no owner local/device acceptance observed. Later phase 2 stop/local history and phase 3 cloud codec remain unimplemented.
+
+## Integrated source baseline and authority
 
 2.3.0 source baseline (MINOR from 2.2.0; PR #63 / Issue #62; base gh-pages 80ad1032510fbff3c71b683e6c9b30e02c3ef504). Release build suffix cleared, app/guide/online transport/UI/CSS revision 11.28.26.8. Owner accepted FINISH both PRs including GPS Map automatic publication. SailingGo 1.19.0/v446 source merged at acb292d139441722c12d68cfb516ecc9931aa9bb (PR #53). Running provider not restarted. Exact final-head CI, merge, issue closure and publication evidence in PR #63/GitHub; verify actual deployment separately. Homepage policy v1.4.0.
 
