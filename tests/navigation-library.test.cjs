@@ -113,7 +113,7 @@ test('local deletion checks unique verified online match and preserves local dat
  let calls=[],records=[local],list=[remote],payload=local,choice=1,fail=false,token=true,dialog;
  const adapter={type:'tracks',label:'Saved Track',read:()=>({ok:true,records:[...records]}),parse:x=>x,equal:(a,b)=>a.name===b.name&&a.value===b.value,remove(){calls.push('local');records=[];return true;}};
  const online={hasToken:()=>token,isPending:()=>false,listRecords:async()=>list,getRecord:async()=>payload,deleteRecord:async()=>{calls.push('online');if(fail)throw Error('network');}};
- const context={NavigationLibrary:online,navigationNameKey:s=>s.toLowerCase(),onlineProgress:async(t,op)=>op(),onlineNotice:async()=>{},gpsDialog:async o=>{dialog=o;return {isConfirmed:choice!==-1,value:choice};}};
+ const context={NavigationLibrary:online,forgetTrackSave:id=>assert.equal(id,remote.id),navigationNameKey:s=>s.toLowerCase(),onlineProgress:async(t,op)=>op(),onlineNotice:async()=>{},gpsDialog:async o=>{dialog=o;return {isConfirmed:choice!==-1,value:choice};}};
  vm.runInNewContext(source+';globalThis.run=deleteLocalWithOnline;',context);
  const run=()=>context.run(adapter,local,adapter.read());
  await run();assert.equal(dialog.inputPlaceholder,'Also delete saved copy');assert.equal(dialog.inputValue,0);assert.deepEqual(calls,['online','local']);
