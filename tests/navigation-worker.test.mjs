@@ -69,24 +69,72 @@ test('public catalog, GET/HEAD map streaming and CORS retained',async()=>{
   } finally {globalThis.fetch=original;}
 });
 
-test('configured HTTPS branch preview permits authenticated export; HTTP remains rejected',async()=>{
+test('private canonical previews default off; one project-wide opt-in, exact reflection, no legacy exceptions',async()=>{
   const {env,writes}=setup();
-  const preview='https://feature-issue-42-navigation.sailing-gps-map.pages.dev';
-  const h={Origin:preview,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization, content-type'};
-  assert.equal((await post(env,{method:'OPTIONS',auth:null,headers:h})).status,403);
-  env.NAVIGATION_ALLOWED_ORIGINS=JSON.stringify([preview]);
-  const pre=await post(env,{method:'OPTIONS',auth:null,headers:h});
-  assert.equal(pre.status,204);assert.equal(pre.headers.get('Access-Control-Allow-Origin'),preview);
-  assert.equal((await post(env,{auth:null,headers:{Origin:preview}})).status,401);
-  const ok=await post(env,{headers:{Origin:preview}});
-  assert.equal(ok.status,201);assert.equal(ok.headers.get('Access-Control-Allow-Origin'),preview);
-  assert.equal(writes.length,1);
-  for(const bad of ['http://127.0.0.1:8000','https://unapproved.pages.dev','null']){
-    const r=await post(env,{headers:{Origin:bad}});
-    assert.equal(r.status,403);assert.equal(r.headers.get('Access-Control-Allow-Origin'),null);
+  const feature='https://feature-issue-42.sailing-gps-map.pages.dev';
+  const fix='https://fix-issue-64.sailing-gps-map.pages.dev';
+  const legacy='https://feature-issue-42-navigation.sailing-gps-map.pages.dev';
+  const requestHeaders={'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization, content-type'};
+  env.NAVIGATION_ALLOWED_ORIGINS=JSON.stringify([feature,legacy,'https://evil.example']);
+  for(const setting of [undefined,'','0','true','invalid',1]){
+    if(setting===undefined)delete env.NAVIGATION_ENABLE_CANONICAL_PREVIEWS;
+    else env.NAVIGATION_ENABLE_CANONICAL_PREVIEWS=setting;
+    for(const candidate of [feature,fix,legacy,'https://evil.example']){
+      const r=await post(env,{headers:{Origin:candidate}});
+      assert.equal(r.status,403);assert.equal(r.headers.get('Access-Control-Allow-Origin'),null);
+      assert.equal((await post(env,{method:'OPTIONS',auth:null,headers:{Origin:candidate,...requestHeaders}})).status,403);
+    }
+    const prod=await post(env,{method:'GET'});
+    assert.equal(prod.status,200);assert.equal(prod.headers.get('Access-Control-Allow-Origin'),origin);
   }
-  assert.equal((await post({...env,NAVIGATION_ALLOWED_ORIGINS:'["http://127.0.0.1:8000"]'})).status,503);
-  assert.equal((await post(env)).status,409);
+  assert.equal(writes.length,0);
+  env.NAVIGATION_ENABLE_CANONICAL_PREVIEWS='1';
+  // Obsolete configuration is ignored, even malformed; production independent.
+  env.NAVIGATION_ALLOWED_ORIGINS='invalid';
+  for(const candidate of [feature,fix,
+    'https://feature-issue-'+'9'.repeat(49)+'.sailing-gps-map.pages.dev',
+    'https://fix-issue-'+'9'.repeat(53)+'.sailing-gps-map.pages.dev']){
+    const pre=await post(env,{method:'OPTIONS',auth:null,headers:{Origin:candidate,...requestHeaders}});
+    assert.equal(pre.status,204);assert.equal(pre.headers.get('Access-Control-Allow-Origin'),candidate);
+    assert.equal(pre.headers.get('Access-Control-Allow-Credentials'),null);
+    assert.equal(pre.headers.get('Vary'),'Origin, Access-Control-Request-Method, Access-Control-Request-Headers');
+    assert.equal(pre.headers.get('Access-Control-Allow-Headers'),'Authorization, Content-Type');
+    for(const auth of [null,'c'.repeat(64)]){
+      assert.equal((await post(env,{auth,headers:{Origin:candidate}})).status,401);
+    }
+    const r=await post(env,{method:'GET',headers:{Origin:candidate}});
+    assert.equal(r.status,200);assert.equal(r.headers.get('Access-Control-Allow-Origin'),candidate);
+    assert.equal(r.headers.get('Access-Control-Allow-Credentials'),null);
+    assert.equal(r.headers.get('Cache-Control'),'no-store');assert.equal(r.headers.get('Vary'),'Origin');
+  }
+  for(const candidate of [legacy,'https://f7f39230.sailing-gps-map.pages.dev','https://sailing-gps-map.pages.dev',
+    'https://feature-issue-0.sailing-gps-map.pages.dev','https://feature-issue-042.sailing-gps-map.pages.dev',
+    'https://feature-issue--42.sailing-gps-map.pages.dev','https://feature-issue-.sailing-gps-map.pages.dev',
+    'https://feature-issue-'+'9'.repeat(50)+'.sailing-gps-map.pages.dev',
+    'https://fix-issue-'+'9'.repeat(54)+'.sailing-gps-map.pages.dev',
+    'https://FEATURE-issue-42.sailing-gps-map.pages.dev','https://other.pages.dev',
+    'https://feature-issue-42.other.pages.dev','https://a.feature-issue-42.sailing-gps-map.pages.dev',
+    'https://*.sailing-gps-map.pages.dev','https://evil.example','http://127.0.0.1:8000',
+    feature.replace('https:','http:'),feature+'.evil.example',feature+'.',feature+':443',
+    feature+'/',feature+'/path',feature+'?x=1',feature+'#x',feature+', '+fix,
+    feature.replace('https://','https://user@'),'null']){
+    const r=await post(env,{headers:{Origin:candidate}});
+    assert.equal(r.status,403,candidate);assert.equal(r.headers.get('Access-Control-Allow-Origin'),null);
+  }
+  for(const bad of [{'Access-Control-Request-Method':'DELETE'},{'Access-Control-Request-Headers':'Cookie'},{'Access-Control-Request-Headers':'x-custom'}]){
+    assert.equal((await post(env,{method:'OPTIONS',auth:null,headers:{Origin:feature,...requestHeaders,...bad}})).status,403);
+  }
+  assert.equal(writes.length,0);
+  const made=await post(env,{headers:{Origin:feature}});assert.equal(made.status,201);
+  const m=await made.json();
+  assert.equal((await post(env,{method:'GET',headers:{Origin:fix}})).status,200);
+  assert.equal((await post(env,{method:'GET'})).status,200);
+  const cli=new Request('https://worker.example/navigation/v1/views/'+m.id,{headers:{Authorization:'Bearer '+token}});
+  const read=await worker.fetch(cli,env);assert.equal(read.status,200);assert.equal(read.headers.get('Access-Control-Allow-Origin'),null);
+  assert.equal((await worker.fetch(new Request(cli.url),env)).status,401);
+  env.NAVIGATION_ENABLE_CANONICAL_PREVIEWS='0';
+  assert.equal((await post(env,{method:'GET',headers:{Origin:feature}})).status,403);
+  assert.equal((await post(env,{method:'GET'})).status,200);
   assert.equal(writes.length,1);
 });
 
@@ -157,6 +205,63 @@ test('all private navigation types enforce guest rejection, ownership, rotation 
  const records=[];
  for(const [type,body,changed,media] of fixtures){
   const base='/navigation/v1/'+type,headers={'Content-Type':media};
+  const req=(opts={})=>post(env,{path:base,headers,body,...opts});
+  const a=await req(),b=await req({auth:other});
+  assert.equal(a.status,201);assert.equal(b.status,201);
+  const owner=await a.json(),friend=await b.json(),item=base+'/'+owner.id;
+  assert.notEqual(owner.id,friend.id);
+  for(const auth of [null,'c'.repeat(64)]){
+   for(const [method,path] of [['GET',base],['POST',base],['GET',item],['PUT',item+'?checksum='+owner.checksum],['DELETE',item]]){
+    assert.equal((await req({auth,method,path})).status,401,type+' '+method);
+   }
+  }
+  const list=async auth=>(await (await req({auth,method:'GET'})).json()).records.map(m=>m.id);
+  assert.deepEqual(await list(token),[owner.id]);assert.deepEqual(await list(other),[friend.id]);
+  assert.equal((await req({auth:other,path:item,method:'GET'})).status,404);
+  assert.equal((await req({auth:other,path:item+'?checksum='+owner.checksum,method:'PUT',body:changed})).status,404);
+  assert.equal((await req({auth:other,path:item,method:'DELETE'})).status,204);
+  assert.equal(await (await req({path:item,method:'GET'})).text(),body);
+  assert.deepEqual(await list(other),[friend.id]);
+  const updated=await req({path:item+'?checksum='+owner.checksum,method:'PUT',body:changed});assert.equal(updated.status,200);
+  const metadata=await updated.json();assert.equal(metadata.id,owner.id);
+  records.push({base,item,headers,body:changed,owner,friend});
+ }
+ assert.equal(writes.length,9);
+ env.NAVIGATION_USERS=JSON.stringify([{userId:'u1',sha256:hash(rotated)},{userId:'u2',sha256:hash(other)}]);
+ for(const {base,item,headers,body,owner,friend} of records){
+  const req=opts=>post(env,{path:base,headers,body,...opts});
+  assert.equal((await req({method:'GET',auth:token})).status,401);
+  assert.deepEqual((await (await req({method:'GET',auth:rotated})).json()).records.map(m=>m.id),[owner.id]);
+  assert.equal(await (await req({method:'GET',auth:rotated,path:item})).text(),body);
+  assert.deepEqual((await (await req({method:'GET',auth:other})).json()).records.map(m=>m.id),[friend.id]);
+ }
+ env.NAVIGATION_USERS=JSON.stringify([{userId:'u1',sha256:hash(rotated)}]);
+ for(const {base,item,headers,body,friend} of records){
+  const req=opts=>post(env,{path:base,headers,body,...opts});
+  assert.equal((await req({method:'GET',auth:other})).status,401);
+  assert.equal((await req({method:'DELETE',auth:other,path:base+'/'+friend.id})).status,401);
+  assert.equal(await (await req({method:'GET',auth:rotated,path:item})).text(),body);
+ }
+ env.NAVIGATION_USERS=JSON.stringify([{userId:'u1',sha256:hash(rotated)},{userId:'u2',sha256:hash(other)}]);
+ for(const {base,item,headers,body,friend} of records){
+  const req=opts=>post(env,{path:base,headers,body,...opts});
+  assert.equal((await req({method:'GET',auth:other,path:base+'/'+friend.id})).status,200);
+  assert.equal((await req({method:'DELETE',auth:rotated,path:item})).status,204);
+  assert.equal((await req({method:'GET',auth:rotated,path:item})).status,404);
+  assert.equal((await req({method:'GET',auth:other,path:base+'/'+friend.id})).status,200);
+ }
+ assert.equal(writes.length,9);
+});
+
+test('canonical private previews retain all-type guest rejection, ownership, rotation and revocation',async()=>{
+ const {env,writes}=setup();
+ env.NAVIGATION_ENABLE_CANONICAL_PREVIEWS='1';
+ const preview='https://feature-issue-64.sailing-gps-map.pages.dev';
+ const rotated='d'.repeat(64);
+ const fixtures=[['views',payload,payload.replace('"zoom":14','"zoom":15'),'application/json'],['tracks',trk,changedTrack,'application/json'],['waypoints',wpt,changedWaypoint,'application/json']];
+ const records=[];
+ for(const [type,body,changed,media] of fixtures){
+  const base='/navigation/v1/'+type,headers={'Content-Type':media,Origin:preview};
   const req=(opts={})=>post(env,{path:base,headers,body,...opts});
   const a=await req(),b=await req({auth:other});
   assert.equal(a.status,201);assert.equal(b.status,201);

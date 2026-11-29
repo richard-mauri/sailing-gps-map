@@ -300,20 +300,23 @@ function sameView(a,b){
   const x=parse(a),y=parse(b);
   return normalizedName(x.name)===normalizedName(y.name) && x.lat===y.lat && x.lng===y.lng && x.zoom===y.zoom;
 }
+// This is a browser origin policy, never a credential or ownership check.
+const NAVIGATION_PRODUCTION_ORIGIN = 'https://gps.themauris.org';
+const NAVIGATION_CANONICAL_PREVIEW = /^https:\/\/(feature|fix)-issue-[1-9][0-9]*\.sailing-gps-map\.pages\.dev$/;
+function navigationOriginAllowed(origin, env) {
+  if (origin === NAVIGATION_PRODUCTION_ORIGIN) return true;
+  // Private records: default disabled until the owner verifies the Pages
+  // deployment trust boundary and explicitly enables the project-wide rule.
+  return env.NAVIGATION_ENABLE_CANONICAL_PREVIEWS === '1' &&
+    origin.length <= 'https://'.length + 63 + '.sailing-gps-map.pages.dev'.length &&
+    origin === origin.trim() && NAVIGATION_CANONICAL_PREVIEW.test(origin);
+}
 async function navigation(request, env, url) {
   const headers = new Headers({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Vary':'Origin'});
   const reply = (data, status) => Response.json(data, {status, headers});
   const origin = request.headers.get('Origin');
-  let origins;
-  try {
-    // Explicitly configured preview origins; production origin always allowed.
-    const extra = JSON.parse(env.NAVIGATION_ALLOWED_ORIGINS || '[]');
-    if (!Array.isArray(extra) || extra.length > 10 || extra.some(x =>
-      typeof x !== 'string' || new URL(x).protocol !== 'https:' || new URL(x).origin !== x)) throw new Error('Configuration');
-    origins = ['https://gps.themauris.org', ...extra];
-  } catch { return reply({error:'Export unavailable'},503); }
   if (origin !== null) {
-    if (!origins.includes(origin)) return reply({error:'Origin denied'},403);
+    if (!navigationOriginAllowed(origin, env)) return reply({error:'Origin denied'},403);
     headers.set('Access-Control-Allow-Origin',origin);
   }
   const route = /^\/navigation\/v1\/([a-z]+)(?:\/([^/]+))?$/.exec(url.pathname);
