@@ -207,7 +207,7 @@ test("regional marine metadata and native records coexist with terrestrial categ
  test("selector and Info feedback have explicit themed status and viewport guard",()=>{
  const fs=require("node:fs"),path=require("node:path");const read=x=>fs.readFileSync(path.join(__dirname,"..",x),"utf8");
  const ui=read("assets/js/online-waypoints-ui.js"),app=read("assets/js/app.js"),css=read("assets/css/app.css");
- assert.match(app,/id="online-waypoint-viewport" class="online-waypoint-status"/);assert.match(ui,/done.disabled=!eligible/);assert.match(ui,/P.viewport\(bounds\(\)\)/);assert.match(ui,/controller.show\(draft,bounds\(\)\)/);assert.match(ui,/openClusterList\(records\)/);assert.match(ui,/map.setView\(\[lat,lon\],target\)/);assert.match(css,/\.online-waypoint-cluster-icon span/);assert.doesNotMatch(ui+css,/online-waypoint-badge/);
+ assert.match(app,/id="online-waypoint-viewport" class="online-waypoint-status"/);assert.match(ui,/done.disabled=!eligible/);assert.match(ui,/P.viewport\(current\)/);assert.match(ui,/formatChartViewportRange\(current\)/);assert.match(ui,/P.suggestedViewport\(current\)/);assert.doesNotMatch(ui,/square degrees|0\.125/);assert.match(ui,/controller.show\(draft,bounds\(\)\)/);assert.match(ui,/openClusterList\(records\)/);assert.match(ui,/map.setView\(\[lat,lon\],target\)/);assert.match(css,/\.online-waypoint-cluster-icon span/);assert.doesNotMatch(ui+css,/online-waypoint-badge/);
  });
 
  test("one bounded complete geographic cache retains loaded count, filters locally and unloads exactly",async()=>{
@@ -245,3 +245,16 @@ test("regional marine metadata and native records coexist with terrestrial categ
     ctrl.stop();assert.equal(ctrl.snapshot().unloaded,0);
   }
  });
+
+test("viewport guidance gives a conservative valid target without changing exact query limits",()=>{
+ for(const b of [{west:-123,south:37,east:-121,north:38},{west:-122,south:37,east:-121.2,north:37.1},{west:-122,south:37,east:-121.6,north:37.4},{west:-122,south:65,east:-121,north:66}]){
+   assert.equal(P.viewport(b),null);
+   const target=P.suggestedViewport(b);assert.ok(target);assert.ok(P.viewport(target));
+   assert.ok(target.east-target.west<b.east-b.west);
+   assert.ok(target.north-target.south<b.north-b.south);
+   assert.ok(Math.abs((target.east-target.west)/(target.north-target.south)-(b.east-b.west)/(b.north-b.south))<1e-8);
+ }
+ assert.deepEqual(P.suggestedViewport(bbox),bbox);
+ assert.equal(P.suggestedViewport({west:179,south:37,east:181,north:38}),null);
+ assert.equal(P.suggestedViewport(null),null);
+});

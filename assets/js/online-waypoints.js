@@ -20,6 +20,7 @@
   const unique=a=>new Set(a).size===a.length;
   const failure=(code,retry=0)=>Object.assign(Error(code),{code,retry});
   function endpoint(origin){return origin===LOOPBACK?LOOPBACK:PRODUCTION;}
+  const MAX_SPAN=.5,MAX_AREA=.125;
   function viewport(bounds){
     if(!bounds)return null;
     const raw=[bounds.west,bounds.south,bounds.east,bounds.north];
@@ -27,8 +28,21 @@
     // Round outward so the request covers the visible chart. Validate the
     // actual transmitted values (including borderline rounding).
     const [w,s,e,n]=raw.map((v,i)=>Number((i<2?Math.floor(v*1e6):Math.ceil(v*1e6))/1e6));
-    if(w< -180||e>180||s< -90||n>90||e-w>.5||n-s>.5||(e-w)*(n-s)>.125)return null;
+    if(w< -180||e>180||s< -90||n>90||e-w>MAX_SPAN||n-s>MAX_SPAN||(e-w)*(n-s)>MAX_AREA)return null;
     return {west:w,south:s,east:e,north:n};
+  }
+  // Conservative same-center, same angular aspect-ratio target for guidance.
+  // Actual Leaflet bounds and outward-rounded request remain authoritative.
+  function suggestedViewport(b){
+    if(!b||![b.west,b.south,b.east,b.north].every(Number.isFinite)||
+      b.west< -180||b.east>180||b.south< -90||b.north>90)return null;
+    const dx=b.east-b.west,dy=b.north-b.south;
+    if(dx<=0||dy<=0)return null;
+    if(viewport(b))return b;
+    const factor=.98*Math.min(1,MAX_SPAN/dx,MAX_SPAN/dy,Math.sqrt(MAX_AREA/(dx*dy)));
+    const x=(b.west+b.east)/2,y=(b.south+b.north)/2;
+    const target={west:x-dx*factor/2,east:x+dx*factor/2,south:y-dy*factor/2,north:y+dy*factor/2};
+    return viewport(target)?target:null;
   }
   // Adapted from SailingGo ALERTCalifornia screen-space connected components.
   // Stable input order; transitive neighbors form one numbered cluster.
@@ -244,5 +258,5 @@
     function reconnected(){if(enabled||code==="offline"){code="retry";notify();}}
     return {snapshot,refresh,openBrowse,show,moving,moved,stop,offline,reconnected,attribution:base+PATH+"attribution"};
   }
-  return {PRODUCTION,LOOPBACK,KEYS,MAX_BYTES,LIMIT,viewport,cluster,query,metadata,result,getJSON,create,endpoint,website};
+  return {PRODUCTION,LOOPBACK,KEYS,MAX_BYTES,LIMIT,viewport,suggestedViewport,cluster,query,metadata,result,getJSON,create,endpoint,website};
 });

@@ -54,10 +54,40 @@ function waypointInspectionOptions(w,categoryLabel,{readOnly=false,website=null,
   };
 }
 
+// Shared display-only geographic range for the instrument and POI picker.
+// Leaflet's geographic bounding rectangle is also the POI query envelope.
+// Approximate east-west length along its midpoint parallel, north-south
+// meridian length, in statute miles. No dependency on GPS or network.
+function chartViewportBounds(chart){
+  if(!chart?._loaded)return null;
+  const b=chart.getBounds();
+  return {west:b.getWest(),south:b.getSouth(),east:b.getEast(),north:b.getNorth()};
+}
+function chartViewportRange(b){
+  if(!b||![b.west,b.south,b.east,b.north].every(Number.isFinite))return null;
+  const dx=b.east-b.west,dy=b.north-b.south;
+  if(dx<0||dx>360||dy<0||b.south< -90||b.north>90)return null;
+  const milesPerDegree=6371000*Math.PI/180/1609.344;
+  return {width:dx*milesPerDegree*Math.cos((b.south+b.north)*Math.PI/360),height:dy*milesPerDegree};
+}
+function formatChartViewportRange(b,roundDown=false){
+  const r=chartViewportRange(b);
+  if(!r)return "";
+  const format=n=>{
+    if(n<.1)return (roundDown?Math.floor(n*5280):Math.round(n*5280))+" ft";
+    const v=roundDown?Math.floor(n*10)/10:Math.round(n*10)/10;
+    return v.toFixed(v<10&&v%1!==0?1:0)+" mi";
+  };
+  // Use one unit suffix when both axes use the same unit.
+  const w=format(r.width),h=format(r.height);
+  return w.endsWith(" mi")&&h.endsWith(" mi")?w.slice(0,-3)+" × "+h:
+    w.endsWith(" ft")&&h.endsWith(" ft")?w.slice(0,-3)+" × "+h:w+" × "+h;
+}
+
 const app = {
   version: "2.3.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.28.26.5"
+  build: "11.28.26.6"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -1336,6 +1366,7 @@ L.Control.GpsPanel = L.Control.extend({
     </div>
     <div class="gps-panel-body"><div class="gps-panel-values">
       <div class="gps-panel-position">—</div>
+      <div class="gps-panel-viewport" title="Approximate east–west × north–south chart bounds">View: —</div>
       <div class="gps-panel-track-summary" hidden></div>
       <div class="gps-scale-slot"></div>
     </div><div class="map-north-indicator" role="img" aria-label="True north indicator"><span class="map-north-needle">↑<br>N</span></div></div>`;
@@ -1680,6 +1711,14 @@ controls.gpsPanelCtrl.getContainer().querySelector(".gps-scale-slot")
   .appendChild(controls.scaleCtrl.getContainer());
 gpsInstrumentPosition=bindGpsInstrumentPosition(controls.gpsPanelCtrl.getContainer(),map.getContainer(),()=>localStorage,window,controls.attributionCtrl.getContainer());
 map.on("layeradd layerremove",()=>gpsInstrumentPosition.reflow());
+function updateChartViewportRange(){
+  const row=controls.gpsPanelCtrl.getContainer().querySelector(".gps-panel-viewport");
+  const range=formatChartViewportRange(chartViewportBounds(map));
+  const value="View: "+(range||"—");
+  if(row&&row.textContent!==value){row.textContent=value;gpsInstrumentPosition?.reflow();}
+}
+map.on("load moveend zoomend resize rotate",updateChartViewportRange);
+updateChartViewportRange();
 applyMapOrientation();
 updateGpsPanel();
 // Re-render stale status as time passes, even if GPS fixes stop arriving.

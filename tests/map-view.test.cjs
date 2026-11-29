@@ -1754,3 +1754,20 @@ test("native online track Load preserves recording and stopped drafts, rejects c
   assert.equal(a.import(next,a.read()),false);
   assert.deepEqual(JSON.parse(values.get("gpsSavedTracks")),full);
 });
+
+test("chart range is a shared latitude-aware geographic measurement in statute units",()=>{
+ const context={};
+ vm.runInNewContext(appSource.slice(appSource.indexOf("function chartViewportBounds("),appSource.indexOf("const app ="))+"\n;globalThis.range={chartViewportBounds,chartViewportRange,formatChartViewportRange};",context);
+ const {chartViewportBounds,chartViewportRange,formatChartViewportRange}=context.range;
+ const equator={west:0,east:1,south:-.5,north:.5},high={west:0,east:1,south:59.5,north:60.5};
+ const a=chartViewportRange(equator),b=chartViewportRange(high);
+ assert.ok(Math.abs(a.width-69.0933)<.02);assert.ok(Math.abs(a.height-a.width)<1e-8);
+ assert.ok(Math.abs(b.width/a.width-.5)<1e-8);assert.equal(b.height,a.height);
+ assert.equal(formatChartViewportRange(equator),"69 × 69 mi");
+ assert.match(formatChartViewportRange({west:0,east:.0001,south:0,north:.0001}),/ft$/);
+ assert.equal(formatChartViewportRange(null),"");assert.equal(chartViewportBounds({_loaded:false}),null);
+ assert.equal(chartViewportRange({west:0,east:361,south:0,north:1}),null);
+ assert.match(appSource,/class="gps-panel-viewport"/);assert.match(appSource,/map.on\("load moveend zoomend resize rotate",updateChartViewportRange\)/);
+ const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+ assert.match(css,/\[data-instrument-mode="speed"\] \.gps-panel-viewport,/);
+});

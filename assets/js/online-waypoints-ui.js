@@ -9,7 +9,7 @@
   const visibleRecords=new Set();
   const messages={off:"",loading:"Loading online waypoints…",select:"Select up to four categories.",unavailable:"Online waypoints are unavailable. Reopen Browse online waypoints later.",invalid:"Online waypoint response could not be verified. Reopen Browse online waypoints.",network:"Online waypoints could not be loaded. Reopen Browse online waypoints.",limited:"Too many requests. Wait briefly before reopening Browse online waypoints.",offline:"Offline — online waypoints unavailable.",retry:"Connection restored. Reopen Browse online waypoints.",zoom:"Zoom in to load online waypoints.",moving:"Waiting for the chart to settle…",empty:"No matching online waypoints in this area.",partial:"Some categories are unavailable.",truncated:"Results limited. Zoom in or select fewer categories.",ready:""};
   const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
-  const bounds=()=>{if(!map._loaded)return null;const b=map.getBounds();return {west:b.getWest(),south:b.getSouth(),east:b.getEast(),north:b.getNorth()};};
+  const bounds=()=>chartViewportBounds(map);
   const controller=P.create({W,fetcher:(...a)=>fetch(...a),origin:location.origin,online:()=>navigator.onLine!==false,changed:sync});
   let activeCredit="";
   const creditText=marine=>'<button type="button" class="map-archive-credit" title="Open Source Credits">Overture Maps · Foursquare · AllThePlaces'+(marine?' · © OpenStreetMap contributors · DBW':'')+'</button>';
@@ -92,9 +92,13 @@
   function drawPicker(s){
     if(!picker?.isConnected||!picker.open)return;
     const list=picker.querySelector("#online-waypoint-categories"),status=picker.querySelector("#online-waypoint-picker-status"),done=picker.querySelector("#online-waypoint-done");
-    const eligible=!!P.viewport(bounds());
+    const current=bounds(),eligible=!!P.viewport(current);
     const guidance=picker.querySelector("#online-waypoint-viewport");
-    guidance.textContent=eligible?"Load retrieves waypoints in the current chart area.":"Zoom in to load online waypoints. The chart area is too large (maximum 0.5° per side and 0.125 square degrees).";
+    const range=formatChartViewportRange(current),target=eligible?"":formatChartViewportRange(P.suggestedViewport(current),true);
+    guidance.textContent=(range?"Current view: "+range+"\n":"")+(eligible?
+      "Load retrieves waypoints in this view.":target?
+      "Close the selector and zoom in to about "+target+" or smaller to load online waypoints.":
+      "Close the selector, move to the desired area and zoom in to load online waypoints.");
     guidance.dataset.state=eligible?"ready":"zoom";
     status.textContent=s.meta?.available?draft.length+" of 4 selected":describe(s);
     if(lastMeta!==s.meta||!list.children.length){
@@ -143,6 +147,7 @@
   }
   map.on("movestart zoomstart",()=>controller.moving());
   map.on("moveend zoomend resize",()=>{controller.moved(bounds());drawPicker(controller.snapshot());});
+  map.on("rotate",()=>drawPicker(controller.snapshot()));
   window.addEventListener("offline",()=>controller.offline());
   window.addEventListener("online",()=>controller.reconnected());
   window.addEventListener("gps-loaded-waypoints-changed",()=>sync(controller.snapshot()));
