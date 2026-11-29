@@ -10,7 +10,7 @@ const appSource = fs.readFileSync(path.join(__dirname, '../assets/js/app.js'), '
 
 // Exercise the actual view-state functions and listener in app.js with a
 // minimal Leaflet/storage harness; no browser, npm packages or map data needed.
-function harness(raw, dialog) {
+function harness(raw, dialog, diagnostics) {
   const events = new Map();
   const items = new Map();
   if (raw !== undefined) items.set('savedMapView', raw);
@@ -47,7 +47,7 @@ function harness(raw, dialog) {
   const context = {
     L: {Browser: {mobile: false}, map() { return map; }},
     localforage: {createInstance() { return {}; }},
-    localStorage, TextEncoder, Swal:{fire:dialog}, NavigationLibrary:require('../assets/js/navigation-library.js')
+    localStorage, TextEncoder, TrackingDiagnostics:diagnostics, Swal:{fire:dialog}, NavigationLibrary:require('../assets/js/navigation-library.js')
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
     '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, readGpsAcquisitionPreference, setGpsAcquisition, startGpsOnStartup, prepareBullseyeTap, gpsAcquisitionSettingState, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, stopTrackFromInfo, startTrackFromControl, recordingControlState, bindBullseyeRecordingShortcut, confirmTrackShortcut, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
@@ -597,7 +597,7 @@ test('Info manages track Start Stop Save; REC indicator only when recording', ()
   assert.match(appSource, /id="recording-recovery" hidden/);
   assert.match(appSource, /id="track-save"/);
   assert.match(appSource, /toggle\.addEventListener\("click"/);
-  assert.match(appSource, /redrawTrack\(stopTrackFromInfo\(\)\)/);
+  assert.match(appSource, /const name=stopTrackFromInfo\(\);redrawTrack\(name\);await showStoppedTrackReview\(name\)/);
   assert.match(appSource, /save\.addEventListener\("click"/);
   assert.match(appSource, /rec\.hidden = trackState !== "recording"/);
   assert.match(appSource, /trackPolyline = L\.polyline/);
@@ -695,7 +695,7 @@ test("explicit Stop automatically loads locally, selects a unique name and prese
   assert.equal(api.stopTrackFromInfo(),null,"zero fixes produce no record");
   assert.equal(api.readSavedTracks().length,3);
   assert.equal(api.startGpsTrack(),true);
-  assert.match(appSource,/if \(trackState === "recording"\) redrawTrack\(stopTrackFromInfo\(\)\)/);
+  assert.match(appSource,/if \(trackState === "recording"\) \{const name=stopTrackFromInfo\(\);redrawTrack\(name\);await showStoppedTrackReview\(name\)/);
   assert.match(appSource,/const selected = typeof preferredName === "string" && preferredName/);
   assert.match(appSource,/if \(!save.disabled\) loadStoppedTrack\(\)/);
   assert.match(appSource,/if \(!discard.disabled\) discardStoppedTrack\(\)/);
@@ -877,7 +877,7 @@ test('Info sample wording and zero-fix Discard visibility reflect the idle state
 });
 
 test('Info displays a semantic version rather than an upstream calendar build', () => {
-  assert.match(appSource, /version: "2\.3\.0"/);
+  assert.match(appSource, /version: "2\.4\.0"/);
   assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
   assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
 });
@@ -1106,9 +1106,9 @@ test("strict track JSON rejects malformed or unsupported formats, coordinates, t
 });
 
 test('online track import UI and mph SOG are wired to the saved track interface', () => {
-  assert.match(appSource, /id="track-online-manage"/);
+  assert.match(appSource, /id="track-online-select"/);
   assert.doesNotMatch(appSource, /id="track-import(?:-file)?"/);
-  assert.match(appSource, /manageNavigationOnline\(trackOnlineAdapter\(\)\)/);
+  assert.match(appSource, /operateSavedTrack\(selected,value\)/);
   assert.match(appSource, /<span class="gps-speed-label">SOG<\/span> <strong class="gps-panel-speed">—<\/strong> <span class="gps-speed-unit">mph<\/span>/);
   assert.match(appSource, /const GPS_MPH_PER_MPS = 2\.2369362921;/);
 });
@@ -1257,7 +1257,7 @@ test("successful PMTiles import retains existing map and hides loader", async ()
 
 test("track transfers are online-only and map native picker remains available", () => {
   assert.doesNotMatch(appSource,/id="track-import(?:-file|-result)?"|id="track-export"|bindAction\(exportSaved/);
-  assert.match(appSource,/id="track-online-manage"/);
+  assert.match(appSource,/id="track-online-select"/);
   assert.match(appSource,/id="track-export-online"/);
   assert.doesNotMatch(appSource,/<input\b[^>]*id="info-map-import-file"[^>]*>/);
   assert.match(appSource,/parse:parseSavedTrackJson/);
@@ -1281,12 +1281,12 @@ test("Info selected-track summary is adjacent to selector and independent of dis
   assert.equal(ctx.selected("missing"),"");
   assert.match(appSource, /id="track-saved-select"[^>]*><\/select>\s*<div id="track-selected-summary"/);
   assert.match(appSource, /selectedSummary.textContent = selectedTrackSummary\(savedSelect.value\)/);
-  assert.match(appSource, /id="track-online-manage"/);
+  assert.match(appSource, /id="track-online-select"/);
 });
 
 
 test("Info has five independent initially collapsed sections and nested panes retaining controls", () => {
-  const info=appSource.slice(appSource.indexOf("function showInfo()"),appSource.indexOf("function showCredits()"));
+  const info=appSource.slice(appSource.indexOf("function showInfo("),appSource.indexOf("function showCredits()"));
   const stack=[], sections=[], panes=[], bodies={};
   for(const match of info.matchAll(/<details class="(info-section|info-pane)" id="([^"]+)"([^>]*)>|<\/details>/g)){
     if(match[1]){
@@ -1299,7 +1299,7 @@ test("Info has five independent initially collapsed sections and nested panes re
   assert.equal(stack.length,0);
   assert.deepEqual(sections,["info-section-maps","info-section-tracks","info-section-waypoints","info-section-views","info-section-settings"]);
   assert.deepEqual(panes,[["info-section-tracks","info-section-recording"],["info-section-tracks","info-pane-saved-tracks"],["info-section-settings","info-section-gps"],["info-section-settings","info-pane-general-settings"]]);
-  const expected={"info-section-maps":["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],"info-section-gps":["gps-acquisition","gps-acquisition-status","gpsFollowMode","map-orientation"],"info-section-recording":["track-status","track-toggle","recording-recovery","track-save","track-discard","recording-wake-status","pocket-mode-enter"],"info-pane-saved-tracks":["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],"info-section-waypoints":["waypoint-filter","waypoint-online-manage","online-waypoint-open"],"info-section-views":["info-view-select","info-view-action","info-views-online-manage","info-views-result"],"info-pane-general-settings":["wakelockCheckbox","waypoint-auto-show","default-online-save","online-token-set","online-token-clear","reset-instrument-position"]};
+  const expected={"info-section-maps":["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],"info-section-gps":["gps-acquisition","gps-acquisition-status","gpsFollowMode","map-orientation"],"info-section-recording":["track-status","track-toggle","recording-recovery","track-save","track-discard","recording-wake-status","pocket-mode-enter"],"info-pane-saved-tracks":["track-saved-select","track-selected-summary","saved-track-action","track-online-select","track-online-action","track-online-help"],"info-section-waypoints":["waypoint-filter","waypoint-online-manage","online-waypoint-open"],"info-section-views":["info-view-select","info-view-action","info-views-online-manage","info-views-result"],"info-pane-general-settings":["wakelockCheckbox","waypoint-auto-show","default-online-save","online-token-set","online-token-clear","reset-instrument-position"]};
   for(const [pane,ids] of Object.entries(expected)) for(const id of ids) assert.ok(bodies[pane].includes('id="'+id+'"'),id);
   assert.doesNotMatch(bodies["info-section-recording"],/Records are collected/);
   assert.match(info,/<button type="button" id="recording-help-open"[^>]*aria-haspopup="dialog"/);
@@ -1312,7 +1312,7 @@ test("Info has five independent initially collapsed sections and nested panes re
   assert.match(info,/showConfirmButton: false/);
   assert.match(info,/class="info-boat-photo"/);
   assert.match(info,/Open Source Credits/);
-  assert.doesNotMatch(info,/addEventListener\("toggle"|ontoggle=/);
+  assert.doesNotMatch(info,/ontoggle=/);
 });
 test("Maps library replaces the manual picker",()=>{assert.doesNotMatch(appSource,/id="info-map-import-file"|mapImport\.addEventListener/);assert.match(appSource,/id="map-library-load">Search for saved maps/);assert.match(appSource,/id="map-library-download" disabled>Load/);});
 
@@ -1590,11 +1590,11 @@ test('Saved Views accepts imports beyond eight and enforces 100 without eviction
 });
 
 test("navigation collection selectors explicitly identify local records",()=>{
- assert.match(appSource,/<details class="info-pane" id="info-pane-saved-tracks"><summary>Loaded Tracks<\/summary>/);
+ assert.match(appSource,/<details class="info-pane" id="info-pane-saved-tracks"><summary>Manage Tracks<\/summary>/);
  assert.match(appSource,/<select id="track-saved-select" aria-label="Select a loaded track">/);
- assert.doesNotMatch(appSource,/<label for="track-saved-select">/);
+ assert.match(appSource,/<label for="track-saved-select">Loaded Tracks/);
  const menu=appSource.match(/<select id="saved-track-action"[^>]*>([\s\S]*?)<\/select>/)[1];
- assert.deepEqual(Array.from(menu.matchAll(/<option[^>]*>([^<]+)<\/option>/g),m=>m[1]),["Loaded track actions","Show","Hide","Save","Remove"]);
+ assert.deepEqual(Array.from(menu.matchAll(/<option[^>]*>([^<]+)<\/option>/g),m=>m[1]),["Select an action","Show","Hide","Save","Remove","Tracking Diagnostics"]);
  assert.ok(appSource.includes('<label for="info-view-select">Loaded views</label>'));assert.doesNotMatch(appSource,/id="waypoint-(?:select|action)"/);
 });
 
@@ -1771,4 +1771,203 @@ test("chart range is a shared latitude-aware geographic measurement in statute u
  assert.match(appSource,/class="gps-panel-viewport"/);assert.match(appSource,/map.on\("load moveend zoomend resize rotate",updateChartViewportRange\)/);
  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
  assert.match(css,/\[data-instrument-mode="speed"\] \.gps-panel-viewport,/);
+});
+
+test("diagnostic drafts recover and stay with locally loaded track; cloud payload still points-only",async()=>{
+  const diagnostic=require("../assets/js/tracking-diagnostics.js");
+  const session=diagnostic.createSession({schedule:()=>1,cancel:()=>{}});
+  let observer=null;
+  const hooks={...diagnostic,setObserver:fn=>observer=fn,notify(method,...args){session[method](...args);if(observer)observer(session.snapshot());}};
+  const {api,events,items}=harness(undefined,undefined,hooks);
+  events.get("locateactivate")();assert.equal(api.startGpsTrack(),true);
+  events.get("locationfound")({latlng:{lat:38,lng:-121},accuracy:5});
+  hooks.notify("error",{code:3,message:"timeout"});
+  assert.equal(JSON.parse(items.get("gpsTrackDraft")).diagnostics.events.some(e=>e.code===3),true);
+  const name=api.stopTrackFromInfo(),record=api.readSavedTracks().find(t=>t.name===name);
+  assert.equal(record.diagnostics.events.at(-1).kind,"recording-stop");
+  assert.equal(items.has("gpsTrackDraft"),false);
+  const wire=JSON.parse(await api.savedTrackToJson(record));
+  assert.equal(wire.track.diagnostics,undefined);
+  assert.equal((await api.parseSavedTrackJson(JSON.stringify(wire))).points.length,1);
+  const second=harness(undefined,undefined,hooks);
+  second.items.set("gpsTrackDraft",JSON.stringify({points:record.points,diagnostics:record.diagnostics}));
+  second.api.restoreTrackDraft();assert.equal(second.api.saveGpsTrack("Recovered"),true);
+  assert.deepEqual(JSON.parse(second.items.get("gpsSavedTracks"))[0].diagnostics,JSON.parse(JSON.stringify(record.diagnostics)));
+  assert.equal(second.api.deleteSavedGpsTrack("Recovered"),true);
+  assert.deepEqual(JSON.parse(second.items.get("gpsSavedTracks")),[]);
+});
+test("diagnostics quota failure does not stop otherwise writable track; corrupt history preserves points",()=>{
+  const diagnostic=require("../assets/js/tracking-diagnostics.js");
+  const session=diagnostic.createSession({schedule:()=>1,cancel:()=>{}});let observer=null;
+  const hooks={...diagnostic,setObserver:fn=>observer=fn,notify(method,...args){session[method](...args);if(observer)observer(session.snapshot());}};
+  const {api,events,items,localStorage}=harness(undefined,undefined,hooks);
+  const set=localStorage.setItem;localStorage.setItem=(k,v)=>{if(v.includes('"diagnostics"'))throw Error("quota");set(k,v);};
+  events.get("locateactivate")();assert.equal(api.startGpsTrack(),true);
+  events.get("locationfound")({latlng:{lat:38,lng:-121},accuracy:5});
+  assert.equal(api.recordingControlState().label,"Stop");
+  const name=api.stopTrackFromInfo();assert.ok(name);assert.match(api.trackStatusText(),/diagnostics could not be retained/);
+  assert.equal(JSON.parse(items.get("gpsSavedTracks"))[0].points.length,1);
+  localStorage.setItem=set;
+  items.set("gpsTrackDraft",JSON.stringify({points:[[38,-121,1000]],diagnostics:{version:99}}));
+  api.restoreTrackDraft();assert.equal(api.saveGpsTrack("Old"),true);
+  assert.equal(api.readSavedTracks().find(t=>t.name==="Old").diagnostics,undefined);
+});
+
+
+test("Manage Tracks has symmetric selectors and verified online status",()=>{
+  const menu=appSource.match(/<select id="track-online-action"[^>]*>([\s\S]*?)<\/select>/)[1];
+  assert.deepEqual(Array.from(menu.matchAll(/<option[^>]*>([^<]+)<\/option>/g),m=>m[1]),["Select an action","Load","Load and Show","Delete"]);
+  assert.doesNotMatch(appSource,/Browse saved tracks|Loaded track actions|Save to Cloud/);
+  const ctx={navigationNameKey:s=>s.trim().toLowerCase(),readTrackDiagnostics:r=>r.diagnostics||null};
+  vm.runInNewContext(appSource.slice(appSource.indexOf("function trackOnlineStatus("),appSource.indexOf("async function operateSavedTrack(")),ctx);
+  const local={name:"Test",points:[[0,0,1]]},meta={name:"Test",version:2};
+  const adapter={sameSaved:(l,r,m,include)=>JSON.stringify(l.points)===JSON.stringify(r.points)&&JSON.stringify(include?l.diagnostics:null)===JSON.stringify(r.diagnostics||null),conflict:(a,b)=>a.name===b.name};
+  assert.equal(ctx.trackOnlineStatus(adapter,local,null,null),"Unknown");
+  assert.equal(ctx.trackOnlineStatus(adapter,local,[],null),"Not saved");
+  assert.equal(ctx.trackOnlineStatus(adapter,local,[meta],null),"Unknown");
+  assert.equal(ctx.trackOnlineStatus(adapter,local,[meta,meta],local),"Unknown");
+  assert.equal(ctx.trackOnlineStatus(adapter,local,[meta],local),"Saved");
+  assert.equal(ctx.trackOnlineStatus(adapter,{...local,diagnostics:{events:[]}},[meta],local),"Changed");
+  assert.equal(ctx.trackOnlineStatus(adapter,local,[meta],{...local,diagnosticsUnavailable:true}),"Unknown");
+  assert.equal(ctx.matchingLoadedTrack(adapter,local,meta,{ok:true,records:[local]}),local);
+  assert.equal(ctx.matchingLoadedTrack(adapter,local,meta,{ok:true,records:[local,local]}),null);
+});
+
+
+function manageTracksHarness(){
+  const local={name:"Test",points:[[0,0,1]]},meta={name:"Test",id:"t1",version:2};
+  let records=[],listed=[meta],storageOK=true,remote=local,token=true,pending=false,decision={isConfirmed:true,value:0},hold=null,release=null;
+  let lists=0,gets=0,deletes=0,imports=0,shown=0,closes=0,reopens=0;
+  const notices=[],nodes={};
+  const adapter={type:"tracks",limit:12,read:()=>({ok:storageOK,raw:JSON.stringify(records),records:[...records]}),
+    parse:async value=>value,conflict:(a,b)=>a.name===b.name,
+    equal:(a,b)=>JSON.stringify(a)===JSON.stringify(b),
+    sameSaved:(a,b)=>JSON.stringify(a)===JSON.stringify(b),
+    import:(r,s)=>{if(s.raw!==JSON.stringify(records))return false;records.push(r);imports++;return true;},
+    remove:(r,s)=>{if(s.raw!==JSON.stringify(records))return false;records=records.filter(a=>a.name!==r.name);return true;}};
+  function node(id){
+    return nodes[id]||(nodes[id]={value:"",options:[],handlers:{},isConnected:true,open:false,
+      replaceChildren(){this.options=[];this.value="";},
+      appendChild(o){this.options.push(o);if(this.options.length===1)this.value=o.value;},
+      addEventListener(k,fn){this.handlers[k]=fn;},showModal(){},close(){},focus(){}});
+  }
+  const online={hasToken:()=>token,isPending:()=>pending,
+    async listRecords(){lists++;pending=true;try{if(hold)await hold;return listed;}finally{pending=false;}},
+    async getRecord(){gets++;if(remote===null)throw Error("read failure");return remote;},
+    async deleteRecord(){deletes++;listed=[];}};
+  const ctx={navigator:{onLine:true},document:{getElementById:node,createElement:()=>({})},
+    NavigationLibrary:online,trackOnlineAdapter:()=>adapter,trackState:"idle",
+    navigationNameKey:s=>s.trim().toLowerCase(),readTrackDiagnostics:r=>r.diagnostics||null,
+    canUseSavedRecords:()=>token&&!pending,
+    onlineProgress:async(_,fn)=>fn(),gpsDialog:async()=>decision,onlineNotice:async(...args)=>notices.push(args),
+    showSavedGpsTrack:()=>{shown++;return true;},Swal:{close(){closes++;}},reopenNavigationInfo(){reopens++;},
+    refreshSavedRecordControls:()=>node("info-pane-saved-tracks").refreshOnlineControls?.()};
+  vm.runInNewContext(appSource.slice(appSource.indexOf("function navigationOnlineLocalStatus("),appSource.indexOf("function readOnlineTracks("))+
+    appSource.slice(appSource.indexOf("function trackOnlineStatus("),appSource.indexOf("async function manageNavigationOnline(")),ctx);
+  return {ctx,node,local,meta,notices,setRecords:v=>{records=v;},setToken:v=>{token=v;},setDecision:v=>{decision=v;},
+    setListed:v=>{listed=v;},setRemote:v=>{remote=v;},setStorageOK:v=>{storageOK=v;},pauseList(){hold=new Promise(r=>{release=r;});},resumeList(){release();hold=null;},
+    counts:()=>({lists,gets,deletes,imports,shown,closes,reopens,records:records.length})};
+}
+test("Saved Tracks actions load, show without duplicates, protect drafts and confirm deletion",async()=>{
+  const h=manageTracksHarness(),{ctx,meta}=h;
+  await ctx.operateSavedTrack(meta,"load");
+  assert.equal(h.counts().imports,1);assert.equal(h.counts().shown,0);assert.equal(h.counts().reopens,1);
+  await ctx.operateSavedTrack(meta,"load-show");
+  assert.equal(h.counts().imports,1);assert.equal(h.counts().shown,1);assert.equal(h.counts().closes,1);
+  ctx.trackState="recording";const gets=h.counts().gets;
+  await ctx.operateSavedTrack(meta,"load-show");assert.equal(h.counts().gets,gets);assert.equal(h.counts().shown,1);
+  ctx.trackState="idle";h.setDecision({isConfirmed:false});
+  await ctx.operateSavedTrack(meta,"delete");assert.equal(h.counts().deletes,0);
+  h.setDecision({isConfirmed:true,value:0});
+  await ctx.operateSavedTrack(meta,"delete");assert.equal(h.counts().deletes,1);assert.equal(h.counts().records,1);
+  h.setDecision({isConfirmed:true,value:1});
+  await ctx.operateSavedTrack(meta,"delete");assert.equal(h.counts().deletes,2);assert.equal(h.counts().records,0);
+});
+test("Manage Tracks lists only on expansion and clears online controls on sign-out, offline and late replies",async()=>{
+  const h=manageTracksHarness(),{ctx,node,local}=h;h.setRecords([local]);
+  const pane=node("info-pane-saved-tracks"),section=node("info-section-tracks"),select=node("track-online-select"),action=node("track-online-action");
+  const status=ctx.bindSavedTrackManagement(()=>{});
+  const settle=()=>new Promise(r=>setImmediate(r));
+  const open=()=>{section.open=true;pane.open=true;pane.handlers.toggle();};
+  const close=()=>{pane.open=false;pane.handlers.toggle();};
+  assert.equal(h.counts().lists,0);h.setToken(false);open();await settle();
+  assert.equal(select.disabled,true);assert.equal(status(local),"Unknown");assert.equal(h.counts().lists,0);
+  close();h.setToken(true);open();await settle();
+  assert.equal(h.counts().lists,1);assert.equal(h.counts().gets,1);assert.equal(status(local),"Saved");
+  assert.equal(select.disabled,false);assert.equal(action.disabled,true);
+  select.value="t1";select.handlers.change();assert.equal(action.disabled,false);
+  ctx.trackState="recording";pane.refreshOnlineControls();assert.equal(node("track-online-load-show").disabled,true);
+  h.setToken(false);pane.refreshOnlineControls();assert.equal(select.disabled,true);assert.equal(action.disabled,true);assert.equal(status(local),"Unknown");
+  close();h.setToken(true);open();await settle();ctx.navigator.onLine=false;pane.refreshOnlineControls();
+  assert.equal(select.disabled,true);assert.equal(status(local),"Unknown");
+  close();ctx.navigator.onLine=true;h.pauseList();open();close();h.resumeList();await settle();
+  assert.equal(select.disabled,true);assert.equal(status(local),"Unknown");
+  h.setListed([]);open();await settle();assert.equal(status(local),"Not saved");assert.equal(select.disabled,true);
+});
+
+
+test("full track save acknowledgment survives stale listings and is scoped to the credential session",()=>{
+  const h=manageTracksHarness(),{ctx,local,meta}=h;
+  let session=1;ctx.NavigationLibrary.sessionRevision=()=>session;
+  const acknowledged={...meta,checksum:"new",createdAt:"2026-11-29T22:00:00Z"};
+  ctx.rememberTrackSave(local,acknowledged,false);
+  assert.equal(ctx.acknowledgedTrackStatus(local,[]),true);
+  assert.equal(ctx.acknowledgedTrackStatus(local,[{...meta,checksum:"old",createdAt:"2026-11-29T21:00:00Z"}]),true);
+  assert.equal(ctx.acknowledgedTrackStatus({...local,points:[[1,1,1]]},[]),false);
+  assert.equal(ctx.acknowledgedTrackStatus(local,[acknowledged]),true);
+  assert.equal(ctx.acknowledgedTrackStatus(local,[]),false);
+  ctx.rememberTrackSave(local,acknowledged,false);session++;
+  assert.equal(ctx.acknowledgedTrackStatus(local,[]),false);
+  ctx.rememberTrackSave(local,acknowledged,false);ctx.forgetTrackSave(meta.id);
+  assert.equal(ctx.acknowledgedTrackStatus(local,[]),false);
+  const diagnostic={...local,diagnostics:{events:[]}};
+  ctx.rememberTrackSave(diagnostic,acknowledged,false);
+  assert.equal(ctx.acknowledgedTrackStatus(diagnostic,[]),false);
+});
+
+
+test("Manage Tracks reopening and late listing preserve a full save acknowledgment",async()=>{
+  const h=manageTracksHarness(),{ctx,node,local,meta}=h;h.setRecords([local]);
+  let session=1;ctx.NavigationLibrary.sessionRevision=()=>session;
+  const ack={...meta,checksum:"new",createdAt:"2026-11-29T22:00:00Z"};
+  const pane=node("info-pane-saved-tracks"),section=node("info-section-tracks");
+  const status=ctx.bindSavedTrackManagement(()=>{});
+  ctx.rememberTrackSave(local,ack,false);h.setListed([]);h.pauseList();
+  section.open=true;pane.open=true;pane.handlers.toggle();
+  assert.equal(status(local),"Saved");h.resumeList();await new Promise(r=>setImmediate(r));
+  assert.equal(status(local),"Saved");pane.open=false;pane.handlers.toggle();
+  assert.equal(status(local),"Saved");pane.open=true;pane.handlers.toggle();await new Promise(r=>setImmediate(r));
+  assert.equal(status(local),"Saved");assert.equal(status({...local,points:[[1,1,1]]}),"Unknown");
+  session++;pane.refreshOnlineControls();assert.equal(status(local),"Unknown");
+});
+
+
+test("Saved Tracks option labels reuse bounded verification and distinguish absent, changed and unknown copies",async()=>{
+  const h=manageTracksHarness(),{ctx,node,local,meta}=h;
+  const pane=node("info-pane-saved-tracks"),section=node("info-section-tracks"),select=node("track-online-select");
+  const other={name:"Other",id:"t2",version:2};h.setListed([meta,other]);
+  ctx.bindSavedTrackManagement(()=>{});
+  const reopen=async()=>{pane.open=false;pane.handlers.toggle();section.open=true;pane.open=true;pane.handlers.toggle();await new Promise(r=>setImmediate(r));};
+  const label=id=>select.options.find(o=>o.value===id)?.textContent;
+  await reopen();assert.equal(label("t1"),"Test — Not loaded");assert.equal(label("t2"),"Other — Not loaded");assert.equal(h.counts().gets,0);
+  h.setRecords([local]);await reopen();assert.equal(label("t1"),"Test — Loaded");assert.equal(label("t2"),"Other — Not loaded");assert.equal(h.counts().gets,1);
+  h.setRemote({...local,points:[[1,1,1]]});await reopen();assert.equal(label("t1"),"Test — Changed");assert.equal(h.counts().gets,2);
+  h.setRemote(null);await reopen();assert.equal(label("t1"),"Test — Unknown");assert.equal(h.counts().gets,3);
+  h.setListed([meta,{...meta,id:"duplicate"}]);await reopen();assert.match(label("t1"),/Unknown$/);assert.match(label("duplicate"),/Unknown$/);assert.equal(h.counts().gets,3);
+  h.setStorageOK(false);await reopen();assert.match(label("t1"),/Unknown$/);assert.equal(h.counts().gets,3);
+  h.setStorageOK(true);h.setRecords([]);h.setListed([meta]);await reopen();assert.equal(label("t1"),"Test — Not loaded");assert.equal(h.counts().gets,3);
+});
+
+
+test("Manage Tracks help has individually formatted definitions and a separately scrollable body",()=>{
+  const help=appSource.match(/<dialog[^>]*id="track-online-help-dialog"[^>]*>([\s\S]*?)<\/dialog>/)[1];
+  assert.match(help,/<h2[^>]*>Manage Tracks<\/h2>/);
+  assert.deepEqual(Array.from(help.matchAll(/<h3>([^<]+)<\/h3>/g),m=>m[1]),["Loaded Tracks — Status","Saved Tracks — Status","Actions"]);
+  assert.deepEqual(Array.from(help.matchAll(/<div><dt>([^<]+)<\/dt> <dd>[^<]+<\/dd><\/div>/g),m=>m[1]),["Saved:","Not saved:","Changed:","Unknown:","Loaded:","Not loaded:","Changed:","Unknown:","Load:","Load and Show:","Remove:","Delete:"]);
+  assert.match(help,/<div class="track-help-content" tabindex="0" role="region"[^>]*>/);
+  assert.match(help,/<\/div>\s*<button type="button" id="track-online-help-close" autofocus>Close<\/button>/);
+  const css=require("node:fs").readFileSync(require("node:path").join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\.track-management-help\[open\]\s*\{[^}]*display:flex;flex-direction:column;overflow:hidden/);
+  assert.match(css,/\.track-management-help \.track-help-content\s*\{[^}]*min-height:0;overflow-y:auto/);
+  assert.match(css,/\.track-management-help h2,\.track-management-help > button \{flex:none;\}/);
 });

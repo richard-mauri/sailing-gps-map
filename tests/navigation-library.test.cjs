@@ -74,16 +74,16 @@ test('JSON transport uses the correct media type and scoped route',async()=>{
  api.setToken(token);
  try {for(const type of ['waypoints','tracks']){
   const body=JSON.stringify({format:type==='tracks'?'track':'waypoint',version:1});const m={...record,type,size:Buffer.byteLength(body)};
-  await api.exportRecord(type,body,async(url,o)=>{assert.equal(url,api.ORIGIN+'/navigation/v1/'+type);assert.equal(o.headers['Content-Type'],'application/json');assert.equal(o.body,body);return new Response(JSON.stringify(m),{status:201});});
+  await api.exportRecord(type,body,async(url,o)=>{assert.equal(url,api.ORIGIN+'/navigation/v1/'+type+(type==='tracks'?'?diagnostics=1':''));assert.equal(o.headers['Content-Type'],'application/json');assert.equal(o.body,body);return new Response(JSON.stringify(m),{status:201});});
  }} finally {api.signOut();}
 });
 
 test('JSON UI uses explicit shared management and opt-in save for both types',()=>{
  const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
  const wp=fs.readFileSync(path.join(__dirname,'../assets/js/waypoints-ui.js'),'utf8');
- for(const id of ['track-export-online','track-online-manage','waypoint-online-manage','save-track-online'])assert.ok(app.includes(id));
+ for(const id of ['track-export-online','track-online-select','track-online-action','waypoint-online-manage','save-track-online'])assert.ok(app.includes(id));
  assert.match(wp,/wp-save-online/);assert.match(wp,/manageNavigationOnline\(onlineAdapter\(\)\)/);
- assert.match(app,/manageNavigationOnline\(trackOnlineAdapter\(\)\)/);
+ assert.match(app,/operateSavedTrack\(selected,value\)/);
 });
 
 test('retrieval and export share per-type byte limits and verify checksum',async()=>{
@@ -113,7 +113,7 @@ test('local deletion checks unique verified online match and preserves local dat
  let calls=[],records=[local],list=[remote],payload=local,choice=1,fail=false,token=true,dialog;
  const adapter={type:'tracks',label:'Saved Track',read:()=>({ok:true,records:[...records]}),parse:x=>x,equal:(a,b)=>a.name===b.name&&a.value===b.value,remove(){calls.push('local');records=[];return true;}};
  const online={hasToken:()=>token,isPending:()=>false,listRecords:async()=>list,getRecord:async()=>payload,deleteRecord:async()=>{calls.push('online');if(fail)throw Error('network');}};
- const context={NavigationLibrary:online,navigationNameKey:s=>s.toLowerCase(),onlineProgress:async(t,op)=>op(),onlineNotice:async()=>{},gpsDialog:async o=>{dialog=o;return {isConfirmed:choice!==-1,value:choice};}};
+ const context={NavigationLibrary:online,forgetTrackSave:id=>assert.equal(id,remote.id),navigationNameKey:s=>s.toLowerCase(),onlineProgress:async(t,op)=>op(),onlineNotice:async()=>{},gpsDialog:async o=>{dialog=o;return {isConfirmed:choice!==-1,value:choice};}};
  vm.runInNewContext(source+';globalThis.run=deleteLocalWithOnline;',context);
  const run=()=>context.run(adapter,local,adapter.read());
  await run();assert.equal(dialog.inputPlaceholder,'Also delete saved copy');assert.equal(dialog.inputValue,0);assert.deepEqual(calls,['online','local']);
@@ -144,7 +144,7 @@ test("default online save persists only a boolean preference and requires a sess
 
 test('loaded and saved collections use distinct actions',()=>{
  const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../assets/js/app.js'),'utf8');
- for(const label of ['Loaded track actions','Loaded view actions','Browse saved tracks','Browse saved waypoints','Browse saved views']) assert.ok(app.includes(label),label);
+ for(const label of ['Manage Tracks','Loaded Tracks','Saved Tracks','Select an action','Loaded view actions','Browse saved waypoints','Browse saved views']) assert.ok(app.includes(label),label);
  assert.doesNotMatch(app, />(?:Import|Export|Saved track actions|Saved view actions)<\/option>/);
  assert.match(app,/confirmButtonText:"Load",denyButtonText:"Delete"/);
 });
@@ -154,14 +154,20 @@ test('guest controls and optional saves follow token presence without clearing p
  const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
  const vm=require('node:vm');let hasToken=false,pending=false;
  const values=new Map([['gpsDefaultOnlineSave','true']]);
- const elements={};for(const id of ['track-online-manage','waypoint-online-manage','info-views-online-manage','default-online-save'])elements[id]={};
+ const elements={};for(const id of ['waypoint-online-manage','info-views-online-manage','default-online-save'])elements[id]={};
  for(const [action,select] of [['saved-track-action','track-saved-select'],['info-view-action','info-view-select']]){elements[action]={options:[{value:'export-online'},{value:'delete',disabled:false}]};elements[select]={disabled:false,options:[{}]};}
  const show={value:"show",disabled:false},hide={value:"hide",disabled:true};
  elements["saved-track-action"].options.push(show,hide);
- const moving={checked:true};const ctx={NavigationLibrary:{hasToken:()=>hasToken,isPending:()=>pending},localStorage:{getItem:k=>values.get(k)},document:{getElementById:id=>elements[id],querySelector:()=>moving}};
+ const moving={checked:true};const ctx={navigator:{onLine:true},NavigationLibrary:{hasToken:()=>hasToken,isPending:()=>pending},localStorage:{getItem:k=>values.get(k)},document:{getElementById:id=>elements[id],querySelector:()=>moving}};
  vm.runInNewContext(app.slice(app.indexOf('function readDefaultOnlineSave('),app.indexOf('// Library credentials are independent'))+';globalThis.controls={canUseSavedRecords,configureSaveAlso,refreshSavedRecordControls};',ctx);
  const c=ctx.controls;const checkbox={};
- for(const mode of ['guest','token','busy','signed out']){hasToken=mode==='token'||mode==='busy';pending=mode==='busy';const enabled=mode==='token';c.refreshSavedRecordControls();c.configureSaveAlso(checkbox);for(const id of ['track-online-manage','waypoint-online-manage','info-views-online-manage','default-online-save'])assert.equal(elements[id].disabled,!enabled);for(const id of ['saved-track-action','info-view-action']){assert.equal(elements[id].options[0].disabled,!enabled);assert.equal(elements[id].options[1].disabled,false);}assert.equal(show.disabled,false);assert.equal(hide.disabled,true);assert.equal(checkbox.disabled,!enabled);assert.equal(checkbox.checked,enabled);assert.equal(elements['default-online-save'].checked,true);}
+ for(const mode of ['guest','token','busy','signed out']){hasToken=mode==='token'||mode==='busy';pending=mode==='busy';const enabled=mode==='token';c.refreshSavedRecordControls();c.configureSaveAlso(checkbox);for(const id of ['waypoint-online-manage','info-views-online-manage','default-online-save'])assert.equal(elements[id].disabled,!enabled);for(const id of ['saved-track-action','info-view-action']){assert.equal(elements[id].options[0].disabled,!enabled);assert.equal(elements[id].options[1].disabled,false);}assert.equal(show.disabled,false);assert.equal(hide.disabled,true);assert.equal(checkbox.disabled,!enabled);assert.equal(checkbox.checked,enabled);assert.equal(elements['default-online-save'].checked,true);}
+ hasToken=true;pending=false;
+ const track=elements["track-saved-select"],save=elements["saved-track-action"].options[0],view=elements["info-view-action"].options[0];
+ for(const status of ["Saved","Changed","Not saved","Unknown"]){
+  track.savedStatus=()=>status;c.refreshSavedRecordControls();assert.equal(save.disabled,status==="Saved");assert.equal(view.disabled,false);
+ }
+ ctx.navigator.onLine=false;c.refreshSavedRecordControls();assert.equal(save.disabled,true);assert.equal(view.disabled,false);
  assert.equal(values.get('gpsDefaultOnlineSave'),'true');assert.equal(moving.checked,false);
  assert.doesNotMatch(app,/refreshWaypointInfoSavedStatus/);
 });
@@ -272,4 +278,56 @@ test("track transport accepts mixed JSON metadata versions and verifies exact en
    await assert.rejects(api.getRecord("tracks",{...next,version:1},async()=>response(v2)),/version does not match/);
    await assert.rejects(api.listRecords("views",async()=>Response.json({records:[{...next,type:"views"}]})),/Invalid saved list/);
  }finally{api.signOut();}
+});
+
+test("Phase 3a diagnostic codec is explicit, bounded and preserves points on optional-history failure",async()=>{
+  const c=api.trackCodec, D=require('../assets/js/tracking-diagnostics.js'), {gzipSync}=require('node:zlib');
+  const r={name:"Synthetic diagnostic track",points:[[38.123456789,-121.9,1795791600000],[38.1234568,-121.9001,1795791900000]]};
+  const history={version:1,omitted:2,events:[{id:3,at:1795791600000,lastAt:1795791605000,kind:"geolocation-error",severity:"error",message:"Synthetic error",count:2,code:3,accuracy:null}]};
+  const clean=D.validateLocal(history);
+  const v2=await c.encode(r),v3=await c.encodeWithDiagnostics(r,history);
+  assert.equal(JSON.parse(v2).version,2);assert.deepEqual(await c.decodeWithDiagnostics(v2),await c.decode(v2));
+  const v1=JSON.stringify({format:"track",version:1,track:r});
+  assert.deepEqual(await c.decodeWithDiagnostics(v1),await c.decode(v1));
+  assert.equal(JSON.parse(v3).version,3);
+  assert.deepEqual(JSON.parse(v3).track,JSON.parse(v2).track);
+  assert.deepEqual(await c.decodeWithDiagnostics(v3,{strict:true}),{version:3,record:{...c.quantize(r),diagnostics:clean}});
+  await assert.rejects(c.decode(v3)); // the legacy route remains deliberately disabled for v3
+  const bads=[
+    d=>{d.diagnostics.eventCount=2;},
+    d=>{d.diagnostics.version=2;},
+    d=>{d.diagnostics.data="not-base64";},
+    d=>{d.diagnostics.data="A".repeat(360004);},
+    d=>{d.diagnostics.data=gzipSync(Buffer.alloc(262145,65)).toString("base64");},
+    d=>{d.diagnostics.data=gzipSync(JSON.stringify({...clean,unknown:"extra"})).toString("base64");},
+    d=>{d.diagnostics.data=gzipSync(JSON.stringify({...clean,events:[{...clean.events[0],kind:"routine-tick"}]})).toString("base64");}
+  ];
+  for(const corrupt of bads){const d=JSON.parse(v3);corrupt(d);const t=JSON.stringify(d);
+    await assert.rejects(c.decodeWithDiagnostics(t,{strict:true}),/Invalid tracking diagnostics/);
+    assert.deepEqual(await c.decodeWithDiagnostics(t),{version:3,record:c.quantize(r),diagnosticsUnavailable:true});
+  }
+  const badPoint=JSON.parse(v3);badPoint.track.pointCount=5001;await assert.rejects(c.decodeWithDiagnostics(JSON.stringify(badPoint)));
+  await assert.rejects(c.encodeWithDiagnostics(r,{...history,events:Array(2001).fill(history.events[0])}));
+  await assert.rejects(c.encodeWithDiagnostics(r,{...history,events:[{...history.events[0],id:0}]}));
+  const maxHistory={version:1,omitted:0,events:Array.from({length:2000},(_,i)=>({id:i+1,at:1,lastAt:1,kind:"visibility",severity:"info",message:"",count:1}))};
+  assert.ok(D.validateLocal(maxHistory));
+  assert.deepEqual((await c.decodeWithDiagnostics(await c.encodeWithDiagnostics(r,maxHistory),{strict:true})).record.diagnostics,maxHistory);
+});
+
+test("cloud save requires negotiated capability and explicit choice; no silent diagnostic downgrade",async()=>{
+ const vm=require("node:vm"),app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+ const history={version:1,omitted:0,events:[{severity:"warning"}]},record={name:"Test",points:[[38,-121,1000]],diagnostics:history};
+ let choice=1,confirm=true,cap=false,remote=null,writes=[],dialogs=[],notices=[];
+ const adapter={type:"tracks",label:"track",plural:"Saved tracks",read:()=>({ok:true,records:[record]}),
+ serialize:async(r,include)=>JSON.stringify({include}),parse:JSON.parse,sameSaved:()=>false};
+ const ctx={NavigationLibrary:{hasToken:()=>true,listRecords:async()=>remote?[{name:"Test",version:3,id:"test"}]:[],trackDiagnosticsAvailable:()=>cap,
+ getRecord:async()=>JSON.stringify(remote),exportRecord:async(t,p)=>writes.push(["create",JSON.parse(p).include]),replaceRecord:async(t,m,p)=>writes.push(["replace",JSON.parse(p).include])},
+ readTrackDiagnostics:r=>r.diagnostics,navigationNameKey:s=>s.toLowerCase(),onlineProgress:async(t,op)=>op(),onlineNotice:async(...args)=>notices.push(args),
+ gpsDialog:async o=>{dialogs.push(o);return {isConfirmed:confirm,value:choice};},reopenNavigationInfo(){}};
+ vm.runInNewContext(app.slice(app.indexOf("async function saveNavigationOnline("),app.indexOf("async function manageNavigationOnline("))+";globalThis.save=saveNavigationOnline;",ctx);
+ await ctx.save(adapter,record);assert.equal(writes.length,0);assert.match(notices.at(-1)[1],/not available/);assert.equal(dialogs[0].inputValue,1);
+ cap=true;await ctx.save(adapter,record);assert.deepEqual(writes,[["create",true]]);
+ choice=0;await ctx.save(adapter,record);assert.deepEqual(writes,[["create",true],["create",false]]);
+ confirm=false;await ctx.save(adapter,record);assert.equal(writes.length,2);
+ confirm=true;remote={...record};await ctx.save(adapter,record);assert.match(dialogs.at(-1).text,/removes its saved diagnostic history/);assert.deepEqual(writes.at(-1),["replace",false]);
 });

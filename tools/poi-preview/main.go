@@ -38,6 +38,7 @@ var staticFiles = []string{
 	"assets/img/87.png",
 	"assets/img/maskable-icon.png",
 	"assets/js/app.js",
+	"assets/js/tracking-diagnostics.js",
 	"assets/js/map-library.js",
 	"assets/js/navigation-library.js",
 	"assets/js/online-waypoints-ui.js",

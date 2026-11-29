@@ -100,7 +100,7 @@ test("mark requires a live in-range GPS fix, not center", () => {
 test("UI and offline wiring preserve separate online navigation controls", () => {
   const read=p=>fs.readFileSync(path.join(__dirname,"..",p),"utf8");
   const app=read("assets/js/app.js"),ui=read("assets/js/waypoints-ui.js"),html=read("index.html"),sw=read("service-worker.js");
-  for(const id of ["waypoint-filter","waypoint-online-manage","track-online-manage","online-waypoint-open"]) assert.ok(app.includes('id="'+id+'"'));
+  for(const id of ["waypoint-filter","waypoint-online-manage","track-online-select","track-online-action","online-waypoint-open"]) assert.ok(app.includes('id="'+id+'"'));
   assert.match(app,/globalThis\.bindWaypointInfo\?\.\(\)/);
   assert.match(ui,/L\.layerGroup\(\)\.addTo\(map\)/);
   assert.match(ui,/bubblingMouseEvents: false/);
@@ -373,7 +373,7 @@ test("Info and saved browser reopen without implicit waypoint status requests",a
  const w=record("home",{name:"HOME"}),s=storage({[W.KEY]:JSON.stringify({version:1,records:[w]})});
  const meta={id:"remote",name:w.name,createdAt:time,waypointId:w.id};
  const node=()=>({value:"",children:[],options:[],style:{},setAttribute(k,v){this[k]=v;},append(...v){this.children.push(...v);},replaceChildren(){this.children=[];this.options=[];}});
- const ids=["waypoint-filter","waypoint-online-manage","waypoint-filter-summary","waypoint-visibility-status","waypoint-filter-dialog","waypoint-filter-open","waypoint-filter-done","waypoint-filter-search","waypoint-filter-count","waypoint-filter-empty","waypoint-filter-toggle-all","waypoint-filter-title","track-online-manage","info-views-online-manage","online-token-set","online-token-clear","online-token-status","default-online-save"];
+ const ids=["waypoint-filter","waypoint-online-manage","waypoint-filter-summary","waypoint-visibility-status","waypoint-filter-dialog","waypoint-filter-open","waypoint-filter-done","waypoint-filter-search","waypoint-filter-count","waypoint-filter-empty","waypoint-filter-toggle-all","waypoint-filter-title","info-views-online-manage","online-token-set","online-token-clear","online-token-status","default-online-save"];
  let nodes={},busy=false,lists=0,dialogs=0,reopened=0,reads=0;
  const reset=()=>{nodes=Object.fromEntries(ids.map(k=>[k,node()]));};
  const online={hasToken:()=>true,isPending:()=>busy,async listRecords(){busy=true;try{lists++;return [meta];}finally{busy=false;}},async getRecord(){reads++;return W.toJson(w);}};
@@ -383,7 +383,7 @@ test("Info and saved browser reopen without implicit waypoint status requests",a
  const adapter={type:"waypoints",label:"waypoint",plural:"Saved waypoints",read:()=>W.read(s)};
  await ctx.manageNavigationOnline(adapter);
  assert.equal(dialogs,1);assert.equal(reopened,1);assert.equal(lists,1);assert.equal(reads,0);
- for(const id of ["waypoint-online-manage","track-online-manage","info-views-online-manage","online-token-set","online-token-clear","default-online-save"])assert.equal(nodes[id].disabled,false,id);
+ for(const id of ["waypoint-online-manage","info-views-online-manage","online-token-set","online-token-clear","default-online-save"])assert.equal(nodes[id].disabled,false,id);
  assert.deepEqual(W.read(s).records,[w]);
 });
 

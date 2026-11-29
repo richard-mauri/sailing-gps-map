@@ -158,7 +158,7 @@ test("first-use map chooser accurately represents no selection and activates str
     switchBaseLayer(key){active.clear();if(key===streetKey){ctx.streetMap={active:()=>true};return true;}
       ctx.streetMap={active:()=>false};if(!layers[key])return false;active.add(layers[key]);return true;},
     removeLayer(...args){removed.push(args);}};
-  vm.runInNewContext(app.slice(app.indexOf("function refreshInfoMapChoices("),app.indexOf("function showInfo()"))+";globalThis.bind=bindInfoMapChoices;",ctx);
+  vm.runInNewContext(app.slice(app.indexOf("function refreshInfoMapChoices("),app.indexOf("function showInfo("))+";globalThis.bind=bindInfoMapChoices;",ctx);
   const refresh=ctx.bind(mapSelect,action);
   assert.equal(mapSelect.value,"");
   assert.equal(choices[0].disabled,false);

@@ -98,25 +98,96 @@ function createTrackCodec(){
     if(length!==bytes.length)throw Error("Invalid track gzip size or trailing data");
     return {version:2,record:unbinary(bytes,r.name,r.pointCount)};
   }
-  return {encoding,encode,decode,valid,quantize,same};
+
+  // Phase 3a: candidate codec only; existing route and UI still use v1/v2.
+  const MAX_EVENTS=2000;
+  const MAX_LOCAL_BYTES=262144, MAX_DATE=8640000000000000;
+  const kinds=new Set(["recording-start","recording-stop","execution-gap","timing-anomaly","gps-gap","gps-recovery",
+    "accuracy-degraded","accuracy-recovery","filter-anomaly","filter-recovery","geolocation-error","wake-lock","visibility","pocket"]);
+  const integer=(n,min,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+  const date=n=>integer(n,0,MAX_DATE);
+  const bytes=o=>new TextEncoder().encode(JSON.stringify(o)).length;
+  const optional=(e,k,valid)=>!Object.hasOwn(e,k)||e[k]===null||valid(e[k]);
+  function validateLocal(history){
+    try{
+      if(!history||history.version!==1||!integer(history.omitted,0)||!Array.isArray(history.events)||
+         history.events.length>MAX_EVENTS)return null;
+      let lastId=0;
+      const events=[];
+      for(const e of history.events){
+        if(!e||!integer(e.id,1)||e.id<=lastId||!date(e.at)||!date(e.lastAt)||e.lastAt<e.at||
+           !integer(e.count,1)||!kinds.has(e.kind)||!["info","warning","error"].includes(e.severity)||
+           typeof e.message!=="string"||e.message.length>500||
+           !optional(e,"durationMs",v=>Number.isFinite(v)&&v>=0&&v<=MAX_DATE)||
+           !optional(e,"lastObservationAt",date)||!optional(e,"accuracy",Number.isFinite)||
+           !optional(e,"code",Number.isFinite))return null;
+        const clean={id:e.id,at:e.at,lastAt:e.lastAt,kind:e.kind,severity:e.severity,message:e.message,count:e.count};
+        for(const k of ["durationMs","lastObservationAt","accuracy","code"])if(Object.hasOwn(e,k))clean[k]=e[k];
+        events.push(clean);lastId=e.id;
+      }
+      const clean={version:1,omitted:history.omitted,events};
+      return bytes(clean)<=MAX_LOCAL_BYTES?clean:null;
+    }catch(_){return null;}
+  }
+  const diagnosticsEncoding="json+gzip+base64",maxDiagnosticWire=360000;
+  async function encodeWithDiagnostics(r,history){
+    const clean=validateLocal(history);
+    if(!clean)throw Error("Invalid tracking diagnostics");
+    const d=JSON.parse(await encode(r));
+    const bytes=new TextEncoder().encode(JSON.stringify(clean));
+    const data=base64(await transform(bytes,true,Math.floor(maxDiagnosticWire/4)*3));
+    if(data.length>maxDiagnosticWire)throw Error("Compressed diagnostics exceed size limit");
+    d.version=3;
+    d.diagnostics={version:1,encoding:diagnosticsEncoding,eventCount:clean.events.length,data};
+    const text=JSON.stringify(d);
+    if(new TextEncoder().encode(text).byteLength>maxWire)throw Error("Track exceeds size limit");
+    return text;
+  }
+  async function decodeWithDiagnostics(text,{strict=false}={}){
+    if(typeof text!=="string"||new TextEncoder().encode(text).byteLength>maxWire)throw Error("Invalid or oversized track");
+    const d=JSON.parse(text);
+    if(d?.version!==3)return decode(text);
+    if(!exact(d,["format","version","track","diagnostics"])||d.format!=="track")throw Error("Invalid diagnostic track");
+    const pointRecord=(await decode(JSON.stringify({format:"track",version:2,track:d.track}))).record;
+    try{
+      const p=d.diagnostics;
+      if(!exact(p,["version","encoding","eventCount","data"])||p.version!==1||p.encoding!==diagnosticsEncoding||
+        !Number.isSafeInteger(p.eventCount)||p.eventCount<0||p.eventCount>MAX_EVENTS||
+        typeof p.data!=="string"||p.data.length>maxDiagnosticWire)throw Error("Invalid diagnostic envelope");
+      const compressed=fromBase64(p.data);
+      if(compressed.length<18||compressed[0]!==31||compressed[1]!==139||compressed[2]!==8)throw Error("Invalid diagnostic gzip header");
+      const bytes=await transform(compressed,false,MAX_LOCAL_BYTES);
+      const length=new DataView(compressed.buffer,compressed.byteOffset,compressed.byteLength).getUint32(compressed.length-4,true);
+      if(length!==bytes.length)throw Error("Invalid diagnostic gzip size");
+      const raw=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+      const clean=validateLocal(JSON.parse(raw));
+      // Require canonical normalized history; reject unrecognized fields.
+      if(!clean||clean.events.length!==p.eventCount||JSON.stringify(clean)!==raw)throw Error("Invalid diagnostic history");
+      return {version:3,record:{...pointRecord,diagnostics:clean}};
+    }catch(_){
+      if(strict)throw Error("Invalid tracking diagnostics");
+      return {version:3,record:pointRecord,diagnosticsUnavailable:true};
+    }
+  }
+  return {encoding,encode,decode,valid,quantize,same,encodeWithDiagnostics,decodeWithDiagnostics};
 }
 // END shared track-v2 codec
   const trackCodec=createTrackCodec();
   const ORIGIN="https://sailing-map-library.richard-ernest-mauri.workers.dev";
   const TYPES=new Set(["views","waypoints","tracks"]);
   const limit=type=>type==="tracks"?2000000:65536;
-  let token="", pending=false;
+  let token="", pending=false, diagnosticWrites=false, sessionRevision=0;
   function setToken(value){
     if(typeof value!=="string" || !/^[a-f0-9]{64}$/.test(value.trim())) return false;
     if(pending) return false;
-    token=value.trim(); return true;
+    token=value.trim(); diagnosticWrites=false; sessionRevision++; return true;
   }
-  function signOut(){if(pending)return false; token="";return true;}
+  function signOut(){if(pending)return false; token="";diagnosticWrites=false;sessionRevision++;return true;}
   function hasToken(){return !!token;}
   function isPending(){return pending;}
   const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const checksum=/^[0-9a-f]{64}$/;
-  function validRecord(r,type){return r && r.type===type && UUID.test(r.id) && typeof r.name==="string" && r.format==="json" && (r.version===1 || (type==="tracks" && r.version===2)) && Number.isSafeInteger(r.size) && r.size>0 && r.size<=limit(type) && checksum.test(r.checksum);}
+  function validRecord(r,type){return r && r.type===type && UUID.test(r.id) && typeof r.name==="string" && r.format==="json" && (r.version===1 || (type==="tracks" && (r.version===2 || (r.version===3&&Number.isSafeInteger(r.pointSize)&&r.pointSize>0&&r.pointSize<=limit(type)&&checksum.test(r.pointChecksum))))) && Number.isSafeInteger(r.size) && r.size>0 && r.size<=limit(type) && checksum.test(r.checksum);}
   async function request(type,method,path,payload,fetcher,expected,decode){
     if(!TYPES.has(type))throw Error("Unsupported navigation type");
     if(!token)throw Error("Set an access token in Settings first");
@@ -126,12 +197,12 @@ function createTrackCodec(){
     const writing=method!=="GET";
     try{
       let response;
-      try{response=await fetcher(ORIGIN+"/navigation/v1/"+type+path,{method,mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",headers:{"Authorization":"Bearer "+token,...(payload!==undefined?{"Content-Type":"application/json"}:{})},...(payload!==undefined?{body:payload}:{})});}
+      try{response=await fetcher(ORIGIN+"/navigation/v1/"+type+path+(type==="tracks"?(path.includes("?")?"&":"?")+"diagnostics=1":""),{method,mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",headers:{"Authorization":"Bearer "+token,...(payload!==undefined?{"Content-Type":"application/json"}:{})},...(payload!==undefined?{body:payload}:{})});}
       catch(_){throw Error(writing?"No confirmation received. Save or change may have succeeded; do not retry blindly.":"Could not retrieve saved records.");}
-      if(response.status===401){token="";throw Error("Access token rejected. Enter it again in Settings.");}
+      if(response.status===401){token="";diagnosticWrites=false;sessionRevision++;throw Error("Access token rejected. Enter it again in Settings.");}
       if(response.status===409){
         const data=await response.json();
-        const messages={identical:"This record is already saved.",name_conflict:"A saved record already uses this name.",duplicate_names:"Multiple records use this name. Delete unwanted duplicates before replacing.",record_changed:"The saved record changed. Reload before replacing.",duplicate_id:"A saved waypoint already uses this identity.",legacy_record_format:"A legacy GPX record is blocking saved "+type+". Preserve its contents and have the administrator remove or convert it before browsing or saving again.",unsupported_record_schema:"A saved "+type+" record uses an unsupported format or schema version. Ask the administrator to check the stored record.",invalid_record_metadata:"A saved "+type+" record has invalid storage metadata. Ask the administrator to check it.",invalid_stored_record:"A saved "+type+" record failed integrity or JSON validation. Ask the administrator to check it."};
+        const messages={diagnostic_client_required:"Update GPS Map before changing a saved track with diagnostic history.",diagnostic_writes_disabled:"Online diagnostic saving is not enabled on the Worker. Your local track is retained.",identical:"This record is already saved.",name_conflict:"A saved record already uses this name.",duplicate_names:"Multiple records use this name. Delete unwanted duplicates before replacing.",record_changed:"The saved record changed. Reload before replacing.",duplicate_id:"A saved waypoint already uses this identity.",legacy_record_format:"A legacy GPX record is blocking saved "+type+". Preserve its contents and have the administrator remove or convert it before browsing or saving again.",unsupported_record_schema:"A saved "+type+" record uses an unsupported format or schema version. Ask the administrator to check the stored record.",invalid_record_metadata:"A saved "+type+" record has invalid storage metadata. Ask the administrator to check it.",invalid_stored_record:"A saved "+type+" record failed integrity or JSON validation. Ask the administrator to check it."};
         const error=Error(messages[data.error]||"Saved record conflict.");
         error.code=data.error;
         error.records=Array.isArray(data.records)?data.records.filter(r=>validRecord(r,type)):[];
@@ -151,6 +222,7 @@ function createTrackCodec(){
   function exportRecord(type,payload,fetcher=globalThis.fetch){return request(type,"POST","",payload,fetcher,201,r=>recordResponse(r,type));}
   function listRecords(type,fetcher=globalThis.fetch){return request(type,"GET","",undefined,fetcher,200,async r=>{
     const data=await r.json();
+    if(type==="tracks")diagnosticWrites=data.trackDiagnostics===true;
     if(!Array.isArray(data.records)||data.records.length>2000||!data.records.every(x=>validRecord(x,type)&&typeof x.createdAt==="string"))throw Error("Invalid saved list");
     return data.records;
   });}
@@ -176,5 +248,5 @@ function createTrackCodec(){
     if(!UUID.test(id))throw Error("Invalid saved record ID");
     return request(type,"DELETE","/"+id,undefined,fetcher,204,()=>true);
   }
-  return {trackCodec,ORIGIN,setToken,signOut,hasToken,isPending,exportRecord,listRecords,getRecord,replaceRecord,deleteRecord};
+  return {trackCodec,ORIGIN,setToken,signOut,hasToken,isPending,sessionRevision:()=>sessionRevision,trackDiagnosticsAvailable:()=>diagnosticWrites,exportRecord,listRecords,getRecord,replaceRecord,deleteRecord};
 });

@@ -1055,11 +1055,30 @@ th, td {
   color:#a4a4a4;display:flex;flex-direction:column;justify-content:space-between;
   padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right))
           max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
-  font:15px/1.5 system-ui,sans-serif;text-align:center;touch-action:none;
+  font:15px/1.5 system-ui,sans-serif;text-align:center;touch-action:auto;gap:8px;
   user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;
 }
 #gps-pocket-overlay .pocket-heading {font-weight:600;}
-#gps-pocket-overlay .pocket-center {display:grid;gap:8px;}
+#gps-pocket-overlay .pocket-center {display:grid;gap:4px;flex:none;touch-action:none;}
+#gps-pocket-overlay .pocket-heading,#pocket-mode-exit {flex:none;touch-action:none;}
+.pocket-history {display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;text-align:left;}
+.pocket-history h2 {font-size:14px;margin:0 0 4px;font-weight:600;}
+.tracking-diagnostic-history {position:relative;overflow-y:auto;min-height:0;flex:1;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;font:13px/1.4 system-ui,sans-serif;overflow-anchor:none;}
+.tracking-diagnostic-row {display:grid;grid-template-columns:86px minmax(0,1fr);gap:6px;padding:1.5px 0;overflow-wrap:anywhere;}
+.tracking-diagnostic-row time {font-size:12px;font-variant-numeric:tabular-nums;color:#aaa;}
+#gps-pocket-overlay .severity-warning {color:#e9bc79;}
+#gps-pocket-overlay .severity-error {color:#f39a9a;}
+#gps-pocket-overlay .severity-info {color:#c6caca;}
+.tracking-diagnostic-history:focus-visible {outline:1px solid currentColor;outline-offset:-1px;}
+.track-review-popup .track-review {text-align:left;min-width:0;}
+.track-review-popup .track-review p {margin:0 0 6px;overflow-wrap:anywhere;}
+.track-review-popup .track-history-review {max-height:min(44vh,420px);overflow-y:auto;min-height:70px;border:1px solid var(--suite-line);padding:8px;border-radius:8px;}
+.track-review-popup .tracking-diagnostic-row time {color:inherit;opacity:.85;}
+.track-review-popup .severity-warning {color:var(--suite-text,#885b14);font-weight:500;}
+@media(prefers-color-scheme:dark){.track-review-popup .severity-warning {color:#e9bc79;}}
+@media(prefers-color-scheme:light){.track-review-popup .severity-warning {color:#885b14;}}
+.track-review-popup .severity-error {color:var(--suite-danger,#b42318);}
+.track-review-popup .severity-info {color:inherit;}
 #pocket-rec-status {color:#d87878;font-weight:600;}
 #pocket-mode-exit {
   align-self:center;background:#121414;color:#c8c8c8;border:1px solid #505454;border-radius:12px;
@@ -1095,6 +1114,21 @@ th, td {
 .info-recording-help-dialog h2 {margin:0 0 12px;font:700 19px/1.3 var(--suite-font);}
 .info-recording-help-dialog p {margin:0 0 12px;font:400 14px/1.45 var(--suite-font);}
 .compact-info-popup.suite-ui .info-recording-help-dialog button {width:100%;}
+/* Only Manage Tracks: keep the title and Close outside the scrolling definitions. */
+.compact-info-popup.suite-ui .track-management-help[open] {
+  display:flex;flex-direction:column;overflow:hidden;
+  max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);
+}
+.track-management-help h2,.track-management-help > button {flex:none;}
+.track-management-help .track-help-content {
+  flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding:0 4px 0 0;margin:0 0 12px;
+}
+.track-management-help h3 {margin:12px 0 6px;font:700 14px/1.4 var(--suite-font);}
+.track-management-help dl {margin:0 0 12px;font:400 14px/1.45 var(--suite-font);}
+.track-management-help dl > div {margin:0 0 5px;}
+.track-management-help dt {display:inline;font-weight:700;}
+.track-management-help dd {display:inline;margin:0;}
 
 /* Shared disabled action surface: explicit palette, never translucent chrome. */
 .gps-suite-dialog .gps-dialog-button:disabled,
@@ -1137,3 +1171,8 @@ th, td {
   .gps-suite-dialog.waypoint-inspection-popup .swal2-actions {gap:3px;width:calc(100% - 8px);}
   .gps-suite-dialog.waypoint-inspection-popup .swal2-actions .gps-dialog-button {padding:6px 4px;font-size:13px;}
 }
+
+/* Manage Tracks: identical collection spacing and an independent help target. */
+.compact-info-popup.suite-ui .track-online-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.compact-info-popup.suite-ui .track-online-heading .info-pane-help {position:static;width:44px;min-width:44px;min-height:44px;flex:none;}
+.compact-info-popup.suite-ui #track-online-status:empty {display:none;}
