@@ -88,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.3.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.29.26.7"
+  build: "11.29.26.8"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -2517,7 +2517,7 @@ async function saveNavigationOnline(adapter,record,savedLocally=false,directNewS
       const history=readTrackDiagnostics(record);
       if(includeDiagnostics===undefined&&history){
         const choice=await gpsDialog({title:"Save track",text:record.name,input:"checkbox",inputPlaceholder:"Include tracking diagnostics",inputValue:history.events.some(e=>e.severity==="warning"||e.severity==="error")?1:0,showCancelButton:true,confirmButtonText:"Save"});
-        if(!choice.isConfirmed){reopenNavigationInfo(adapter);return;}
+        if(!choice.isConfirmed){reopenNavigationInfo(adapter,record.name);return;}
         includeDiagnostics=choice.value===1;directNewSave=true;
       }
       if(includeDiagnostics&&(!history||!online.trackDiagnosticsAvailable()))throw Error("Online diagnostic saving is not available. Your local history is retained; save points only explicitly or update the Worker.");
@@ -2531,14 +2531,19 @@ async function saveNavigationOnline(adapter,record,savedLocally=false,directNewS
       if(adapter.sameSaved?adapter.sameSaved(record,existing,target,includeDiagnostics===true):adapter.equal(record,existing)){action=null;label="Already saved";}
       else{action="replace";label=adapter.type==="tracks"&&target.version===3&&!includeDiagnostics?"Replace saved track with points only? This removes its saved diagnostic history.":"A saved copy exists. Update it?";}
     }
-    if(directNewSave&&!action){await onlineNotice("Saved copy unchanged",label,"info");reopenNavigationInfo(adapter);return;}
+    if(directNewSave&&!action){await onlineNotice("Saved copy unchanged",label,"info");reopenNavigationInfo(adapter,adapter.type==="tracks"?record.name:undefined);return;}
     const confirm=(savedLocally||directNewSave)&&action==="export"?{isConfirmed:true}:await gpsDialog({title:action==="replace"?"Update saved "+adapter.label:"Save "+adapter.label,text:record.name+" — "+label,showCancelButton:true,confirmButtonText:action==="replace"?"Replace":"Save",didOpen:()=>{if(!action)Swal.getConfirmButton().disabled=true;}});
     if(confirm.isConfirmed&&action){
       const latest=adapter.read();
       if(!latest.ok||JSON.stringify(latest.records)!==JSON.stringify(before.records))throw Error("Loaded collection changed. Select the record again.");
       const acknowledged=await onlineProgress("Saving…",()=>action==="replace"?online.replaceRecord(adapter.type,target,payload):online.exportRecord(adapter.type,payload));
-      const details=adapter.type==="tracks"?(acknowledged.version===3?" · "+readTrackDiagnostics(record)?.events.length+" diagnostic events":" · Points only"):"";
-      await onlineNotice(savedLocally?"Loaded and saved":"Save acknowledged",record.name+" is saved."+details,"success");
+      let details="";
+      if(adapter.type==="tracks"){
+        const submitted=JSON.parse(payload);
+        if(acknowledged.version!==submitted.version)throw Error("Save acknowledged, but the returned track version differs. Check Saved Tracks before retrying.");
+        details=acknowledged.version===3?" — "+submitted.diagnostics.eventCount+" diagnostic events.":" — Points only.";
+      }
+      await onlineNotice(savedLocally?"Loaded and saved":"Save acknowledged",record.name+(details||" is saved."),"success");
     }else if(savedLocally)await onlineNotice("Loaded","Saved copy unchanged.","info");
   }catch(error){await onlineNotice(savedLocally?"Loaded — save not confirmed":"Save not completed",error.message,"warning");}
   reopenNavigationInfo(adapter,adapter.type==="tracks"?record.name:undefined);
@@ -2548,13 +2553,13 @@ function trackOnlineStatus(adapter,local,records,remote){
   if(!records)return "Unknown";
   const matches=records.filter(r=>navigationNameKey(r.name)===navigationNameKey(local.name));
   if(!matches.length)return "Not saved";
-  if(matches.length!==1||!remote||remote.diagnosticsUnavailable)return "Unknown";
+  if(matches.length!==1||!remote||remote.diagnosticsUnavailable||(local.diagnostics!=null&&!readTrackDiagnostics(local)))return "Unknown";
   return adapter.sameSaved(local,remote,matches[0],!!readTrackDiagnostics(local))?"Saved":"Changed";
 }
 function matchingLoadedTrack(adapter,record,meta,snapshot){
   if(!snapshot?.ok||record.diagnosticsUnavailable)return null;
   const matches=snapshot.records.filter(r=>adapter.conflict(r,record));
-  return matches.length===1&&adapter.sameSaved(matches[0],record,meta,!!readTrackDiagnostics(matches[0]))?matches[0]:null;
+  return matches.length===1&&(matches[0].diagnostics==null||readTrackDiagnostics(matches[0]))&&adapter.sameSaved(matches[0],record,meta,!!readTrackDiagnostics(matches[0]))?matches[0]:null;
 }
 async function operateSavedTrack(selected,action){
   const online=globalThis.NavigationLibrary,adapter=trackOnlineAdapter();
@@ -2614,7 +2619,7 @@ function bindSavedTrackManagement(redrawTrack){
   function render(){
     const selected=select.value;
     select.replaceChildren();
-    const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent=records?.length?"Select a track":message||"Select a track";
+    const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Select a track";
     select.appendChild(placeholder);
     const counts=new Map();
     for(const item of records||[]){const key=navigationNameKey(item.name);counts.set(key,(counts.get(key)||0)+1);}
@@ -2636,7 +2641,12 @@ function bindSavedTrackManagement(redrawTrack){
     const disabled=!connected()||loading||online.isPending()||!records?.length;
     select.disabled=disabled;action.disabled=disabled||!select.value;
     document.getElementById("track-online-load-show").disabled=trackState!=="idle";
-    if(!connected()&&!message){message=online?.hasToken()?"Offline":"Access token required";notice.textContent=message;}
+    if(!connected()){
+      if(!message||message==="Offline"||message==="Access token required"||message==="Reopen Manage Tracks to refresh.")message=online?.hasToken()?"Offline":"Access token required";
+      notice.textContent=message;
+    }else if(visible&&!loading&&records===null&&(message==="Offline"||message==="Access token required")){
+      message="Reopen Manage Tracks to refresh.";notice.textContent=message;
+    }
   }
   async function refresh(){
     const id=++generation;
@@ -2645,7 +2655,9 @@ function bindSavedTrackManagement(redrawTrack){
     render();redrawTrack();
     if(!loading)return;
     try{
-      const listed=await online.listRecords("tracks");
+      const request=online.listRecords("tracks");
+      refreshSavedRecordControls();
+      const listed=await request;
       if(!active(id))return;
       records=listed;
       const snapshot=adapter.read();
@@ -2661,7 +2673,10 @@ function bindSavedTrackManagement(redrawTrack){
       }
       message=listed.length?"":"No saved tracks";
     }catch(error){if(generation===id){records=null;statuses=new Map();message=error.message;}}
-    finally{if(generation===id&&pane.isConnected){loading=false;if(!connected()){records=null;statuses=new Map();message=online?.hasToken()?"Offline":"Access token required";}render();redrawTrack();}}
+    finally{
+      if(generation===id&&pane.isConnected){loading=false;if(!connected()){records=null;statuses=new Map();if(!message||message==="Checking saved tracks…")message=online?.hasToken()?"Offline":"Access token required";}render();redrawTrack();}
+      if(document.getElementById("info-pane-saved-tracks"))refreshSavedRecordControls();
+    }
   }
   function visibilityChanged(){
     const open=section.open&&pane.open;
@@ -3066,7 +3081,7 @@ function showInfo(preferredTrackName) {
             </dialog>
           <details class="info-pane" id="info-pane-saved-tracks"><summary>Manage Tracks</summary><div class="info-section-body">
             <div class="track-saved-manager">
-              <label>Loaded Tracks</label>
+              <label for="track-saved-select">Loaded Tracks</label>
               <select id="track-saved-select" aria-label="Select a loaded track"></select>
               <div id="track-selected-summary" role="status"></div>
               <select id="saved-track-action" aria-label="Select an action for the loaded track" aria-describedby="track-visibility-status">
@@ -3080,7 +3095,7 @@ function showInfo(preferredTrackName) {
               <small id="track-visibility-status" role="status" hidden></small>
               </div>
             <div class="track-saved-manager info-control-group">
-              <div class="track-online-heading"><label>Saved Tracks</label><button type="button" id="track-online-help" class="info-pane-help" aria-label="About saved tracks and status labels" aria-haspopup="dialog">ⓘ</button></div>
+              <div class="track-online-heading"><label for="track-online-select">Saved Tracks</label><button type="button" id="track-online-help" class="info-pane-help" aria-label="About saved tracks and status labels" aria-haspopup="dialog">ⓘ</button></div>
               <select id="track-online-select" aria-label="Select a saved track" disabled></select>
               <select id="track-online-action" aria-label="Select an action for the saved track" disabled>
                 <option value="">Select an action</option>

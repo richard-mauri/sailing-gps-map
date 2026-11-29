@@ -55,7 +55,7 @@ test("download rejects bad size, invalid catalog, insufficient storage and wrong
 });
 test("library UI only installs after verified download; cancellation and failure preserve saved maps",async()=>{
   const source=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
-  const start=source.indexOf("let mapLibraryOperation=null;"),end=source.indexOf("function showInfo()",start);
+  const start=source.indexOf("let mapLibraryOperation=null;"),end=source.indexOf("function showInfo(",start);
   const elements={};
   const element=id=>elements[id]??=( {value:"noaa",replaceChildren(){},add(){},closest(){return null;}} );
   let saved=0,mode="success",resolve,downloadStarted,matched=false;

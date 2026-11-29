@@ -16,7 +16,7 @@ The browser holds a token only in page memory. Reload or Sign Out clears it; loa
 
 ## Navigation JSON contract and cutover
 
-Waypoint and track remote values are versioned JSON, with record-type discriminators waypoint and track. All navigation payloads use application/json. Saved views are unchanged. Track compression (#57) introduces version 2 JSON with E7 delta-varint/gzip/Base64 data; new browser remote saves use v2, while the Worker also reads and accepts v1 JSON. Keep the two existing v1 track records intact; no automatic migration, deletion or rewrite. For any older incompatible Worker/client, coordinate the separately authorized upgrade before saving v2; v1-only clients cannot browse a collection with v2 metadata. Verify actual versions and refresh service-worker assets without clearing browser data. Waypoint graphic symbols are resolved from category. The JSON Worker does not read old GPX data; remaining incompatible legacy records fail closed and require separately authorized owner backup/cleanup. Preserve browser-local data, saved views, existing token registry, CORS settings and NAVIGATION_DATA binding. Coordinate compatible Worker/Pages versions and cache refresh; neither cleanup nor production deployment is authorized by development alone. See [API design](NAVIGATION_API_DESIGN.md).
+Waypoint and track remote values are versioned JSON, with record-type discriminators waypoint and track. All navigation payloads use application/json. Saved views are unchanged. Track compression (#57) introduces version 2 JSON with E7 delta-varint/gzip/Base64 data; new browser online saves use v2 for points only or negotiated v3 for explicitly included diagnostics, while the Worker also reads and accepts v1 JSON. Keep existing v1 track records intact; no automatic migration, deletion or rewrite. For any older incompatible Worker/client, coordinate the separately authorized upgrade before saving v2; v1-only clients cannot browse a collection with v2 metadata. Verify actual versions and refresh service-worker assets without clearing browser data. Waypoint graphic symbols are resolved from category. The JSON Worker does not read old GPX data; remaining incompatible legacy records fail closed and require separately authorized owner backup/cleanup. Preserve browser-local data, saved views, existing token registry, CORS settings and NAVIGATION_DATA binding. Coordinate compatible Worker/Pages versions and cache refresh; neither cleanup nor production deployment is authorized by development alone. See [API design](NAVIGATION_API_DESIGN.md).
 
 ## Phase 3b diagnostic cloud persistence (development candidate)
 
@@ -48,7 +48,7 @@ Do not run in a recorded/shared terminal or paste real values into chat, issues,
 ```
 
 4. Save and deploy the authorized secret configuration using the dashboard's current version/deployment controls. Verify the active version. No Worker source modification, new KV namespace, Pages change or CORS change is needed for provisioning on the production origin. Preserve NAVIGATION_DATA and the active Worker origin policy; provisioning does not authorize enabling previews. Do not deploy an unrelated script version.
-5. Ask the friend to open https://gps.themauris.org/, then Info → Settings → Set Access Token. Saved Tracks/waypoints/views; a new user should see an empty collection. Use a disposable record to test Save, Load and Delete; keep real data untouched.
+5. Ask the friend to open https://gps.themauris.org/, then Info → Settings → Set Access Token. Open Tracks → Manage Tracks, Saved Tracks (or Browse saved waypoints/views); a new user should see an empty collection. Use a disposable record to test Save, Load and Delete; keep real data untouched.
 
 ## Rotation, revocation and recovery
 
@@ -64,7 +64,7 @@ See [user guide](guide.html), [architecture](ARCHITECTURE.md), [development proc
 
 Automated verification: `node --test tests/navigation-worker.test.mjs tests/navigation-library.test.cjs` uses synthetic credentials and in-memory KV, including all three record types, guest rejection, owner isolation, rotation and revocation. This does not verify a live registry or Cloudflare deployment.
 
-## Canonical private preview policy — candidate, not deployed
+## Canonical private preview policy — source contract; verify actual deployment
 
 The fixed production origin remains authorized independently of preview configuration. Private canonical previews require the Worker variable NAVIGATION_ENABLE_CANONICAL_PREVIEWS set to the exact text 1; absent, 0 or any other value denies every preview. This is a one-time project-wide decision, not a per-Issue setting. The fixed matcher is `^https://(feature|fix)-issue-[1-9][0-9]*\.sailing-gps-map\.pages\.dev$` with a 63-byte DNS label cap. No legacy descriptive aliases, hash hosts, other projects, ports, wildcard or arbitrary extra origins. The old NAVIGATION_ALLOWED_ORIGINS is ignored by this candidate, even if retained for rollback. Public map routes remain unchanged; private requests still require an individual valid bearer and use its owner/type/UUID prefix. No cookie credentials, no wildcard for private responses, no change to payloads or KV. Originless authenticated CLI remains supported.
 
