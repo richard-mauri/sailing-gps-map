@@ -24,9 +24,9 @@ With simplicity in mind, I wanted to include as few dependencies as possible. Ev
 - [Workbox](https://github.com/GoogleChrome/workbox/) - service worker utilities for Progressive Web Apps
 - [sweetalert2](https://sweetalert2.github.io/) - customizable modals for easily extending the UI
 
-The [service worker script](https://github.com/bmcbride/gps-map/blob/gh-pages/service-worker.js) is hand crafted for simplicity and to make it easier to update dependencies without forcing the user to download a complete app bundle. All the assets to be precached are explicitly listed and include a revision date, which is modified to initiate an update.
+The [service worker script](service-worker.js) is hand crafted for simplicity and to make it easier to update dependencies without forcing the user to download a complete app bundle. All the assets to be precached are explicitly listed and include a revision date, which is modified to initiate an update.
 
-The web app [manifest file](https://github.com/bmcbride/gps-map/blob/gh-pages/manifest.json) includes all the required elements for how the app should behave when 'installed' (name, display, colors, app icon). This is the file used by Chrome to display the 'Add to Home Screen' prompt.
+The web app [manifest file](manifest.json) includes all the required elements for how the app should behave when 'installed' (name, display, colors, app icon). This is the file used by Chrome to display the 'Add to Home Screen' prompt.
 
 ## How It Works
 When you open https://gps.themauris.org/ for the first time, the service worker file is registered and the *install* listener downloads all the application assets to your browser's cache storage, making future offline access possible.
@@ -42,7 +42,7 @@ To load maps, open Info → Maps → Search for saved maps, select a map and cho
 
 - **Vector Files (GeoJSON)** - while raster maps typically help to convey a fuller picture (terrain, imagery, labels, legends, additional context, etc.), vector files are much easier to edit and make excellent overlays to highlight trails and other assets. There are lots of [Awesome GeoJSON Utilities](https://github.com/tmcw/awesome-geojson) for working with this incredibly popular data format.
 
-The app uses a standard HTML file input and the *FileReader* API to read the contents of files on the filesystem. The files are passed to new Leaflet layers, which are then added to the overlay control.
+The existing desktop drag-and-drop decoder and explicit PMTiles URL loading remain supported. The Info map chooser uses the public catalog; there is no manual navigation-file picker.
 
 You can also append the `map` parameter to load a PMTiles file hosted on the web. This is a great way to quickly and easily share a map with others:
 
@@ -53,7 +53,7 @@ Below are a few of the Leaflet configurations I found useful on this project.
 
 - **Disabling Map Zoom Snapping** - Setting the map `zoomSnap` value to `0` makes pinch zooming on mobile much more fluid.
 
-- **Auto-scaling Tile Layers** - Specifying a `maxZoom` for the map at `22` and setting the `maxNativeZoom` for the tile layers allows for auto-scaling or overzooming. Basically, this allows you to zoom in nice and close, regardless of the tile archive maximum zoom level.
+- **Auto-scaling Tile Layers** - Loaded raster charts overzoom within the chart-specific 300-foot scale ceiling and native zoom floor; Street Map supports z0–19.
 
 - **Disabling *updateWhenIdle*** - By default on mobile, tile layers are only loaded once a map pan has ended. This is set to prevent too many web requests impacting navigation. Setting `updateWhenIdle` to `false` on tile layers makes them load quicker for more seamless navigation.
 
@@ -117,13 +117,13 @@ Loaded tracks and Loaded views identify records in this browser; waypoints are a
 
 Settings → Save by default is off initially and persists per browser. With a session access token set, it preselects online saving for new tracks, new/edited/moved waypoints, and new/updated views. Each save can override the default. Without a token the options default unchecked; deletion checkboxes always default unchecked. No background synchronization; Worker authentication and replacement confirmation remain required. Show navigates to the view; Load updated view replaces its center/zoom under the same name, with Save also optional.
 
-Current UI vocabulary (supersedes earlier terminology): Load creates or updates a browser record; Save creates or updates a remote record; Show/Hide affect visibility only; Remove affects loaded records; Delete affects saved records. Loaded collections have Loaded … actions and Browse saved … opens the separate saved collection with Load and Delete. Save also and Save by default retain their existing semantics. Routine UI avoids online/browser/library and Import/Export. Replacement remains explicitly confirmed with Replace. Public saved maps offer Load, never Delete or Save. Internal identifiers, formats and storage keys are unchanged.
+Current UI vocabulary (supersedes earlier terminology): Load creates or updates a browser record; Save creates or updates a remote record; Show/Hide affect visibility only; Remove affects loaded records; Delete affects saved records. Loaded collections have Loaded … actions and Browse saved … opens the separate saved collection with Load and Delete. Save also and Save by default retain their existing semantics. Personal navigation controls distinguish loaded from saved; online waypoint browsing is an explicitly temporary read-only exception. Replacement remains explicitly confirmed with Replace. Public saved maps offer Load, never Delete or Save. Internal identifiers, formats and storage keys are unchanged.
 
 
 
 ### Authentication-aware controls (Issue #44)
 
-Guest UI: Browse saved and Save are disabled without a session token; Save also and Save by default are unavailable. The saved default preference is retained on sign-out. Local actions and public maps are unchanged. A token entered is not proof of authentication; the Worker verifies every private request.
+Guest UI: private Browse saved navigation records and Save are disabled without a session token; public maps and online POIs remain available. Save also and Save by default are unavailable. The saved default preference is retained on sign-out. Local actions and public maps are unchanged. A token entered is not proof of authentication; the Worker verifies every private request.
 
 Large Speed's existing grip has a larger 44px touch target inside the panel without increasing its visual height. The movable instrument avoids bottom-right map attribution when their footprints intersect (above preferred, left fallback in short viewports). Reset restores the native anchor subject to this avoidance; no preference is written merely to avoid a credit.
 
