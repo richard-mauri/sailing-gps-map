@@ -88,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.3.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.29.26.9"
+  build: "11.29.26.10"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -2654,6 +2654,16 @@ function bindSavedTrackManagement(redrawTrack){
     if(acknowledgedTrackStatus(entry,records))return "Saved";
     return checked?.snapshot===JSON.stringify(entry)?checked.label:"Unknown";
   }
+  function savedStatusFor(item,snapshot,counts){
+    if(!snapshot?.ok||!connected()||session!==online?.sessionRevision?.())return "Unknown";
+    const key=navigationNameKey(item.name);
+    const matches=snapshot.records.filter(r=>navigationNameKey(r.name)===key);
+    if(!matches.length)return "Not loaded";
+    if(matches.length!==1||counts.get(key)!==1)return "Unknown";
+    const local=matches[0],checked=statuses.get(local.name);
+    if(checked?.snapshot!==JSON.stringify(local)||checked.remoteId!==item.id)return "Unknown";
+    return checked.label==="Saved"?"Loaded":checked.label==="Changed"?"Changed":"Unknown";
+  }
   function render(){
     const selected=select.value;
     select.replaceChildren();
@@ -2661,9 +2671,10 @@ function bindSavedTrackManagement(redrawTrack){
     select.appendChild(placeholder);
     const counts=new Map();
     for(const item of records||[]){const key=navigationNameKey(item.name);counts.set(key,(counts.get(key)||0)+1);}
+    const snapshot=records?adapter.read():null;
     for(const item of records||[]){
       const option=document.createElement("option");option.value=item.id;
-      option.textContent=item.name+(counts.get(navigationNameKey(item.name))>1?" — "+item.id.slice(0,8):"");
+      option.textContent=item.name+(counts.get(navigationNameKey(item.name))>1?" — "+item.id.slice(0,8):"")+" — "+savedStatusFor(item,snapshot,counts);
       select.appendChild(option);
     }
     if(Array.from(select.options).some(o=>o.value===selected))select.value=selected;
@@ -2708,7 +2719,7 @@ function bindSavedTrackManagement(redrawTrack){
           let remote=null;
           if(named.length===1)try{remote=await adapter.parse(await online.getRecord("tracks",named[0]));}catch(_){}
           if(!active(id))return;
-          statuses.set(local.name,{snapshot:JSON.stringify(local),label:trackOnlineStatus(adapter,local,listed,remote)});
+          statuses.set(local.name,{snapshot:JSON.stringify(local),remoteId:named.length===1?named[0].id:null,label:trackOnlineStatus(adapter,local,listed,remote)});
         }
       }
       message=listed.length?"":"No saved tracks";
@@ -3148,7 +3159,7 @@ function showInfo(preferredTrackName) {
             <dialog class="gps-suite-dialog info-recording-help-dialog" id="track-online-help-dialog" aria-labelledby="track-online-help-title">
               <h2 id="track-online-help-title">Manage Tracks</h2>
               <p>Loaded tracks are stored in this browser. Saved tracks are stored online. Set an access token in Settings and connect to the internet to manage saved tracks.</p>
-              <p>Saved: matching online copy verified. Not saved: no matching name in the online list. Changed: saved copy differs in points or diagnostic history. Unknown: unable to verify. Saved lists can lag recent changes. Close and reopen Manage Tracks to refresh.</p>
+              <p>Saved: matching online copy verified. Not saved: no matching name in the online list. Changed: saved copy differs in points or diagnostic history. Unknown: unable to verify. Saved Tracks labels: Loaded (verified matching local copy), Not loaded (no matching local name), Changed (different contents), Unknown (not verified). Saved lists can lag recent changes. Close and reopen Manage Tracks to refresh.</p>
               <p>Load and Show loads the selected track and displays it on the chart. Load alone leaves chart visibility unchanged. Remove affects loaded tracks; Delete affects saved tracks.</p>
               <button type="button" id="track-online-help-close" autofocus>Close</button>
             </dialog>

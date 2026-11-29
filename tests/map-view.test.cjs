@@ -1836,10 +1836,10 @@ test("Manage Tracks has symmetric selectors and verified online status",()=>{
 
 function manageTracksHarness(){
   const local={name:"Test",points:[[0,0,1]]},meta={name:"Test",id:"t1",version:2};
-  let records=[],listed=[meta],token=true,pending=false,decision={isConfirmed:true,value:0},hold=null,release=null;
+  let records=[],listed=[meta],storageOK=true,remote=local,token=true,pending=false,decision={isConfirmed:true,value:0},hold=null,release=null;
   let lists=0,gets=0,deletes=0,imports=0,shown=0,closes=0,reopens=0;
   const notices=[],nodes={};
-  const adapter={type:"tracks",limit:12,read:()=>({ok:true,raw:JSON.stringify(records),records:[...records]}),
+  const adapter={type:"tracks",limit:12,read:()=>({ok:storageOK,raw:JSON.stringify(records),records:[...records]}),
     parse:async value=>value,conflict:(a,b)=>a.name===b.name,
     equal:(a,b)=>JSON.stringify(a)===JSON.stringify(b),
     sameSaved:(a,b)=>JSON.stringify(a)===JSON.stringify(b),
@@ -1853,7 +1853,7 @@ function manageTracksHarness(){
   }
   const online={hasToken:()=>token,isPending:()=>pending,
     async listRecords(){lists++;pending=true;try{if(hold)await hold;return listed;}finally{pending=false;}},
-    async getRecord(){gets++;return local;},
+    async getRecord(){gets++;if(remote===null)throw Error("read failure");return remote;},
     async deleteRecord(){deletes++;listed=[];}};
   const ctx={navigator:{onLine:true},document:{getElementById:node,createElement:()=>({})},
     NavigationLibrary:online,trackOnlineAdapter:()=>adapter,trackState:"idle",
@@ -1865,7 +1865,7 @@ function manageTracksHarness(){
   vm.runInNewContext(appSource.slice(appSource.indexOf("function navigationOnlineLocalStatus("),appSource.indexOf("function readOnlineTracks("))+
     appSource.slice(appSource.indexOf("function trackOnlineStatus("),appSource.indexOf("async function manageNavigationOnline(")),ctx);
   return {ctx,node,local,meta,notices,setRecords:v=>{records=v;},setToken:v=>{token=v;},setDecision:v=>{decision=v;},
-    setListed:v=>{listed=v;},pauseList(){hold=new Promise(r=>{release=r;});},resumeList(){release();hold=null;},
+    setListed:v=>{listed=v;},setRemote:v=>{remote=v;},setStorageOK:v=>{storageOK=v;},pauseList(){hold=new Promise(r=>{release=r;});},resumeList(){release();hold=null;},
     counts:()=>({lists,gets,deletes,imports,shown,closes,reopens,records:records.length})};
 }
 test("Saved Tracks actions load, show without duplicates, protect drafts and confirm deletion",async()=>{
@@ -1939,4 +1939,21 @@ test("Manage Tracks reopening and late listing preserve a full save acknowledgme
   assert.equal(status(local),"Saved");pane.open=true;pane.handlers.toggle();await new Promise(r=>setImmediate(r));
   assert.equal(status(local),"Saved");assert.equal(status({...local,points:[[1,1,1]]}),"Unknown");
   session++;pane.refreshOnlineControls();assert.equal(status(local),"Unknown");
+});
+
+
+test("Saved Tracks option labels reuse bounded verification and distinguish absent, changed and unknown copies",async()=>{
+  const h=manageTracksHarness(),{ctx,node,local,meta}=h;
+  const pane=node("info-pane-saved-tracks"),section=node("info-section-tracks"),select=node("track-online-select");
+  const other={name:"Other",id:"t2",version:2};h.setListed([meta,other]);
+  ctx.bindSavedTrackManagement(()=>{});
+  const reopen=async()=>{pane.open=false;pane.handlers.toggle();section.open=true;pane.open=true;pane.handlers.toggle();await new Promise(r=>setImmediate(r));};
+  const label=id=>select.options.find(o=>o.value===id)?.textContent;
+  await reopen();assert.equal(label("t1"),"Test — Not loaded");assert.equal(label("t2"),"Other — Not loaded");assert.equal(h.counts().gets,0);
+  h.setRecords([local]);await reopen();assert.equal(label("t1"),"Test — Loaded");assert.equal(label("t2"),"Other — Not loaded");assert.equal(h.counts().gets,1);
+  h.setRemote({...local,points:[[1,1,1]]});await reopen();assert.equal(label("t1"),"Test — Changed");assert.equal(h.counts().gets,2);
+  h.setRemote(null);await reopen();assert.equal(label("t1"),"Test — Unknown");assert.equal(h.counts().gets,3);
+  h.setListed([meta,{...meta,id:"duplicate"}]);await reopen();assert.match(label("t1"),/Unknown$/);assert.match(label("duplicate"),/Unknown$/);assert.equal(h.counts().gets,3);
+  h.setStorageOK(false);await reopen();assert.match(label("t1"),/Unknown$/);assert.equal(h.counts().gets,3);
+  h.setStorageOK(true);h.setRecords([]);h.setListed([meta]);await reopen();assert.equal(label("t1"),"Test — Not loaded");assert.equal(h.counts().gets,3);
 });
