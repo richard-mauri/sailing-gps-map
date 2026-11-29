@@ -88,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.3.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: ""
+  build: "11.29.26.1"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -165,6 +165,7 @@ function wakeStatusText() {
 
 function updateWakeStatus() {
   if (typeof document === "undefined") return;
+  globalThis.TrackingDiagnostics?.notify("transition","wake-lock",screenWake?.state()||"off");
   for (const id of ["wake-lock-status","recording-wake-status","pocket-wake-status"]) {
     const el = document.getElementById(id);
     if (el) el.textContent = wakeStatusText();
@@ -306,8 +307,11 @@ function updateGpsPanel() {
 }
 
 function receiveGpsFix(event) {
+  globalThis.TrackingDiagnostics?.notify("raw",event);
   if (!gpsLocateActive || !event || !event.latlng ||
-      !Number.isFinite(event.latlng.lat) || !Number.isFinite(event.latlng.lng)) return;
+      !Number.isFinite(event.latlng.lat) || !Number.isFinite(event.latlng.lng)) {
+    globalThis.TrackingDiagnostics?.notify("filter","invalid location callback");return;
+  }
   gpsLastFix = {latlng: {lat: event.latlng.lat, lng: event.latlng.lng},
     speed: event.speed};
   gpsLastFixAt = Date.now();
@@ -645,6 +649,8 @@ function startGpsTrack() {
   displayedSavedTrackName = null;
   trackLineVisible = true;
   trackState = "recording";
+  globalThis.TrackingDiagnostics?.notify("start");
+  globalThis.TrackingDiagnostics?.notify("transition","visibility",globalThis.document?.visibilityState||"unknown");
   trackNotice = "";
   syncScreenWake();
   renderTrackLine();
@@ -654,6 +660,7 @@ function startGpsTrack() {
 
 function stopGpsTrack() {
   if (trackState !== "recording") return false;
+  globalThis.TrackingDiagnostics?.notify("stop");
   if (trackPoints.length === 0) {
     // There is nothing to save or discard. Release the empty working draft
     // so Start is immediately available again. No saved tracks are touched.
@@ -782,7 +789,14 @@ function recordGpsTrackFix(event) {
   if (trackState !== "recording" || !event?.latlng) return;
   const point = [event.latlng.lat, event.latlng.lng, Date.now()];
   if (!shouldRecordTrackFix(point, trackPoints[trackPoints.length - 1],
-      event.accuracy)) return;
+      event.accuracy)) {
+    const previous=trackPoints[trackPoints.length-1];
+    const abnormal=!trackPointValid(point)?"invalid fix":Number.isFinite(event.accuracy)&&
+      (event.accuracy<0||event.accuracy>TRACK_MAX_ACCURACY_M)?"reported accuracy outside accepted range":
+      previous&&point[2]<previous[2]?"nonmonotonic point timestamp":null;
+    globalThis.TrackingDiagnostics?.notify("filter",abnormal);return;
+  }
+  globalThis.TrackingDiagnostics?.notify("filter",null);
   if (trackPoints.length >= TRACK_POINT_LIMIT) {
     stopGpsTrack();
     trackNotice = "Track limit reached — Load current track";
@@ -927,6 +941,8 @@ map.on("locatedeactivate", () => {
 // Raw Leaflet fixes arrive even while the device is stationary; the Locate
 // plugin's locatelocationfound event can omit unchanged position/accuracy.
 map.on("locationfound", receiveGpsFix);
+// Observe raw errors before LocateControl can swallow watch timeouts or stop recording.
+map.on("locationerror", event=>globalThis.TrackingDiagnostics?.notify("error",event));
 map.on("locatelocationfound", (event) => {
   handleGpsPosition(event.latlng);
 });
@@ -1735,7 +1751,7 @@ trackGapPolyline = L.polyline([], {color:"#b97818",weight:3,opacity:0.95,dashArr
 restoreTrackDraft();
 updateGpsPanel();
 installPocketMode();
-document.addEventListener("visibilitychange",()=>{ syncScreenWake(); updateGpsPanel(); updatePocketStatus(); });
+document.addEventListener("visibilitychange",()=>{ globalThis.TrackingDiagnostics?.notify("transition","visibility",document.visibilityState); syncScreenWake(); updateGpsPanel(); updatePocketStatus(); });
 syncScreenWake();
 // Dynamic Safari toolbar resizing can change the map without a normal resize event.
 if (typeof ResizeObserver === "function") {
@@ -3195,19 +3211,23 @@ function installPocketMode() {
   pocketOverlay.setAttribute("role","dialog");
   pocketOverlay.setAttribute("aria-modal","true");
   pocketOverlay.setAttribute("aria-label","Pocket Mode");
-  pocketOverlay.innerHTML = '<div class="pocket-heading">Pocket Mode</div><div class="pocket-center"><div id="pocket-rec-status"></div><div id="pocket-gps-status"></div><div id="pocket-wake-status"></div><small>Keep the screen on. Do not lock the phone.</small></div><button type="button" id="pocket-mode-exit">Press and hold to exit</button>';
+  pocketOverlay.innerHTML = '<div class="pocket-heading">Pocket Mode</div><div class="pocket-center"><div id="pocket-rec-status"></div><div id="pocket-gps-status"></div><div id="pocket-wake-status"></div><small>Keep the screen on. Do not lock the phone.</small></div><section class="pocket-history"><h2>Tracking Diagnostics</h2><div class="tracking-diagnostic-history" tabindex="0" role="region" aria-label="Tracking diagnostic history"></div></section><button type="button" id="pocket-mode-exit">Press and hold to exit</button>';
   document.body.appendChild(pocketOverlay);
   const exit = pocketOverlay.querySelector("#pocket-mode-exit");
   pocketCancelHold = bindPocketHold(exit,leavePocketMode,()=>pocketActive && document.visibilityState==="visible");
   for (const name of ["contextmenu","selectstart","copy","cut","paste","dragstart","wheel","touchmove","dblclick"]) {
-    pocketOverlay.addEventListener(name,e=>{e.preventDefault();e.stopPropagation();},{passive:false});
+    pocketOverlay.addEventListener(name,e=>{
+      const inHistory=e.target.closest?.(".tracking-diagnostic-history");
+      if (!inHistory || (name!=="wheel"&&name!=="touchmove")) e.preventDefault();
+      e.stopPropagation();
+    },{passive:false});
   }
   for (const name of ["pointerdown","pointerup","pointermove","touchstart","touchend","mousedown","mouseup","click"]) {
     pocketOverlay.addEventListener(name,e=>e.stopPropagation());
   }
   pocketOverlay.addEventListener("keydown",e=>{
     if (e.key==="Escape") { e.preventDefault(); leavePocketMode(); }
-    else if(e.key==="Tab") {e.preventDefault();exit.focus();}
+    else if(e.key==="Tab") {e.preventDefault();(document.activeElement===exit?pocketOverlay.querySelector(".tracking-diagnostic-history"):exit).focus();}
   });
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible") pocketCancelHold();});
   window.addEventListener("blur",()=>pocketCancelHold());
@@ -3217,12 +3237,16 @@ function enterPocketMode() {
   pocketActive=true;
   map.getContainer().inert=true;
   pocketOverlay.hidden=false;
+  globalThis.TrackingDiagnostics?.attach(pocketOverlay.querySelector(".tracking-diagnostic-history"));
+  globalThis.TrackingDiagnostics?.notify("transition","pocket","entered");
   pocketOverlay.querySelector("#pocket-mode-exit").focus({preventScroll:true});
   syncScreenWake();updatePocketStatus();
 }
 function leavePocketMode() {
   if (!pocketActive) return;
   pocketCancelHold?.();
+  globalThis.TrackingDiagnostics?.notify("transition","pocket","exited");
+  globalThis.TrackingDiagnostics?.detach();
   pocketActive=false;pocketOverlay.hidden=true;map.getContainer().inert=false;
   syncScreenWake();
   document.querySelector(".map-control-tab")?.focus({preventScroll:true});

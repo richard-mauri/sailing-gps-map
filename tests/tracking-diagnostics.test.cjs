@@ -55,3 +55,13 @@ test("renderer skips unchanged revisions, text-only and scroll anchor",()=>{
   c.scrollTop=22;render({revision:1,omitted:0,events});assert.equal(writes,1);
   render({revision:2,omitted:0,events:[...events,e(4,1700000003000)]});assert.equal(c.scrollTop,42);
 });
+
+test("raw Leaflet errors/fixes, precache, scoped scrolling",()=>{
+  const fs=require("node:fs"),app=fs.readFileSync("assets/js/app.js","utf8"),css=fs.readFileSync("assets/css/app.css","utf8"),
+    html=fs.readFileSync("index.html","utf8"),sw=fs.readFileSync("service-worker.js","utf8");
+  assert.ok(app.indexOf('notify("raw",event)')<app.indexOf('recordGpsTrackFix(event);'));
+  assert.match(app,/map\.on\("locationerror", event=>globalThis\.TrackingDiagnostics/);
+  assert.match(app,/name!=="wheel"&&name!=="touchmove"/);assert.match(css,/\.tracking-diagnostic-history \{[^}]*touch-action:pan-y/);
+  assert.ok(html.indexOf("assets/js/tracking-diagnostics.js")<html.indexOf("assets/js/app.js"));
+  assert.match(sw,/assets\/js\/tracking-diagnostics\.js/);
+});

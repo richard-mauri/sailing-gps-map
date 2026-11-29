@@ -1055,11 +1055,21 @@ th, td {
   color:#a4a4a4;display:flex;flex-direction:column;justify-content:space-between;
   padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right))
           max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
-  font:15px/1.5 system-ui,sans-serif;text-align:center;touch-action:none;
+  font:15px/1.5 system-ui,sans-serif;text-align:center;touch-action:auto;gap:8px;
   user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;
 }
 #gps-pocket-overlay .pocket-heading {font-weight:600;}
-#gps-pocket-overlay .pocket-center {display:grid;gap:8px;}
+#gps-pocket-overlay .pocket-center {display:grid;gap:4px;flex:none;touch-action:none;}
+#gps-pocket-overlay .pocket-heading,#pocket-mode-exit {flex:none;touch-action:none;}
+.pocket-history {display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;text-align:left;}
+.pocket-history h2 {font-size:14px;margin:0 0 4px;font-weight:600;}
+.tracking-diagnostic-history {position:relative;overflow-y:auto;min-height:0;flex:1;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;font:13px/1.4 system-ui,sans-serif;overflow-anchor:none;}
+.tracking-diagnostic-row {display:grid;grid-template-columns:86px minmax(0,1fr);gap:6px;padding:1.5px 0;overflow-wrap:anywhere;}
+.tracking-diagnostic-row time {font-size:12px;font-variant-numeric:tabular-nums;color:#aaa;}
+#gps-pocket-overlay .severity-warning {color:#e9bc79;}
+#gps-pocket-overlay .severity-error {color:#f39a9a;}
+#gps-pocket-overlay .severity-info {color:#c6caca;}
+.tracking-diagnostic-history:focus-visible {outline:1px solid currentColor;outline-offset:-1px;}
 #pocket-rec-status {color:#d87878;font-weight:600;}
 #pocket-mode-exit {
   align-self:center;background:#121414;color:#c8c8c8;border:1px solid #505454;border-radius:12px;
