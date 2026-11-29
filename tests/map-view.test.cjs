@@ -10,7 +10,7 @@ const appSource = fs.readFileSync(path.join(__dirname, '../assets/js/app.js'), '
 
 // Exercise the actual view-state functions and listener in app.js with a
 // minimal Leaflet/storage harness; no browser, npm packages or map data needed.
-function harness(raw, dialog) {
+function harness(raw, dialog, diagnostics) {
   const events = new Map();
   const items = new Map();
   if (raw !== undefined) items.set('savedMapView', raw);
@@ -47,7 +47,7 @@ function harness(raw, dialog) {
   const context = {
     L: {Browser: {mobile: false}, map() { return map; }},
     localforage: {createInstance() { return {}; }},
-    localStorage, TextEncoder, Swal:{fire:dialog}, NavigationLibrary:require('../assets/js/navigation-library.js')
+    localStorage, TextEncoder, TrackingDiagnostics:diagnostics, Swal:{fire:dialog}, NavigationLibrary:require('../assets/js/navigation-library.js')
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
     '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, readGpsAcquisitionPreference, setGpsAcquisition, startGpsOnStartup, prepareBullseyeTap, gpsAcquisitionSettingState, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, stopTrackFromInfo, startTrackFromControl, recordingControlState, bindBullseyeRecordingShortcut, confirmTrackShortcut, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
@@ -597,7 +597,7 @@ test('Info manages track Start Stop Save; REC indicator only when recording', ()
   assert.match(appSource, /id="recording-recovery" hidden/);
   assert.match(appSource, /id="track-save"/);
   assert.match(appSource, /toggle\.addEventListener\("click"/);
-  assert.match(appSource, /redrawTrack\(stopTrackFromInfo\(\)\)/);
+  assert.match(appSource, /const name=stopTrackFromInfo\(\);redrawTrack\(name\);await showStoppedTrackReview\(name\)/);
   assert.match(appSource, /save\.addEventListener\("click"/);
   assert.match(appSource, /rec\.hidden = trackState !== "recording"/);
   assert.match(appSource, /trackPolyline = L\.polyline/);
@@ -695,7 +695,7 @@ test("explicit Stop automatically loads locally, selects a unique name and prese
   assert.equal(api.stopTrackFromInfo(),null,"zero fixes produce no record");
   assert.equal(api.readSavedTracks().length,3);
   assert.equal(api.startGpsTrack(),true);
-  assert.match(appSource,/if \(trackState === "recording"\) redrawTrack\(stopTrackFromInfo\(\)\)/);
+  assert.match(appSource,/if \(trackState === "recording"\) \{const name=stopTrackFromInfo\(\);redrawTrack\(name\);await showStoppedTrackReview\(name\)/);
   assert.match(appSource,/const selected = typeof preferredName === "string" && preferredName/);
   assert.match(appSource,/if \(!save.disabled\) loadStoppedTrack\(\)/);
   assert.match(appSource,/if \(!discard.disabled\) discardStoppedTrack\(\)/);
@@ -1771,4 +1771,44 @@ test("chart range is a shared latitude-aware geographic measurement in statute u
  assert.match(appSource,/class="gps-panel-viewport"/);assert.match(appSource,/map.on\("load moveend zoomend resize rotate",updateChartViewportRange\)/);
  const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
  assert.match(css,/\[data-instrument-mode="speed"\] \.gps-panel-viewport,/);
+});
+
+test("diagnostic drafts recover and stay with locally loaded track; cloud payload still points-only",async()=>{
+  const diagnostic=require("../assets/js/tracking-diagnostics.js");
+  const session=diagnostic.createSession({schedule:()=>1,cancel:()=>{}});
+  let observer=null;
+  const hooks={...diagnostic,setObserver:fn=>observer=fn,notify(method,...args){session[method](...args);if(observer)observer(session.snapshot());}};
+  const {api,events,items}=harness(undefined,undefined,hooks);
+  events.get("locateactivate")();assert.equal(api.startGpsTrack(),true);
+  events.get("locationfound")({latlng:{lat:38,lng:-121},accuracy:5});
+  hooks.notify("error",{code:3,message:"timeout"});
+  assert.equal(JSON.parse(items.get("gpsTrackDraft")).diagnostics.events.some(e=>e.code===3),true);
+  const name=api.stopTrackFromInfo(),record=api.readSavedTracks().find(t=>t.name===name);
+  assert.equal(record.diagnostics.events.at(-1).kind,"recording-stop");
+  assert.equal(items.has("gpsTrackDraft"),false);
+  const wire=JSON.parse(await api.savedTrackToJson(record));
+  assert.equal(wire.track.diagnostics,undefined);
+  assert.equal((await api.parseSavedTrackJson(JSON.stringify(wire))).points.length,1);
+  const second=harness(undefined,undefined,hooks);
+  second.items.set("gpsTrackDraft",JSON.stringify({points:record.points,diagnostics:record.diagnostics}));
+  second.api.restoreTrackDraft();assert.equal(second.api.saveGpsTrack("Recovered"),true);
+  assert.deepEqual(JSON.parse(second.items.get("gpsSavedTracks"))[0].diagnostics,JSON.parse(JSON.stringify(record.diagnostics)));
+  assert.equal(second.api.deleteSavedGpsTrack("Recovered"),true);
+  assert.deepEqual(JSON.parse(second.items.get("gpsSavedTracks")),[]);
+});
+test("diagnostics quota failure does not stop otherwise writable track; corrupt history preserves points",()=>{
+  const diagnostic=require("../assets/js/tracking-diagnostics.js");
+  const session=diagnostic.createSession({schedule:()=>1,cancel:()=>{}});let observer=null;
+  const hooks={...diagnostic,setObserver:fn=>observer=fn,notify(method,...args){session[method](...args);if(observer)observer(session.snapshot());}};
+  const {api,events,items,localStorage}=harness(undefined,undefined,hooks);
+  const set=localStorage.setItem;localStorage.setItem=(k,v)=>{if(v.includes('"diagnostics"'))throw Error("quota");set(k,v);};
+  events.get("locateactivate")();assert.equal(api.startGpsTrack(),true);
+  events.get("locationfound")({latlng:{lat:38,lng:-121},accuracy:5});
+  assert.equal(api.recordingControlState().label,"Stop");
+  const name=api.stopTrackFromInfo();assert.ok(name);assert.match(api.trackStatusText(),/diagnostics could not be retained/);
+  assert.equal(JSON.parse(items.get("gpsSavedTracks"))[0].points.length,1);
+  localStorage.setItem=set;
+  items.set("gpsTrackDraft",JSON.stringify({points:[[38,-121,1000]],diagnostics:{version:99}}));
+  api.restoreTrackDraft();assert.equal(api.saveGpsTrack("Old"),true);
+  assert.equal(api.readSavedTracks().find(t=>t.name==="Old").diagnostics,undefined);
 });

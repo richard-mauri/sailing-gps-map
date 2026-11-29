@@ -1,4 +1,4 @@
-/* Issue #64: recording-scoped observations, no storage or network. */
+/* Issue #64: recording-scoped observations and bounded local history validation. No direct storage or network. */
 (function(root){
   "use strict";
   const HEARTBEAT=5000, EXEC_GAP=15000, GPS_GAP=60000, MAX_EVENTS=2000;
@@ -144,11 +144,60 @@
       else container.scrollTop=0;
     };
   }
-  let render=null;
-  const session=createSession({changed:()=>{if(render)render(session.snapshot());}});
+  // Local optional data is independent of track validity. Validate before rendering.
+  const MAX_LOCAL_BYTES=262144, MAX_DATE=8640000000000000;
+  const kinds=new Set(["recording-start","recording-stop","execution-gap","timing-anomaly","gps-gap","gps-recovery",
+    "accuracy-degraded","accuracy-recovery","filter-anomaly","filter-recovery","geolocation-error","wake-lock","visibility","pocket"]);
+  const integer=(n,min,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+  const date=n=>integer(n,0,MAX_DATE);
+  const bytes=o=>new TextEncoder().encode(JSON.stringify(o)).length;
+  const optional=(e,k,valid)=>!Object.hasOwn(e,k)||e[k]===null||valid(e[k]);
+  function validateLocal(history){
+    try{
+      if(!history||history.version!==1||!integer(history.omitted,0)||!Array.isArray(history.events)||
+         history.events.length>MAX_EVENTS)return null;
+      let lastId=0;
+      const events=[];
+      for(const e of history.events){
+        if(!e||!integer(e.id,1)||e.id<=lastId||!date(e.at)||!date(e.lastAt)||e.lastAt<e.at||
+           !integer(e.count,1)||!kinds.has(e.kind)||!["info","warning","error"].includes(e.severity)||
+           typeof e.message!=="string"||e.message.length>500||
+           !optional(e,"durationMs",v=>Number.isFinite(v)&&v>=0&&v<=MAX_DATE)||
+           !optional(e,"lastObservationAt",date)||!optional(e,"accuracy",Number.isFinite)||
+           !optional(e,"code",Number.isFinite))return null;
+        const clean={id:e.id,at:e.at,lastAt:e.lastAt,kind:e.kind,severity:e.severity,message:e.message,count:e.count};
+        for(const k of ["durationMs","lastObservationAt","accuracy","code"])if(Object.hasOwn(e,k))clean[k]=e[k];
+        events.push(clean);lastId=e.id;
+      }
+      const clean={version:1,omitted:history.omitted,events};
+      return bytes(clean)<=MAX_LOCAL_BYTES?clean:null;
+    }catch(_){return null;}
+  }
+  function toLocal(snapshot){
+    if(!snapshot||!Array.isArray(snapshot.events))return null;
+    // Keep the newest events under the byte cap without silently dropping older history.
+    let lo=0,hi=snapshot.events.length;
+    const make=skip=>({version:1,omitted:snapshot.omitted+skip,events:snapshot.events.slice(skip)});
+    while(lo<hi){const mid=Math.floor((lo+hi)/2);if(bytes(make(mid))<=MAX_LOCAL_BYTES)hi=mid;else lo=mid+1;}
+    return validateLocal(make(lo));
+  }
+  function summary(history){
+    if(!history)return "Tracking diagnostics unavailable";
+    const count=history.events.reduce((n,e)=>n+e.count,0);
+    const significant=history.events.filter(e=>["error","warning"].includes(e.severity)).reduce((n,e)=>n+e.count,0);
+    return count+" diagnostic event"+(count===1?"":"s")+" · "+significant+" warning/error"+(significant===1?"":"s")+
+      (history.omitted?" · "+history.omitted+" older entries omitted":"");
+  }
+  let render=null,observer=null;
+  const session=createSession({changed:()=>{
+    const snapshot=session.snapshot();
+    if(observer)try{observer(snapshot);}catch(_){}
+    if(render)try{render(snapshot);}catch(_){}
+  }});
+  function setObserver(fn){observer=typeof fn==="function"?fn:null;}
   function notify(method,...args){try{session[method](...args);}catch(_){}}
   function attach(container){try{render=createHistory(container);render(session.snapshot());}catch(_){render=null;}}
   function detach(){render=null;}
-  const api={createSession,createHistory,notify,attach,detach,snapshot:session.snapshot};
+  const api={createSession,createHistory,notify,attach,detach,snapshot:session.snapshot,setObserver,validateLocal,toLocal,summary};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.TrackingDiagnostics=api;
 })(globalThis);

@@ -65,3 +65,16 @@ test("raw Leaflet errors/fixes, precache, scoped scrolling",()=>{
   assert.ok(html.indexOf("assets/js/tracking-diagnostics.js")<html.indexOf("assets/js/app.js"));
   assert.match(sw,/assets\/js\/tracking-diagnostics\.js/);
 });
+
+test("local diagnostic schema validates, detaches, caps bytes and rejects malformed histories",()=>{
+  const {toLocal,validateLocal,summary}=require("../assets/js/tracking-diagnostics.js");
+  const h=harness();h.s.start();h.s.error({code:3,message:"timeout"});h.s.stop();
+  const history=toLocal(h.s.snapshot());assert.equal(history.version,1);assert.equal(history.events.length,3);
+  assert.match(summary(history),/3 diagnostic events · 1 warning\/error/);
+  const bad=JSON.parse(JSON.stringify(history));bad.events[1].severity="injected";assert.equal(validateLocal(bad),null);
+  assert.equal(validateLocal({...history,version:99}),null);
+  const large={omitted:0,events:Array.from({length:2000},(_,i)=>({id:i+1,at:1000,lastAt:1000,kind:"geolocation-error",severity:"error",message:"x".repeat(500),count:1,code:3}))};
+  const compact=toLocal(large);assert.ok(compact.omitted>0);assert.equal(compact.events.at(-1).id,2000);
+  assert.ok(new TextEncoder().encode(JSON.stringify(compact)).length<=262144);
+  assert.equal(compact.omitted+compact.events.length,2000);
+});

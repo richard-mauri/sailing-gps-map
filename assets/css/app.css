@@ -1070,6 +1070,13 @@ th, td {
 #gps-pocket-overlay .severity-error {color:#f39a9a;}
 #gps-pocket-overlay .severity-info {color:#c6caca;}
 .tracking-diagnostic-history:focus-visible {outline:1px solid currentColor;outline-offset:-1px;}
+.track-review-popup .track-review {text-align:left;min-width:0;}
+.track-review-popup .track-review p {margin:0 0 6px;overflow-wrap:anywhere;}
+.track-review-popup .track-history-review {max-height:min(44vh,420px);overflow-y:auto;min-height:70px;border:1px solid var(--suite-line);padding:8px;border-radius:8px;}
+.track-review-popup .tracking-diagnostic-row time {color:inherit;opacity:.85;}
+.track-review-popup .severity-warning {color:inherit;}
+.track-review-popup .severity-error {color:var(--suite-danger,#b42318);}
+.track-review-popup .severity-info {color:inherit;}
 #pocket-rec-status {color:#d87878;font-weight:600;}
 #pocket-mode-exit {
   align-self:center;background:#121414;color:#c8c8c8;border:1px solid #505454;border-radius:12px;

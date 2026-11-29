@@ -28,7 +28,7 @@ Waypoint ID: stable local 1–80 ASCII letters/digits/underscore/hyphen. Geograp
 {"format":"track","version":1,"track":{"name":"Example Sailing Track","points":[[38.035,-121.885,1795791600000],[38.036,-121.886,1795791630000]]}}
 ```
 
-Track name nonblank at most 60 characters, 1–5000 exact coordinate/timestamp triples, finite geographic coordinates, positive integer epoch milliseconds within JS Date range, nondecreasing timestamps. Preserve order and all fixes; gap geometry, observed mileage and duration derived from samples. Remote limit 2,000,000 bytes; local gpsSavedTracks limit 12 unchanged. No upload or mutation of active/stopped unsaved gpsTrackDraft.
+Track name nonblank at most 60 characters, 1–5000 exact coordinate/timestamp triples, finite geographic coordinates, positive integer epoch milliseconds within JS Date range, nondecreasing timestamps. Preserve order and all fixes; gap geometry, observed mileage and duration derived from samples. Remote limit 2,000,000 bytes; local gpsSavedTracks limit 12 unchanged. No upload of active/stopped unsaved gpsTrackDraft. Issue #64 development Phase 2 adds optional browser-local diagnostic history to draft and loaded track records; it is excluded from this unchanged remote envelope until Phase 3.
 
 ### Track version 2 (new browser remote saves)
 
