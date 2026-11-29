@@ -1924,3 +1924,19 @@ test("full track save acknowledgment survives stale listings and is scoped to th
   ctx.rememberTrackSave(diagnostic,acknowledged,false);
   assert.equal(ctx.acknowledgedTrackStatus(diagnostic,[]),false);
 });
+
+
+test("Manage Tracks reopening and late listing preserve a full save acknowledgment",async()=>{
+  const h=manageTracksHarness(),{ctx,node,local,meta}=h;h.setRecords([local]);
+  let session=1;ctx.NavigationLibrary.sessionRevision=()=>session;
+  const ack={...meta,checksum:"new",createdAt:"2026-11-29T22:00:00Z"};
+  const pane=node("info-pane-saved-tracks"),section=node("info-section-tracks");
+  const status=ctx.bindSavedTrackManagement(()=>{});
+  ctx.rememberTrackSave(local,ack,false);h.setListed([]);h.pauseList();
+  section.open=true;pane.open=true;pane.handlers.toggle();
+  assert.equal(status(local),"Saved");h.resumeList();await new Promise(r=>setImmediate(r));
+  assert.equal(status(local),"Saved");pane.open=false;pane.handlers.toggle();
+  assert.equal(status(local),"Saved");pane.open=true;pane.handlers.toggle();await new Promise(r=>setImmediate(r));
+  assert.equal(status(local),"Saved");assert.equal(status({...local,points:[[1,1,1]]}),"Unknown");
+  session++;pane.refreshOnlineControls();assert.equal(status(local),"Unknown");
+});
