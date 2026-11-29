@@ -75,8 +75,9 @@ function formatChartViewportRange(b,roundDown=false){
   if(!r)return "";
   const format=n=>{
     if(n<.1)return (roundDown?Math.floor(n*5280):Math.round(n*5280))+" ft";
-    const v=roundDown?Math.floor(n*10)/10:Math.round(n*10)/10;
-    return v.toFixed(v<10&&v%1!==0?1:0)+" mi";
+    const precision=n<10?10:1;
+    const v=(roundDown?Math.floor(n*precision):Math.round(n*precision))/precision;
+    return String(v)+" mi";
   };
   // Use one unit suffix when both axes use the same unit.
   const w=format(r.width),h=format(r.height);
@@ -87,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.3.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.28.26.6"
+  build: "11.28.26.7"
 }
 
 function appBuildSuffix(build=app.build) {

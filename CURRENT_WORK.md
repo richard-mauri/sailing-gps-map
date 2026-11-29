@@ -2,7 +2,7 @@
 
 ## Intended source baseline and authority
 
-Owner NEXT resumed [Issue #62](https://github.com/richard-mauri/sailing-gps-map/issues/62) / [draft PR #63](https://github.com/richard-mauri/sailing-gps-map/pull/63), branch feature/issue-62-poi-browser, base gh-pages 80ad1032510fbff3c71b683e6c9b30e02c3ef504. MINOR 2.2.0 → 2.3.0 already prepared in prior FINISH work; no double increment. Development Build 11.28.26.6, app/guide/online transport/UI/CSS cache revisions same. Homepage policy v1.4.0. Owner-authorized common POI behavior implemented at ebc42de6223ea79db9ac78fe1f7176f5b666ac03 (PR/push CI passed; Cloudflare bot reported stable branch preview deployed). Current exact-head CI and preview status in PR #63. Paired SailingGo PR #53 follows merged PR #52. No production merge/publication.
+Owner NEXT resumed [Issue #62](https://github.com/richard-mauri/sailing-gps-map/issues/62) / [draft PR #63](https://github.com/richard-mauri/sailing-gps-map/pull/63), branch feature/issue-62-poi-browser, base gh-pages 80ad1032510fbff3c71b683e6c9b30e02c3ef504. MINOR 2.2.0 → 2.3.0 already prepared in prior FINISH work; no double increment. Development Build 11.28.26.7, app/guide/online transport/UI/CSS cache revisions same. Homepage policy v1.4.0. Owner-authorized common POI behavior implemented at ebc42de6223ea79db9ac78fe1f7176f5b666ac03 (PR/push CI passed; Cloudflare bot reported stable branch preview deployed). Current exact-head CI and preview status in PR #63. Paired SailingGo PR #53 follows merged PR #52. No production merge/publication.
 
 ## Implemented online waypoint behavior
 

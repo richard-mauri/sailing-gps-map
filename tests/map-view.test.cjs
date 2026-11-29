@@ -1764,6 +1764,7 @@ test("chart range is a shared latitude-aware geographic measurement in statute u
  assert.ok(Math.abs(a.width-69.0933)<.02);assert.ok(Math.abs(a.height-a.width)<1e-8);
  assert.ok(Math.abs(b.width/a.width-.5)<1e-8);assert.equal(b.height,a.height);
  assert.equal(formatChartViewportRange(equator),"69 × 69 mi");
+ assert.equal(formatChartViewportRange({west:0,east:.159,south:-.0795,north:.0795},true),"10 × 10 mi");
  assert.match(formatChartViewportRange({west:0,east:.0001,south:0,north:.0001}),/ft$/);
  assert.equal(formatChartViewportRange(null),"");assert.equal(chartViewportBounds({_loaded:false}),null);
  assert.equal(chartViewportRange({west:0,east:361,south:0,north:1}),null);
