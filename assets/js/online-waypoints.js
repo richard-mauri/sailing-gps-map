@@ -30,6 +30,26 @@
     if(w< -180||e>180||s< -90||n>90||e-w>.5||n-s>.5||(e-w)*(n-s)>.125)return null;
     return {west:w,south:s,east:e,north:n};
   }
+  // Adapted from SailingGo ALERTCalifornia screen-space connected components.
+  // Stable input order; transitive neighbors form one numbered cluster.
+  function cluster(items,threshold=40){
+    const grid=new Map(),parent=items.map((_,i)=>i);
+    function root(i){while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;}
+    function join(a,b){const ra=root(a),rb=root(b);if(ra!==rb)parent[rb]=ra;}
+    items.forEach((item,i)=>{
+      const cx=Math.floor(item.x/threshold),cy=Math.floor(item.y/threshold);
+      for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+        for(const j of grid.get((cx+dx)+":"+(cy+dy))||[]){
+          const x=item.x-items[j].x,y=item.y-items[j].y;
+          if(x*x+y*y<threshold*threshold)join(i,j);
+        }
+      }
+      const key=cx+":"+cy;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(i);
+    });
+    const groups=new Map();
+    items.forEach((item,i)=>{const key=root(i);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);});
+    return [...groups.values()];
+  }
   function query(bounds,categories){
     const box=viewport(bounds);
     if(!box||!Array.isArray(categories)||categories.length<1||categories.length>4||!unique(categories)||!categories.every(k=>KEYS.includes(k)))return null;
@@ -189,7 +209,7 @@
       invalidate();enqueue("bbox",delay);
     }
     function show(keys,bounds){
-      if(!meta?.available||!Array.isArray(keys)||!unique(keys)||keys.length<1||keys.length>4||!keys.every(k=>meta.keys.includes(k)))return false;
+      if(!viewport(bounds)||!meta?.available||!Array.isArray(keys)||!unique(keys)||keys.length<1||keys.length>4||!keys.every(k=>meta.keys.includes(k)))return false;
       selected=[...keys].sort();enabled=true;box=bounds;scheduleBox(0);return true;
     }
     function moving(){
@@ -205,5 +225,5 @@
     function reconnected(){if(enabled||code==="offline"){code="retry";notify();}}
     return {snapshot,refresh,openBrowse,show,moving,moved,stop,offline,reconnected,attribution:base+PATH+"attribution"};
   }
-  return {PRODUCTION,LOOPBACK,KEYS,MAX_BYTES,LIMIT,viewport,query,metadata,result,getJSON,create,endpoint,website};
+  return {PRODUCTION,LOOPBACK,KEYS,MAX_BYTES,LIMIT,viewport,cluster,query,metadata,result,getJSON,create,endpoint,website};
 });

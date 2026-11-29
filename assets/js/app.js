@@ -57,7 +57,7 @@ function waypointInspectionOptions(w,categoryLabel,{readOnly=false,website=null,
 const app = {
   version: "2.3.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.28.26.3"
+  build: "11.28.26.4"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -2792,7 +2792,7 @@ function showInfo() {
             </div>
             <div class="info-control-group">
               <button type="button" id="online-waypoint-open" class="gps-dialog-button" aria-haspopup="dialog">Browse online waypoints</button>
-              <div id="online-waypoint-status" class="navigation-result" role="status" aria-live="polite"></div>
+              <div id="online-waypoint-status" class="online-waypoint-status" role="status" aria-live="polite" hidden></div>
               <button type="button" id="online-waypoint-stop" hidden>Unload online waypoints</button>
               <small>Right-click or hold the chart to create a waypoint. Tap a waypoint to inspect it.</small>
             </div>
@@ -2800,6 +2800,7 @@ function showInfo() {
               <div class="info-picker-layout">
                 <h2 id="online-waypoint-title" tabindex="-1">Online waypoints</h2>
                 <div id="online-waypoint-picker-status" class="navigation-result" role="status"></div>
+                <div id="online-waypoint-viewport" class="online-waypoint-status" role="status"></div>
                 <div id="online-waypoint-categories" class="info-picker-list" role="group" aria-label="Online waypoint categories"></div>
                 <button type="button" class="gps-dialog-button" id="online-waypoint-done" disabled>Load</button>
                 <button type="button" class="gps-dialog-button" id="online-waypoint-cancel">Cancel</button>

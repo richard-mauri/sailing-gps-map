@@ -1106,10 +1106,17 @@ th, td {
 
 /* Online waypoint markers are transient and visually distinct from loaded pins. */
 .gps-waypoint-icon.online-waypoint-icon span {width:26px;height:26px;font-size:15px;border:2px dashed white;opacity:.88;}
-.online-waypoint-badge {max-width:min(235px,55vw);padding:6px 9px;border-radius:8px;background:var(--suite-bg,#fff);color:var(--suite-text,#222);box-shadow:0 1px 5px #0005;font:12px/1.35 system-ui,sans-serif;overflow-wrap:anywhere;}
-.online-waypoint-badge[hidden],#online-waypoint-stop[hidden]{display:none!important;}
-.online-waypoint-badge .online-waypoint-credit{border:0;background:none;padding:0;color:var(--suite-accent,#08676b);font:inherit;text-align:left;text-decoration:underline;cursor:pointer;overflow-wrap:anywhere;}
-.online-waypoint-badge .online-waypoint-credit[hidden]{display:none!important;}
+#online-waypoint-stop[hidden],.online-waypoint-status[hidden]{display:none!important;}
+.compact-info-popup.suite-ui .online-waypoint-status {padding:10px 12px;border:1px solid var(--suite-line);border-radius:9px;background:var(--suite-surface);color:var(--suite-text);font:650 14px/1.4 var(--suite-font);overflow-wrap:anywhere;}
+.compact-info-popup.suite-ui .online-waypoint-status[data-state="zoom"],
+.compact-info-popup.suite-ui .online-waypoint-status[data-state="invalid"],
+.compact-info-popup.suite-ui .online-waypoint-status[data-state="network"],
+.compact-info-popup.suite-ui .online-waypoint-status[data-state="unavailable"],
+.compact-info-popup.suite-ui .online-waypoint-status[data-state="limited"],
+.compact-info-popup.suite-ui .online-waypoint-status[data-state="offline"] {border-color:var(--suite-accent);}
+.online-waypoint-cluster-icon span {display:flex;align-items:center;justify-content:center;width:38px;height:38px;box-sizing:border-box;border:2px solid white;border-radius:50%;background:#244d70;color:white;font:700 15px/1 system-ui,sans-serif;box-shadow:0 1px 5px #0008;}
+.online-waypoint-cluster-list {display:flex;flex-direction:column;gap:6px;max-height:50dvh;overflow:auto;}
+.online-waypoint-cluster-list .gps-dialog-button {min-height:44px;white-space:normal;text-align:left;overflow-wrap:anywhere;}
 .online-waypoint-detail {display:flex;flex-direction:column;gap:5px;overflow-wrap:anywhere;}
 .online-waypoint-detail p{margin:4px 0;}
 .online-waypoint-website{color:var(--suite-accent,#08676b);overflow-wrap:anywhere;word-break:break-word;text-decoration:underline;}

@@ -57,7 +57,8 @@ test("explicit opt-in, viewport debounce, stale cancellation, offline and rate c
   }});
   assert.equal(requests.length,0);ctrl.moved(bbox);assert.equal(requests.length,0);
   ctrl.refresh();await flush();assert.equal(ctrl.snapshot().code,"select");assert.equal(requests.length,2);
-  assert.equal(ctrl.show(["coffee"],bbox),true);await time.advance(500);assert.equal(ctrl.snapshot().code,"ready");
+  assert.equal(ctrl.show(["coffee"],{...bbox,east:-121}),false);assert.equal(ctrl.snapshot().enabled,false);assert.equal(requests.length,2);
+  assert.equal(ctrl.show(["coffee"],bbox),true);assert.equal(ctrl.snapshot().code,"loading");await time.advance(500);assert.equal(ctrl.snapshot().code,"ready");
   assert.equal(ctrl.snapshot().records.length,1);
   ctrl.moved(bbox);await time.advance(600);assert.equal(requests.length,3);
   mode="late";ctrl.moving();ctrl.moved(bbox);await time.advance(500);
@@ -120,16 +121,16 @@ test("online category markers inspect read-only without pan, storage writes or r
   function element(tag){return {tag,children:[],append(...nodes){this.children.push(...nodes);},setAttribute(){}};}
   const markers=[],dialogs=[],layers={clearLayers(){markers.length=0;},addTo(){return this;}};
   let popup,confirm,deny,close,footer;const controlIDs=["#wp-detail","#wp-created","#wp-description","#wp-website","#wp-move","#wp-save","#wp-save-status"];
-  let changed,credits=0,reads=0,badgeNode,filter=["coffee"],loaded=[];
+  let changed,reads=0,filter=["coffee"],loaded=[];const credit=new Set(),infoStatus={dataset:{}},stop={};
   const events={};
   const snapshot={enabled:true,records:[w],code:"ready",meta:m,selected:["coffee"]};
   const mockW={...W,readFilter(){return filter;},read(){reads++;return {ok:true,records:loaded};}};
   const mockP={...P,create(options){changed=options.changed;return {snapshot:()=>snapshot};}};
-  const map={createPane:()=>({style:{}}),on(){},panBy(){assert.fail("inspection moved map");}};
-  const L={layerGroup:()=>layers,control:()=>({addTo(){badgeNode=this.onAdd();}}),DomEvent:{disableClickPropagation(){},disableScrollPropagation(){}},divIcon:x=>x,
+  const map={createPane:()=>({style:{}}),on(){},latLngToContainerPoint:([lat,lon])=>({x:lon*10000,y:lat*10000}),panBy(){assert.fail("inspection moved map");}};
+  const L={layerGroup:()=>layers,control:()=>assert.fail("unexpected floating control"),divIcon:x=>x,
     marker:(coords,options)=>({on(event,fn){assert.equal(event,"click");this.click=fn;},addTo(){markers.push(this);},bindPopup(){assert.fail("edge-clipped map popup");}})};
-  const sandbox={GpsWaypoints:mockW,GpsOnlineWaypoints:mockP,map,L,document:{createElement:element,getElementById:()=>null},localStorage:{setItem(){assert.fail("online browsing mutated storage");}},
-    location:{origin:"https://feature-issue-62-poi-browser.sailing-gps-map.pages.dev"},navigator:{onLine:true},window:{addEventListener(name,fn){events[name]=fn;}},Swal:{getPopup:()=>popup,getConfirmButton:()=>confirm,getDenyButton:()=>deny,getCancelButton:()=>close,getActions:()=>footer},gpsDialog:o=>{const nodes=Object.fromEntries(controlIDs.map(k=>[k,{...element(k),hidden:true}]));popup={querySelector:k=>nodes[k]};confirm={};deny={};close={};footer={append(...buttons){this.buttons=buttons;}};o.didOpen();dialogs.push({options:o,nodes,confirm,deny,close,footer});},showCredits:()=>credits++};
+  const sandbox={GpsWaypoints:mockW,GpsOnlineWaypoints:mockP,map,L,controls:{attributionCtrl:{addAttribution:v=>credit.add(v),removeAttribution:v=>credit.delete(v)}},document:{createElement:element,getElementById:id=>id==="online-waypoint-status"?infoStatus:id==="online-waypoint-stop"?stop:null},localStorage:{setItem(){assert.fail("online browsing mutated storage");}},
+    location:{origin:"https://feature-issue-62-poi-browser.sailing-gps-map.pages.dev"},navigator:{onLine:true},window:{addEventListener(name,fn){events[name]=fn;}},Swal:{getPopup:()=>popup,getConfirmButton:()=>confirm,getDenyButton:()=>deny,getCancelButton:()=>close,getActions:()=>footer},gpsDialog:o=>{const nodes=Object.fromEntries(controlIDs.map(k=>[k,{...element(k),hidden:true}]));popup={querySelector:k=>nodes[k]};confirm={};deny={};close={};footer={append(...buttons){this.buttons=buttons;}};o.didOpen();dialogs.push({options:o,nodes,confirm,deny,close,footer});}};
   vm.runInNewContext(app.slice(app.indexOf("function waypointInspectionOptions("),app.indexOf("const app ="))+source,sandbox);changed(snapshot);
   assert.equal(markers.length,1);assert.equal(reads,1);markers[0].click();
   assert.equal(dialogs.length,1);const first=dialogs[0];assert.equal(first.options.titleText,w.name);
@@ -139,20 +140,19 @@ test("online category markers inspect read-only without pan, storage writes or r
   assert.equal(first.nodes["#wp-move"].onclick,undefined);assert.equal(first.nodes["#wp-save"].onclick,undefined);
   assert.equal(first.options.preConfirm(),false);assert.equal(first.options.preDeny(),false);
   assert.equal(first.nodes["#wp-created"].hidden,true);assert.equal(first.nodes["#wp-description"].hidden,true);assert.equal(first.nodes["#wp-website"].hidden,true);assert.equal(first.nodes["#wp-website"].children.length,0);
-  assert.equal(reads,1);assert.equal(badgeNode.children[1].textContent,"Overture Maps · Foursquare · AllThePlaces");
-  badgeNode.children[1].onclick();assert.equal(credits,1);
-  snapshot.meta={...m,sources:[...m.sources,{name:"California State Parks/DBW"}]};changed(snapshot);assert.match(badgeNode.children[1].textContent,/OpenStreetMap contributors · DBW/);assert.equal(sandbox.hasMarinePOI(),true);snapshot.meta=m;changed(snapshot);
+  assert.equal(reads,1);assert.match([...credit][0],/Overture Maps · Foursquare · AllThePlaces/);assert.equal(infoStatus.textContent,"1 online waypoint loaded");
+  snapshot.meta={...m,sources:[...m.sources,{name:"California State Parks/DBW"}]};changed(snapshot);assert.match([...credit][0],/OpenStreetMap contributors · DBW/);assert.equal(credit.size,1);assert.equal(sandbox.hasMarinePOI(),true);snapshot.meta=m;changed(snapshot);
   snapshot.records=[{...w,website:"https://vendor.com/path"}];changed(snapshot);markers[0].click();
   const link=dialogs[1].nodes["#wp-website"].children[0];assert.equal(dialogs[1].nodes["#wp-website"].hidden,false);assert.equal(link.tag,"a");assert.equal(link.href,"https://vendor.com/path");assert.equal(link.rel,"noopener noreferrer");assert.equal(link.referrerPolicy,"no-referrer");
   const staleClick=markers[0].click;
-  snapshot.records.push({...w,id:"poi-ovt-b",name:"Fuel station",category:"fuel"});snapshot.selected=["coffee","fuel"];changed(snapshot);
-  assert.equal(markers.length,1);assert.equal(badgeNode.children[0].textContent,"1 of 2 online waypoints shown");
-  filter=[];events["gps-loaded-waypoints-changed"]();assert.equal(markers.length,0);assert.equal(badgeNode.children[0].textContent,"0 of 2 online waypoints shown");assert.equal(badgeNode.children[1].hidden,true);
+  snapshot.records.push({...w,id:"poi-ovt-b",name:"Fuel station",category:"fuel",lon:w.lon+.01});snapshot.selected=["coffee","fuel"];changed(snapshot);
+  assert.equal(markers.length,1);assert.equal(infoStatus.textContent,"2 online waypoints loaded, 1 shown");
+  filter=[];events["gps-loaded-waypoints-changed"]();assert.equal(markers.length,0);assert.equal(infoStatus.textContent,"2 online waypoints loaded, 0 shown");assert.equal(credit.size,0);
   staleClick();assert.equal(dialogs.length,2);
-  filter=["coffee","fuel"];events["gps-loaded-waypoints-changed"]();assert.equal(markers.length,2);assert.equal(badgeNode.children[0].textContent,"2 online waypoints");assert.equal(badgeNode.children[1].hidden,false);
-  loaded=[w];events["gps-loaded-waypoints-changed"]();assert.equal(markers.length,1);assert.equal(badgeNode.children[0].textContent,"1 of 2 online waypoints shown");
+  filter=["coffee","fuel"];events["gps-loaded-waypoints-changed"]();assert.equal(markers.length,2);assert.equal(infoStatus.textContent,"2 online waypoints loaded");assert.equal(credit.size,1);
+  loaded=[w];events["gps-loaded-waypoints-changed"]();assert.equal(markers.length,1);assert.equal(infoStatus.textContent,"2 online waypoints loaded, 1 shown");
   assert.deepEqual(snapshot.selected,["coffee","fuel"]);assert.equal(snapshot.records.length,2);
-  changed({...snapshot,records:[]});assert.equal(markers.length,0);assert.equal(badgeNode.children[1].hidden,true);
+  changed({...snapshot,records:[]});assert.equal(markers.length,0);assert.equal(credit.size,0);
   assert.doesNotMatch(source,/Load waypoint|loadOne\(|\.merge\(|revealNewCategory\(/);
   assert.match(app,/id="online-poi-full-notice"/);
   assert.match(app,/id="online-waypoint-stop" hidden>Unload online waypoints<\/button>/);
@@ -196,3 +196,15 @@ test("regional marine metadata and native records coexist with terrestrial categ
  const result=P.result({...envelope,dataset_version:version,categories:query.categories,sources:status.sources,records:[{provider_categories:["marina"],waypoint:marine,website:"https://vendor.com"},{provider_categories:["coffee"],waypoint:w}]},meta,query,W);
  assert.equal(result.records[0].category,"marina");assert.equal(result.records[0].website,"https://vendor.com");assert.equal(result.records[1].category,"coffee");
 });
+
+ test("screen-space connected components retain each record once and split at larger zoom",()=>{
+ const items=[{id:"a",x:0,y:0},{id:"b",x:30,y:0},{id:"c",x:60,y:0},{id:"d",x:200,y:10}];
+ assert.deepEqual(P.cluster(items).map(g=>g.map(x=>x.id)),[["a","b","c"],["d"]]);
+ assert.deepEqual(P.cluster(items.map(x=>({...x,x:x.x*2,y:x.y*2}))).map(g=>g.length),[1,1,1,1]);
+ assert.equal(P.cluster([{x:0,y:0},{x:0,y:0}])[0].length,2);assert.deepEqual(P.cluster([]),[]);
+ });
+ test("selector and Info feedback have explicit themed status and viewport guard",()=>{
+ const fs=require("node:fs"),path=require("node:path");const read=x=>fs.readFileSync(path.join(__dirname,"..",x),"utf8");
+ const ui=read("assets/js/online-waypoints-ui.js"),app=read("assets/js/app.js"),css=read("assets/css/app.css");
+ assert.match(app,/id="online-waypoint-viewport" class="online-waypoint-status"/);assert.match(ui,/done.disabled=!eligible/);assert.match(ui,/P.viewport\(bounds\(\)\)/);assert.match(ui,/controller.show\(draft,bounds\(\)\)/);assert.match(ui,/openClusterList\(records\)/);assert.match(ui,/map.setView\(\[lat,lon\],target\)/);assert.match(css,/\.online-waypoint-cluster-icon span/);assert.doesNotMatch(ui+css,/online-waypoint-badge/);
+ });
