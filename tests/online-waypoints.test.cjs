@@ -61,7 +61,7 @@ test("explicit opt-in, viewport debounce, stale cancellation, offline and rate c
   assert.equal(ctrl.show(["coffee"],bbox),true);assert.equal(ctrl.snapshot().code,"loading");await time.advance(500);assert.equal(ctrl.snapshot().code,"ready");
   assert.equal(ctrl.snapshot().records.length,1);
   ctrl.moved(bbox);await time.advance(600);assert.equal(requests.length,3);
-  mode="late";ctrl.moving();ctrl.moved(bbox);await time.advance(500);
+  mode="late";ctrl.moving();ctrl.moved({...bbox,east:bbox.east+.01});await time.advance(500);
   assert.ok(resolveLate);const old=requests.at(-1);ctrl.stop();assert.equal(old.signal.aborted,true);
   resolveLate(json(envelope));await flush();assert.equal(ctrl.snapshot().code,"off");assert.equal(ctrl.snapshot().records.length,0);
   mode="normal";ctrl.refresh();await time.advance(500);assert.equal(ctrl.snapshot().code,"select");
@@ -90,12 +90,12 @@ test("reopening Browse recovers failed bbox, preserves selected categories and h
   assert.equal(ctrl.snapshot().code,"ready");
   const healthyCalls=calls;ctrl.openBrowse();await time.advance(1000);
   assert.equal(calls,healthyCalls);
-  mode="network";ctrl.moving();ctrl.moved(bbox);await time.advance(500);
+  mode="network";ctrl.moving();ctrl.moved({...bbox,east:bbox.east+.01});await time.advance(500);
   assert.equal(ctrl.snapshot().code,"network");assert.equal(ctrl.snapshot().records.length,0);
   assert.deepEqual(ctrl.snapshot().selected,["coffee"]);
   mode="normal";ctrl.openBrowse();await time.advance(1500);
   assert.equal(ctrl.snapshot().code,"ready");assert.deepEqual(ctrl.snapshot().selected,["coffee"]);
-  mode="limited";ctrl.moving();ctrl.moved(bbox);await time.advance(500);
+  mode="limited";ctrl.moving();ctrl.moved({...bbox,west:bbox.west-.01});await time.advance(500);
   assert.equal(ctrl.snapshot().code,"limited");
   const limitedCalls=calls;ctrl.openBrowse();await time.advance(100);
   assert.equal(calls,limitedCalls);assert.equal(ctrl.snapshot().code,"limited");
@@ -123,7 +123,7 @@ test("online category markers inspect read-only without pan, storage writes or r
   let popup,confirm,deny,close,footer;const controlIDs=["#wp-detail","#wp-created","#wp-description","#wp-website","#wp-move","#wp-save","#wp-save-status"];
   let changed,reads=0,filter=["coffee"],loaded=[];const credit=new Set(),infoStatus={dataset:{}},stop={};
   const events={};
-  const snapshot={enabled:true,records:[w],code:"ready",meta:m,selected:["coffee"]};
+  const snapshot={enabled:true,records:[w],loadedCount:1,unloaded:null,code:"ready",meta:m,selected:["coffee"]};
   const mockW={...W,readFilter(){return filter;},read(){reads++;return {ok:true,records:loaded};}};
   const mockP={...P,create(options){changed=options.changed;return {snapshot:()=>snapshot};}};
   const map={createPane:()=>({style:{}}),on(){},latLngToContainerPoint:([lat,lon])=>({x:lon*10000,y:lat*10000}),panBy(){assert.fail("inspection moved map");}};
@@ -140,19 +140,20 @@ test("online category markers inspect read-only without pan, storage writes or r
   assert.equal(first.nodes["#wp-move"].onclick,undefined);assert.equal(first.nodes["#wp-save"].onclick,undefined);
   assert.equal(first.options.preConfirm(),false);assert.equal(first.options.preDeny(),false);
   assert.equal(first.nodes["#wp-created"].hidden,true);assert.equal(first.nodes["#wp-description"].hidden,true);assert.equal(first.nodes["#wp-website"].hidden,true);assert.equal(first.nodes["#wp-website"].children.length,0);
-  assert.equal(reads,1);assert.match([...credit][0],/Overture Maps · Foursquare · AllThePlaces/);assert.equal(infoStatus.textContent,"1 online waypoint loaded");
+  assert.equal(reads,1);assert.match([...credit][0],/Overture Maps · Foursquare · AllThePlaces/);assert.equal(infoStatus.textContent,"1 online waypoint loaded\n1 shown on chart");
   snapshot.meta={...m,sources:[...m.sources,{name:"California State Parks/DBW"}]};changed(snapshot);assert.match([...credit][0],/OpenStreetMap contributors · DBW/);assert.equal(credit.size,1);assert.equal(sandbox.hasMarinePOI(),true);snapshot.meta=m;changed(snapshot);
   snapshot.records=[{...w,website:"https://vendor.com/path"}];changed(snapshot);markers[0].click();
   const link=dialogs[1].nodes["#wp-website"].children[0];assert.equal(dialogs[1].nodes["#wp-website"].hidden,false);assert.equal(link.tag,"a");assert.equal(link.href,"https://vendor.com/path");assert.equal(link.rel,"noopener noreferrer");assert.equal(link.referrerPolicy,"no-referrer");
   const staleClick=markers[0].click;
-  snapshot.records.push({...w,id:"poi-ovt-b",name:"Fuel station",category:"fuel",lon:w.lon+.01});snapshot.selected=["coffee","fuel"];changed(snapshot);
-  assert.equal(markers.length,1);assert.equal(infoStatus.textContent,"2 online waypoints loaded, 1 shown");
-  filter=[];events["gps-loaded-waypoints-changed"]();assert.equal(markers.length,0);assert.equal(infoStatus.textContent,"2 online waypoints loaded, 0 shown");assert.equal(credit.size,0);
+  snapshot.records.push({...w,id:"poi-ovt-b",name:"Fuel station",category:"fuel",lon:w.lon+.01});snapshot.selected=["coffee","fuel"];snapshot.loadedCount=2;changed(snapshot);
+  assert.equal(markers.length,1);assert.equal(infoStatus.textContent,"2 online waypoints loaded\n1 shown on chart");
+  filter=[];events["gps-loaded-waypoints-changed"]();assert.equal(markers.length,0);assert.equal(infoStatus.textContent,"2 online waypoints loaded\n0 shown on chart");assert.equal(credit.size,0);
   staleClick();assert.equal(dialogs.length,2);
-  filter=["coffee","fuel"];events["gps-loaded-waypoints-changed"]();assert.equal(markers.length,2);assert.equal(infoStatus.textContent,"2 online waypoints loaded");assert.equal(credit.size,1);
-  loaded=[w];events["gps-loaded-waypoints-changed"]();assert.equal(markers.length,1);assert.equal(infoStatus.textContent,"2 online waypoints loaded, 1 shown");
+  filter=["coffee","fuel"];events["gps-loaded-waypoints-changed"]();assert.equal(markers.length,2);assert.equal(infoStatus.textContent,"2 online waypoints loaded\n2 shown on chart");assert.equal(credit.size,1);
+  loaded=[w];events["gps-loaded-waypoints-changed"]();assert.equal(markers.length,1);assert.equal(infoStatus.textContent,"2 online waypoints loaded\n1 shown on chart");
   assert.deepEqual(snapshot.selected,["coffee","fuel"]);assert.equal(snapshot.records.length,2);
-  changed({...snapshot,records:[]});assert.equal(markers.length,0);assert.equal(credit.size,0);
+  changed({...snapshot,records:[]});assert.equal(markers.length,0);assert.equal(credit.size,0);assert.equal(stop.textContent,"Unload 2 online waypoints");
+  changed({...snapshot,enabled:false,records:[],loadedCount:0,unloaded:2,code:"off"});assert.equal(infoStatus.textContent,"2 online waypoints unloaded.");assert.equal(infoStatus.hidden,false);assert.equal(stop.hidden,true);
   assert.doesNotMatch(source,/Load waypoint|loadOne\(|\.merge\(|revealNewCategory\(/);
   assert.match(app,/id="online-poi-full-notice"/);
   assert.match(app,/id="online-waypoint-stop" hidden>Unload online waypoints<\/button>/);
@@ -207,4 +208,40 @@ test("regional marine metadata and native records coexist with terrestrial categ
  const fs=require("node:fs"),path=require("node:path");const read=x=>fs.readFileSync(path.join(__dirname,"..",x),"utf8");
  const ui=read("assets/js/online-waypoints-ui.js"),app=read("assets/js/app.js"),css=read("assets/css/app.css");
  assert.match(app,/id="online-waypoint-viewport" class="online-waypoint-status"/);assert.match(ui,/done.disabled=!eligible/);assert.match(ui,/P.viewport\(bounds\(\)\)/);assert.match(ui,/controller.show\(draft,bounds\(\)\)/);assert.match(ui,/openClusterList\(records\)/);assert.match(ui,/map.setView\(\[lat,lon\],target\)/);assert.match(css,/\.online-waypoint-cluster-icon span/);assert.doesNotMatch(ui+css,/online-waypoint-badge/);
+ });
+
+ test("one bounded complete geographic cache retains loaded count, filters locally and unloads exactly",async()=>{
+  const time=clock();let bboxCalls=0;
+  const second={...w,id:"poi-ovt-b",lon:-122.42};
+  const ctrl=P.create({W,origin:P.LOOPBACK,...time,fetcher:async(url)=>{
+    if(url.endsWith("/status"))return json(s);
+    if(url.endsWith("/categories"))return json(c);
+    bboxCalls++;return json({...envelope,records:[...envelope.records,{provider_categories:["coffee"],waypoint:second}]});
+  }});
+  ctrl.openBrowse();await flush();ctrl.show(["coffee"],bbox);await time.advance(500);
+  assert.equal(bboxCalls,1);assert.equal(ctrl.snapshot().loadedCount,2);
+  const inner={west:-122.41,south:37.775,east:-122.395,north:37.79};
+  ctrl.moving();ctrl.moved(inner);await time.advance(1000);
+  assert.equal(bboxCalls,1);assert.equal(ctrl.snapshot().loadedCount,2);assert.deepEqual(ctrl.snapshot().records,[w]);
+  ctrl.moving();ctrl.moved(bbox);await time.advance(1000);
+  assert.equal(bboxCalls,1);assert.equal(ctrl.snapshot().records.length,2);
+  ctrl.moving();ctrl.moved({...bbox,east:bbox.east+.01});await time.advance(500);
+  assert.equal(bboxCalls,2);assert.equal(ctrl.snapshot().loadedCount,2);
+  ctrl.stop();assert.equal(ctrl.snapshot().loadedCount,0);assert.equal(ctrl.snapshot().unloaded,2);
+  ctrl.moved(bbox);await time.advance(1000);assert.equal(bboxCalls,2);
+ });
+ test("truncated and partial results are not reused for a smaller viewport; complete empty coverage is",async()=>{
+  for(const kind of ["truncated","partial","empty"]){
+    const time=clock();let calls=0;
+    const ctrl=P.create({W,origin:P.LOOPBACK,...time,fetcher:async(url)=>{
+      if(url.endsWith("/status"))return json(s);
+      if(url.endsWith("/categories"))return json(c);
+      calls++;
+      return json({...envelope,records:[],truncated:kind==="truncated",unavailable_categories:kind==="partial"?["coffee"]:[]});
+    }});
+    ctrl.openBrowse();await flush();ctrl.show(["coffee"],bbox);await time.advance(500);
+    ctrl.moving();ctrl.moved({...bbox,west:bbox.west+.005});await time.advance(500);
+    assert.equal(calls,kind==="empty"?1:2);
+    ctrl.stop();assert.equal(ctrl.snapshot().unloaded,0);
+  }
  });

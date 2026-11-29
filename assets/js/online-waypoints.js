@@ -138,11 +138,29 @@
   function create({W,fetcher,origin,online=()=>true,now=Date.now,schedule=setTimeout,cancel=clearTimeout,changed=()=>{}}){
     const base=endpoint(origin);
     let meta=null,selected=[],records=[],enabled=false,code="off",truncated=false,unavailable=[];
-    let generation=0,active=null,timer=null,wanted=null,lastStart=-Infinity,blockedUntil=0,lastQuery=null,box=null;
-    const snapshot=()=>({meta,selected:[...selected],records:[...records],enabled,code,truncated,unavailable:[...unavailable],blockedUntil});
+    let generation=0,active=null,timer=null,wanted=null,lastStart=-Infinity,blockedUntil=0,box=null;
+    // Exactly one validated response, never an accumulating collection.
+    let cache=null,unloaded=null;
+    const snapshot=()=>({meta,selected:[...selected],records:[...records],enabled,code,truncated,unavailable:[...unavailable],blockedUntil,loadedCount:cache?.records.length||0,unloaded});
     function notify(){changed(snapshot());}
-    function clear(){records=[];truncated=false;unavailable=[];lastQuery=null;}
-    function invalidate(){generation++;wanted=null;if(timer!==null){cancel(timer);timer=null;}if(active)active.abort();clear();}
+    function clearView(){records=[];truncated=false;unavailable=[];}
+    function clear(){cache=null;clearView();}
+    function invalidate(){generation++;wanted=null;if(timer!==null){cancel(timer);timer=null;}if(active)active.abort();clearView();}
+    function covers(q){
+      if(!cache||cache.version!==meta?.version||cache.registry!==meta?.registry||
+        JSON.stringify(cache.categories)!==JSON.stringify(q.categories))return false;
+      if(cache.query===q.query)return true;
+      if(cache.truncated||cache.unavailable.length)return false;
+      const a=cache.box,b=q.box;
+      return a.west<=b.west&&a.south<=b.south&&a.east>=b.east&&a.north>=b.north;
+    }
+    function applyCache(){
+      // Filter against the actual viewport, not its outward-rounded request.
+      records=cache.records.filter(w=>w.lon>=box.west&&w.lon<=box.east&&w.lat>=box.south&&w.lat<=box.north);
+      truncated=cache.truncated;unavailable=cache.unavailable;
+      code=unavailable.length?"partial":truncated?"truncated":records.length?"ready":"empty";
+      notify();
+    }
     function fail(e){
       clear();code=e?.code==="limited"?"limited":e?.code==="unavailable"?"unavailable":e?.code==="invalid"?"invalid":"network";
       if(code==="limited")blockedUntil=Math.max(blockedUntil,now()+e.retry);
@@ -181,9 +199,8 @@
             const v=await getJSON(fetcher,base,"bbox?"+q.query,ctl.signal);
             const out=result(v,meta,q,W);
             if(ctl.signal.aborted||task.gen!==generation)return;
-            records=out.records;truncated=out.truncated;unavailable=out.unavailable;lastQuery=q.query;
-            code=unavailable.length?"partial":truncated?"truncated":records.length?"ready":"empty";
-            notify();
+            cache={...out,box:q.box,query:q.query,categories:q.categories,version:meta.version,registry:meta.registry};
+            applyCache();
           }
         }catch(e){if(task.gen===generation)fail(e);}
         finally{
@@ -194,7 +211,7 @@
       })();
     }
     function refresh(){
-      invalidate();meta=null;enqueue("meta");
+      invalidate();clear();unloaded=null;meta=null;enqueue("meta");
     }
     // Reopening the existing picker is the explicit recovery action.
     function openBrowse(){
@@ -205,12 +222,14 @@
       if(!enabled||!meta?.available||!selected.length)return;
       const q=query(box,selected);
       if(!q){invalidate();code="zoom";notify();return;}
-      if(q.query===lastQuery&&!active&&!wanted)return;
+      if(covers(q)){invalidate();applyCache();return;}
       invalidate();enqueue("bbox",delay);
     }
     function show(keys,bounds){
       if(!viewport(bounds)||!meta?.available||!Array.isArray(keys)||!unique(keys)||keys.length<1||keys.length>4||!keys.every(k=>meta.keys.includes(k)))return false;
-      selected=[...keys].sort();enabled=true;box=bounds;scheduleBox(0);return true;
+      const next=[...keys].sort();
+      if(JSON.stringify(next)!==JSON.stringify(selected))clear();
+      selected=next;enabled=true;unloaded=null;box=bounds;scheduleBox(0);return true;
     }
     function moving(){
       if(!enabled)return;
@@ -220,8 +239,8 @@
     function moved(bounds){
       box=bounds;if(enabled&&meta)scheduleBox();
     }
-    function stop(){invalidate();enabled=false;selected=[];meta=null;code="off";notify();}
-    function offline(){invalidate();meta=null;code="offline";notify();}
+    function stop(){const count=cache?.records.length||0;invalidate();clear();enabled=false;selected=[];meta=null;unloaded=count;code="off";notify();}
+    function offline(){invalidate();clear();meta=null;code="offline";notify();}
     function reconnected(){if(enabled||code==="offline"){code="retry";notify();}}
     return {snapshot,refresh,openBrowse,show,moving,moved,stop,offline,reconnected,attribution:base+PATH+"attribution"};
   }

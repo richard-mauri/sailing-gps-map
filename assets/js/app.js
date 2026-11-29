@@ -57,7 +57,7 @@ function waypointInspectionOptions(w,categoryLabel,{readOnly=false,website=null,
 const app = {
   version: "2.3.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.28.26.4"
+  build: "11.28.26.5"
 }
 
 function appBuildSuffix(build=app.build) {

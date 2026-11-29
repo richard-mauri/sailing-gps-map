@@ -20,11 +20,13 @@
     activeCredit=next;
     if(next)controls.attributionCtrl.addAttribution(next);
   }
+  function waypointCount(n){return n+" online waypoint"+(n===1?"":"s");}
   function describe(s){
-    const count=visibleRecords.size,total=s.records.length;
-    const label=total+" online waypoint"+(total===1?"":"s")+" loaded"+(count===total?"":", "+count+" shown");
-    return s.code==="ready"?label:
-      (s.code==="truncated"||s.code==="partial")?label+". "+messages[s.code]:messages[s.code]||"";
+    const count=visibleRecords.size,total=s.loadedCount;
+    if(s.code==="off")return s.unloaded==null?"":waypointCount(s.unloaded)+" unloaded.";
+    if(!s.enabled)return messages[s.code]||"";
+    const label=waypointCount(total)+" loaded\n"+count+" shown on chart";
+    return s.code==="ready"?label:label+"\n"+(messages[s.code]||"");
   }
   function inspect(w){
     // Inspection is read-only and centered. A map popup auto-pan would
@@ -117,8 +119,8 @@
   function sync(s){
     render(s);
     const infoStatus=document.getElementById("online-waypoint-status"),stop=document.getElementById("online-waypoint-stop");
-    if(infoStatus){infoStatus.textContent=s.enabled?describe(s):"";infoStatus.hidden=!s.enabled;infoStatus.dataset.state=s.code;}
-    if(stop)stop.hidden=!s.enabled;
+    if(infoStatus){infoStatus.textContent=describe(s);infoStatus.hidden=!s.enabled&&s.unloaded==null;infoStatus.dataset.state=s.code;}
+    if(stop){stop.hidden=!s.enabled;stop.textContent="Unload "+waypointCount(s.loadedCount);}
     drawPicker(s);
   }
   function bind(){
