@@ -88,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.3.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.29.26.2"
+  build: "11.29.26.3"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -489,7 +489,7 @@ function writeTrackDraft(points,history=draftTrackingHistory) {
 // Significant events only. Preserve the last successful draft on diagnostic-only failure.
 function persistTrackDiagnosticEvent(snapshot){
   if(trackState!=="recording")return;
-  const history=globalThis.TrackingDiagnostics?.toLocal(snapshot);
+  const history=globalThis.TrackingDiagnostics?.toLocal?.(snapshot);
   if(!history)return;
   draftTrackingHistory=history;
   if(!trackPoints.length)return;
@@ -499,7 +499,7 @@ function persistTrackDiagnosticEvent(snapshot){
   }catch(_){diagnosticStorageWarning=true;}
 }
 function readTrackDiagnostics(record){
-  return globalThis.TrackingDiagnostics?.validateLocal(record?.diagnostics)||null;
+  return globalThis.TrackingDiagnostics?.validateLocal?.(record?.diagnostics)||null;
 }
 
 function validLoadedTrack(t) {
@@ -662,8 +662,8 @@ function hideGpsTrack() {
 
 function trackStatusText() {
   if (trackNotice) return trackNotice;
-  if (trackState === "recording") return `Recording · ${trackPoints.length} fixes`;
-  if (trackState === "stopped") return `Stopped · ${trackPoints.length} fixes — Load before starting another`;
+  if (trackState === "recording") return `Recording · ${trackPoints.length} fixes`+(diagnosticStorageWarning?" · diagnostic history storage unavailable":"");
+  if (trackState === "stopped") return `Stopped · ${trackPoints.length} fixes — Load before starting another`+(diagnosticStorageWarning?" · diagnostic history storage unavailable":"");
   return "Not recording";
 }
 
@@ -676,7 +676,7 @@ function startGpsTrack() {
   displayedSavedTrackName = null;
   trackLineVisible = true;
   trackState = "recording";
-  globalThis.TrackingDiagnostics?.setObserver(persistTrackDiagnosticEvent);
+  globalThis.TrackingDiagnostics?.setObserver?.(persistTrackDiagnosticEvent);
   globalThis.TrackingDiagnostics?.notify("start");
   globalThis.TrackingDiagnostics?.notify("transition","visibility",globalThis.document?.visibilityState||"unknown");
   trackNotice = "";
@@ -689,7 +689,7 @@ function startGpsTrack() {
 function stopGpsTrack() {
   if (trackState !== "recording") return false;
   globalThis.TrackingDiagnostics?.notify("stop");
-  globalThis.TrackingDiagnostics?.setObserver(null);
+  globalThis.TrackingDiagnostics?.setObserver?.(null);
   if (trackPoints.length === 0) {
     // There is nothing to save or discard. Release the empty working draft
     // so Start is immediately available again. No saved tracks are touched.
@@ -794,20 +794,20 @@ function stopTrackFromInfo() {
 }
 
 // Same renderer as Pocket Mode; historical view never reads current GPS state.
-async function showTrackDiagnostics(record,{stopped=false,loaded=false,warning=false}={}){
+async function showTrackDiagnostics(record,{stopped=false,loaded=false,warning=false,recovery=false}={}){
   const history=readTrackDiagnostics(record),metrics=savedTrackMetrics(record.points||[]);
   const trackName=record.name||"Stopped recording";
   const onlineSave=stopped&&loaded&&canUseSavedRecords();
   const result=await gpsDialog({
     titleText:stopped?"Recording complete":"Tracking Diagnostics",
     html:'<div class="track-review"><p id="track-review-name"></p><p id="track-review-summary"></p><p id="track-review-count"></p><p id="track-review-note"></p><div class="tracking-diagnostic-history track-history-review" tabindex="0" role="region" aria-label="Tracking diagnostic history"></div></div>',
-    confirmButtonText:onlineSave?"Save to Cloud":"Close",
+    confirmButtonText:onlineSave?"Save to Cloud":stopped&&loaded?"Keep Locally":"Close",
     showCancelButton:onlineSave,cancelButtonText:"Keep Locally",focusCancel:onlineSave,
     showCloseButton:true,customClass:{popup:"track-review-popup"},
     didOpen:()=>{
       document.getElementById("track-review-name").textContent=trackName;
       document.getElementById("track-review-summary").textContent=metrics?formatTrackSummary(metrics)+" · "+record.points.length+" fixes":"No GPS fixes recorded";
-      document.getElementById("track-review-count").textContent=globalThis.TrackingDiagnostics?.summary(history)||"Tracking diagnostics unavailable";
+      document.getElementById("track-review-count").textContent=globalThis.TrackingDiagnostics?.summary?.(history)||"Tracking diagnostics unavailable";
       document.getElementById("track-review-note").textContent=
         (warning?"Diagnostic history could not be retained locally. ":"")+
         (stopped?(loaded?"Track loaded locally. Cloud Save currently includes points only.":metrics?"Draft retained; use Load or Discard in Track Recording.":"No track created."):
@@ -824,7 +824,14 @@ async function showTrackDiagnostics(record,{stopped=false,loaded=false,warning=f
     await gpsDialog({icon:"warning",text:"Loaded track changed; select it again to save."});
   }
   reopenNavigationInfo(trackOnlineAdapter());
-  if(!loaded&&stopped){const pane=document.getElementById("info-section-recording");if(pane)pane.open=true;}
+  if(recovery||(!loaded&&stopped)){
+    const pane=document.getElementById("info-section-recording");if(pane)pane.open=true;
+  }else{
+    const select=document.getElementById("track-saved-select");
+    if(select&&Array.from(select.options).some(o=>o.value===trackName)){
+      select.value=trackName;select.dispatchEvent(new Event("change"));
+    }
+  }
 }
 async function showStoppedTrackReview(name){
   const saved=name?readSavedTracks().find(t=>t.name===name):null;
@@ -3089,7 +3096,7 @@ function showInfo() {
       bindAction(document.getElementById("track-export-online"),()=>{const r=readOnlineTracks().records.find(t=>t.name===savedSelect.value);if(r)saveNavigationOnline(trackOnlineAdapter(),r);});
       document.getElementById("track-online-manage").onclick=()=>manageNavigationOnline(trackOnlineAdapter());
       historyOpen.addEventListener("click",()=>{const r=readSavedTracks().find(t=>t.name===savedSelect.value);if(r)showTrackDiagnostics(r);});
-      recoveryHistory.addEventListener("click",()=>{if(trackState==="stopped")showTrackDiagnostics({name:"Recovered recording",points:trackPoints,diagnostics:draftTrackingHistory},{warning:diagnosticStorageWarning});});
+      recoveryHistory.addEventListener("click",()=>{if(trackState==="stopped")showTrackDiagnostics({name:"Recovered recording",points:trackPoints,diagnostics:draftTrackingHistory},{warning:diagnosticStorageWarning,recovery:true});});
       toggle.addEventListener("click", async () => {
         if (toggle.disabled) return;
         if (trackState === "recording") {const name=stopTrackFromInfo();redrawTrack(name);await showStoppedTrackReview(name);}

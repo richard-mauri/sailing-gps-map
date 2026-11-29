@@ -78,3 +78,31 @@ test("local diagnostic schema validates, detaches, caps bytes and rejects malfor
   assert.ok(new TextEncoder().encode(JSON.stringify(compact)).length<=262144);
   assert.equal(compact.omitted+compact.events.length,2000);
 });
+
+test("post-stop review offers explicit local/cloud choices, never saves on cancellation, restores selected track",async()=>{
+  const fs=require("node:fs"),vm=require("node:vm"),app=fs.readFileSync("assets/js/app.js","utf8");
+  const start=app.indexOf("async function showTrackDiagnostics("),end=app.indexOf("async function showStoppedTrackReview(",start);
+  assert.ok(start>=0&&end>start);
+  let token=false,confirmed=false,saveCalls=0,reopens=0,changed=0,options,rendered;
+  const points=[[38,-121,1000]],history={version:1,omitted:0,events:[]},record={name:"Review me",points,diagnostics:history};
+  const select={options:[{value:record.name}],value:"Other",dispatchEvent(){changed++;}};
+  const pane={open:false},container={textContent:""},elements={"track-saved-select":select,"info-section-recording":pane};
+  const ctx={
+    readTrackDiagnostics:r=>r.diagnostics||null,savedTrackMetrics:p=>p.length?{}:null,formatTrackSummary:()=>"0.00 mi · 0s",
+    canUseSavedRecords:()=>token,readOnlineTracks:()=>({records:[record]}),trackOnlineAdapter:()=>({}),
+    saveNavigationOnline:async(_,r)=>{assert.equal(r,record);saveCalls++;},reopenNavigationInfo:()=>reopens++,
+    Event:class{},document:{getElementById:id=>elements[id]??(elements[id]={textContent:""})},
+    Swal:{getHtmlContainer:()=>({querySelector:()=>container})},
+    TrackingDiagnostics:{summary:()=>"0 diagnostic events",createHistory:()=>h=>{rendered=h;}},
+    gpsDialog:async o=>{options=o;o.didOpen();return {isConfirmed:confirmed};}
+  };
+  vm.runInNewContext(app.slice(start,end)+";globalThis.review=showTrackDiagnostics;",ctx);
+  await ctx.review(record,{stopped:true,loaded:true});assert.equal(options.confirmButtonText,"Keep Locally");
+  assert.equal(saveCalls,0);assert.equal(select.value,record.name);assert.equal(changed,1);assert.equal(rendered.version,1);
+  token=true;await ctx.review(record,{stopped:true,loaded:true});assert.equal(options.confirmButtonText,"Save to Cloud");
+  assert.equal(options.cancelButtonText,"Keep Locally");assert.equal(saveCalls,0);
+  confirmed=true;await ctx.review(record,{stopped:true,loaded:true});assert.equal(saveCalls,1);
+  confirmed=false;await ctx.review({name:"Recovered recording",points,diagnostics:null},{recovery:true});
+  assert.equal(options.confirmButtonText,"Close");assert.equal(pane.open,true);assert.equal(container.textContent,"History unavailable.");
+  assert.equal(saveCalls,1);assert.equal(reopens,3);
+});
