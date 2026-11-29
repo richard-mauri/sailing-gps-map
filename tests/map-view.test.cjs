@@ -877,7 +877,7 @@ test('Info sample wording and zero-fix Discard visibility reflect the idle state
 });
 
 test('Info displays a semantic version rather than an upstream calendar build', () => {
-  assert.match(appSource, /version: "2\.2\.0"/);
+  assert.match(appSource, /version: "2\.3\.0"/);
   assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
   assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
 });
@@ -1299,7 +1299,7 @@ test("Info has five independent initially collapsed sections and nested panes re
   assert.equal(stack.length,0);
   assert.deepEqual(sections,["info-section-maps","info-section-tracks","info-section-waypoints","info-section-views","info-section-settings"]);
   assert.deepEqual(panes,[["info-section-tracks","info-section-recording"],["info-section-tracks","info-pane-saved-tracks"],["info-section-settings","info-section-gps"],["info-section-settings","info-pane-general-settings"]]);
-  const expected={"info-section-maps":["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],"info-section-gps":["gps-acquisition","gps-acquisition-status","gpsFollowMode","map-orientation"],"info-section-recording":["track-status","track-toggle","recording-recovery","track-save","track-discard","recording-wake-status","pocket-mode-enter"],"info-pane-saved-tracks":["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],"info-section-waypoints":["waypoint-filter","waypoint-select","waypoint-action","waypoint-online-manage"],"info-section-views":["info-view-select","info-view-action","info-views-online-manage","info-views-result"],"info-pane-general-settings":["wakelockCheckbox","waypoint-auto-show","default-online-save","online-token-set","online-token-clear","reset-instrument-position"]};
+  const expected={"info-section-maps":["info-map-select","info-map-action","info-overlays","map-library-load","map-library-download"],"info-section-gps":["gps-acquisition","gps-acquisition-status","gpsFollowMode","map-orientation"],"info-section-recording":["track-status","track-toggle","recording-recovery","track-save","track-discard","recording-wake-status","pocket-mode-enter"],"info-pane-saved-tracks":["track-saved-select","track-selected-summary","saved-track-action","track-online-manage"],"info-section-waypoints":["waypoint-filter","waypoint-online-manage","online-waypoint-open"],"info-section-views":["info-view-select","info-view-action","info-views-online-manage","info-views-result"],"info-pane-general-settings":["wakelockCheckbox","waypoint-auto-show","default-online-save","online-token-set","online-token-clear","reset-instrument-position"]};
   for(const [pane,ids] of Object.entries(expected)) for(const id of ids) assert.ok(bodies[pane].includes('id="'+id+'"'),id);
   assert.doesNotMatch(bodies["info-section-recording"],/Records are collected/);
   assert.match(info,/<button type="button" id="recording-help-open"[^>]*aria-haspopup="dialog"/);
@@ -1595,7 +1595,7 @@ test("navigation collection selectors explicitly identify local records",()=>{
  assert.doesNotMatch(appSource,/<label for="track-saved-select">/);
  const menu=appSource.match(/<select id="saved-track-action"[^>]*>([\s\S]*?)<\/select>/)[1];
  assert.deepEqual(Array.from(menu.matchAll(/<option[^>]*>([^<]+)<\/option>/g),m=>m[1]),["Loaded track actions","Show","Hide","Save","Remove"]);
- for(const [id,label] of [["waypoint-select","Loaded waypoints"],["info-view-select","Loaded views"]])assert.ok(appSource.includes('<label for="'+id+'">'+label+'</label>'));
+ assert.ok(appSource.includes('<label for="info-view-select">Loaded views</label>'));assert.doesNotMatch(appSource,/id="waypoint-(?:select|action)"/);
 });
 
 
@@ -1753,4 +1753,22 @@ test("native online track Load preserves recording and stopped drafts, rejects c
   values.set("gpsSavedTracks",JSON.stringify(full));
   assert.equal(a.import(next,a.read()),false);
   assert.deepEqual(JSON.parse(values.get("gpsSavedTracks")),full);
+});
+
+test("chart range is a shared latitude-aware geographic measurement in statute units",()=>{
+ const context={};
+ vm.runInNewContext(appSource.slice(appSource.indexOf("function chartViewportBounds("),appSource.indexOf("const app ="))+"\n;globalThis.range={chartViewportBounds,chartViewportRange,formatChartViewportRange};",context);
+ const {chartViewportBounds,chartViewportRange,formatChartViewportRange}=context.range;
+ const equator={west:0,east:1,south:-.5,north:.5},high={west:0,east:1,south:59.5,north:60.5};
+ const a=chartViewportRange(equator),b=chartViewportRange(high);
+ assert.ok(Math.abs(a.width-69.0933)<.02);assert.ok(Math.abs(a.height-a.width)<1e-8);
+ assert.ok(Math.abs(b.width/a.width-.5)<1e-8);assert.equal(b.height,a.height);
+ assert.equal(formatChartViewportRange(equator),"69 × 69 mi");
+ assert.equal(formatChartViewportRange({west:0,east:.159,south:-.0795,north:.0795},true),"10 × 10 mi");
+ assert.match(formatChartViewportRange({west:0,east:.0001,south:0,north:.0001}),/ft$/);
+ assert.equal(formatChartViewportRange(null),"");assert.equal(chartViewportBounds({_loaded:false}),null);
+ assert.equal(chartViewportRange({west:0,east:361,south:0,north:1}),null);
+ assert.match(appSource,/class="gps-panel-viewport"/);assert.match(appSource,/map.on\("load moveend zoomend resize rotate",updateChartViewportRange\)/);
+ const css=fs.readFileSync(path.join(__dirname,"../assets/css/app.css"),"utf8");
+ assert.match(css,/\[data-instrument-mode="speed"\] \.gps-panel-viewport,/);
 });

@@ -11,8 +11,82 @@ function gpsDialog(options) {
     denyButton:classes("gps-dialog-button",denyDestructive?"gps-dialog-danger":"",custom.denyButton)
   }});
 }
+// Both loaded waypoint sources use the same inspection layout. Source POIs
+// are read-only, even if a dialog result is programmatically confirmed.
+function waypointInspectionOptions(w,categoryLabel,{readOnly=false,website=null,onMove,configureSave}={}){
+  return {
+    titleText:w.name,
+    html:'<div class="waypoint-editor"><p id="wp-detail"></p><p id="wp-created" hidden></p><p id="wp-description" hidden></p><p id="wp-website" hidden></p>' +
+      '<button type="button" class="gps-dialog-button" id="wp-move"'+(readOnly?' disabled':'')+'>Move</button>' +
+      '<button type="button" class="gps-dialog-button" id="wp-save" disabled>Save</button><p id="wp-save-status" role="status" aria-live="polite"></p></div>',
+    showCancelButton:true,showDenyButton:true,showCloseButton:true,
+    confirmButtonText:"Edit",denyButtonText:"Remove",cancelButtonText:"Close",
+    customClass:{popup:"waypoint-inspection-popup"},
+    focusConfirm:!readOnly,focusCancel:readOnly,
+    ...(readOnly?{preConfirm:()=>false,preDeny:()=>false}:{}),
+    didOpen:()=>{
+      const popup=Swal.getPopup();
+      // Move the existing buttons into the real SweetAlert action footer.
+      // DOM order also establishes keyboard traversal order.
+      Swal.getActions().append(Swal.getConfirmButton(),popup.querySelector("#wp-move"),
+        popup.querySelector("#wp-save"),Swal.getDenyButton(),Swal.getCancelButton());
+      popup.querySelector("#wp-detail").textContent=categoryLabel+" · "+w.lat.toFixed(6)+", "+w.lon.toFixed(6);
+      if(readOnly){
+        Swal.getConfirmButton().disabled=true;
+        Swal.getDenyButton().disabled=true;
+        popup.querySelector("#wp-move").disabled=true;
+        popup.querySelector("#wp-save").disabled=true;
+        popup.querySelector("#wp-save-status").textContent="Online waypoint — read-only.";
+        if(website){
+          const row=popup.querySelector("#wp-website"),link=document.createElement("a");
+          link.textContent=website;link.href=website;link.target="_blank";
+          link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";link.className="online-waypoint-website";
+          row.append(link);row.hidden=false;
+        }
+        return;
+      }
+      const created=popup.querySelector("#wp-created"),description=popup.querySelector("#wp-description");
+      created.textContent="Created: "+w.created;created.hidden=false;
+      description.textContent=w.notes;description.hidden=false;
+      popup.querySelector("#wp-move").onclick=onMove;
+      configureSave(popup,w);
+    }
+  };
+}
+
+// Shared display-only geographic range for the instrument and POI picker.
+// Leaflet's geographic bounding rectangle is also the POI query envelope.
+// Approximate east-west length along its midpoint parallel, north-south
+// meridian length, in statute miles. No dependency on GPS or network.
+function chartViewportBounds(chart){
+  if(!chart?._loaded)return null;
+  const b=chart.getBounds();
+  return {west:b.getWest(),south:b.getSouth(),east:b.getEast(),north:b.getNorth()};
+}
+function chartViewportRange(b){
+  if(!b||![b.west,b.south,b.east,b.north].every(Number.isFinite))return null;
+  const dx=b.east-b.west,dy=b.north-b.south;
+  if(dx<0||dx>360||dy<0||b.south< -90||b.north>90)return null;
+  const milesPerDegree=6371000*Math.PI/180/1609.344;
+  return {width:dx*milesPerDegree*Math.cos((b.south+b.north)*Math.PI/360),height:dy*milesPerDegree};
+}
+function formatChartViewportRange(b,roundDown=false){
+  const r=chartViewportRange(b);
+  if(!r)return "";
+  const format=n=>{
+    if(n<.1)return (roundDown?Math.floor(n*5280):Math.round(n*5280))+" ft";
+    const precision=n<10?10:1;
+    const v=(roundDown?Math.floor(n*precision):Math.round(n*precision))/precision;
+    return String(v)+" mi";
+  };
+  // Use one unit suffix when both axes use the same unit.
+  const w=format(r.width),h=format(r.height);
+  return w.endsWith(" mi")&&h.endsWith(" mi")?w.slice(0,-3)+" × "+h:
+    w.endsWith(" ft")&&h.endsWith(" ft")?w.slice(0,-3)+" × "+h:w+" × "+h;
+}
+
 const app = {
-  version: "2.2.0",
+  version: "2.3.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
   build: ""
 }
@@ -1293,6 +1367,7 @@ L.Control.GpsPanel = L.Control.extend({
     </div>
     <div class="gps-panel-body"><div class="gps-panel-values">
       <div class="gps-panel-position">—</div>
+      <div class="gps-panel-viewport" title="Approximate east–west × north–south chart bounds">View: —</div>
       <div class="gps-panel-track-summary" hidden></div>
       <div class="gps-scale-slot"></div>
     </div><div class="map-north-indicator" role="img" aria-label="True north indicator"><span class="map-north-needle">↑<br>N</span></div></div>`;
@@ -1637,6 +1712,14 @@ controls.gpsPanelCtrl.getContainer().querySelector(".gps-scale-slot")
   .appendChild(controls.scaleCtrl.getContainer());
 gpsInstrumentPosition=bindGpsInstrumentPosition(controls.gpsPanelCtrl.getContainer(),map.getContainer(),()=>localStorage,window,controls.attributionCtrl.getContainer());
 map.on("layeradd layerremove",()=>gpsInstrumentPosition.reflow());
+function updateChartViewportRange(){
+  const row=controls.gpsPanelCtrl.getContainer().querySelector(".gps-panel-viewport");
+  const range=formatChartViewportRange(chartViewportBounds(map));
+  const value="View: "+(range||"—");
+  if(row&&row.textContent!==value){row.textContent=value;gpsInstrumentPosition?.reflow();}
+}
+map.on("load moveend zoomend resize rotate",updateChartViewportRange);
+updateChartViewportRange();
 applyMapOrientation();
 updateGpsPanel();
 // Re-render stale status as time passes, even if GPS fixes stop arriving.
@@ -2174,7 +2257,7 @@ function defaultOnlineSave(){return !!globalThis.NavigationLibrary?.hasToken() &
 function canUseSavedRecords(){const api=globalThis.NavigationLibrary;return !!api?.hasToken() && !api.isPending();}
 function configureSaveAlso(input){input.disabled=!canUseSavedRecords();input.checked=!input.disabled && defaultOnlineSave();input.title=input.disabled?"Set an access token in Settings to save.":"";}
 // Refresh control availability independently of requesting another saved-copy check.
-function refreshSavedRecordControls(refreshWaypointStatus=true){
+function refreshSavedRecordControls(){
   const api=globalThis.NavigationLibrary,hasToken=!!api?.hasToken(),pending=!!api?.isPending(),enabled=hasToken&&!pending;
   const unavailable=hasToken?"Another saved-record operation is in progress.":"Set an access token in Settings first.";
   for(const id of ["track-online-manage","waypoint-online-manage","info-views-online-manage"]){
@@ -2190,7 +2273,6 @@ function refreshSavedRecordControls(refreshWaypointStatus=true){
   if(status)status.textContent=hasToken?"Access token set for this session":"No access token set";
   const preference=document.getElementById("default-online-save");if(preference){preference.disabled=!enabled;preference.checked=readDefaultOnlineSave();}
   const moving=document.querySelector(".waypoint-move-online input");if(moving){moving.disabled=!enabled;if(!enabled)moving.checked=false;}
-  if(refreshWaypointStatus)globalThis.refreshWaypointInfoSavedStatus?.();
 }
 
 // Library credentials are independent of all local navigation data.
@@ -2217,7 +2299,7 @@ function bindOnlineLibrarySettings() {
   });
   clear.addEventListener("click",()=>{api.signOut();redraw();});
   // Waypoint binding already requested its initial status; do not restart it.
-  refreshSavedRecordControls(false);
+  refreshSavedRecordControls();
 }
 
 // Info is the sole Saved Views interface; existing storage and navigation functions remain.
@@ -2746,20 +2828,24 @@ function showInfo() {
               </div>
             </dialog>
             <div class="info-control-group">
-              <label for="waypoint-select">Loaded waypoints</label>
-              <div id="waypoint-status" role="status"></div>
-              <select id="waypoint-select"></select>
-              <div id="waypoint-save-status" class="navigation-result" role="status" aria-live="polite"></div>
-              <select id="waypoint-action" aria-label="Waypoint actions">
-                <option value="">Waypoint actions</option>
-                <option value="mark">Create at current position</option>
-                <option value="inspect">Inspect / edit / remove</option>
-                <option value="move">Move</option>
-                <option value="export-online" disabled>Save</option>
-              </select>
               <button type="button" id="waypoint-online-manage">Browse saved waypoints</button>
-              <small>Right-click or hold the chart to add a pin.</small>
             </div>
+            <div class="info-control-group">
+              <button type="button" id="online-waypoint-open" class="gps-dialog-button" aria-haspopup="dialog">Browse online waypoints</button>
+              <div id="online-waypoint-status" class="online-waypoint-status" role="status" aria-live="polite" hidden></div>
+              <button type="button" id="online-waypoint-stop" hidden>Unload online waypoints</button>
+              <small>Right-click or hold the chart to create a waypoint. Tap a waypoint to inspect it.</small>
+            </div>
+            <dialog class="gps-suite-dialog info-picker-dialog" id="online-waypoint-dialog" aria-labelledby="online-waypoint-title">
+              <div class="info-picker-layout">
+                <h2 id="online-waypoint-title" tabindex="-1">Online waypoints</h2>
+                <div id="online-waypoint-picker-status" class="navigation-result" role="status"></div>
+                <div id="online-waypoint-viewport" class="online-waypoint-status" role="status"></div>
+                <div id="online-waypoint-categories" class="info-picker-list" role="group" aria-label="Online waypoint categories"></div>
+                <button type="button" class="gps-dialog-button" id="online-waypoint-done" disabled>Load</button>
+                <button type="button" class="gps-dialog-button" id="online-waypoint-cancel">Cancel</button>
+              </div>
+            </dialog>
           </div></details>
           <details class="info-section" id="info-section-views"><summary>Views</summary><div class="info-section-body">
             <div id="info-views-capacity" role="status"></div>
@@ -2971,6 +3057,7 @@ function showInfo() {
         enterPocketMode();
       });
       globalThis.bindWaypointInfo?.();
+      globalThis.bindOnlineWaypointInfo?.();
       bindInfoSavedViews();
       bindOnlineLibrarySettings();
       document.getElementById("gpsFollowMode").addEventListener("change", (event) => {
@@ -3017,8 +3104,14 @@ function showCredits() {
           <a href='https://nauticalcharts.noaa.gov/' target='_blank' rel='noopener noreferrer'>NOAA nautical chart source</a><br>
           <a href='https://www.usgs.gov/programs/national-geospatial-program/us-topo-maps-america' target='_blank' rel='noopener noreferrer'>USGS topographic map source</a><br>
           <p>USGS Topo uses The National Map and other public-domain data, including U.S. Census, U.S. Forest Service, Natural Earth, U.S. Department of State and NOAA sources. <a href="https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer" target="_blank" rel="noopener noreferrer">USGS service credits</a>.</p>
-          <div id="active-archive-credits" hidden></div>`,
+          <div id="active-archive-credits" hidden></div>
+          <p id="marine-poi-credits" hidden><strong>Regional nautical waypoints</strong><br>California State Parks/DBW, © OpenStreetMap contributors and curated overrides. September 2026 snapshot.</p>
+          <p><strong>Online waypoint data</strong><br>Overture Maps Foundation (Places), Foursquare and AllThePlaces contributors. California category and boundary filtering and waypoint normalization applied.<br><a id="online-poi-full-notice" target="_blank" rel="noopener noreferrer">Full data attribution, licenses &amp; notices</a> (internet required).</p>`,
     didOpen:()=>{
+      const marineCredits=document.getElementById("marine-poi-credits");
+      if(marineCredits)marineCredits.hidden=!globalThis.hasMarinePOI?.();
+      const notice=document.getElementById("online-poi-full-notice");
+      if(notice && globalThis.GpsOnlineWaypoints)notice.href=globalThis.GpsOnlineWaypoints.endpoint(location.origin)+"/api/poi/attribution";
       const box=document.getElementById("active-archive-credits");
       if (!box || !archiveCredits.length) return;
       box.hidden=false;

@@ -744,6 +744,7 @@ th, td {
 .gps-panel-reading {color:var(--suite-muted);font-size:11px;font-weight:600;}
 .gps-panel-speed {color:var(--suite-text);font-size:23px;font-weight:700;letter-spacing:-.03em;}
 .gps-panel-position {color:var(--suite-muted);font-size:11px;margin-top:3px;}
+.gps-panel-viewport {color:var(--suite-text);font:600 11px/1.3 var(--suite-font);margin-top:3px;font-variant-numeric:tabular-nums;}
 .gps-panel-track-summary {
   color:var(--suite-text);font-size:13px;font-weight:650;margin-top:6px;
   border-top:1px solid var(--suite-line);padding-top:5px;
@@ -974,6 +975,7 @@ th, td {
 
 /* Issue #50: modes reuse one instrument and the native scale node. */
 .gps-status-panel[data-instrument-mode="speed"] .gps-panel-position,
+.gps-status-panel[data-instrument-mode="speed"] .gps-panel-viewport,
 .gps-status-panel[data-instrument-mode="speed"] .map-north-indicator,
 .gps-status-panel[data-instrument-mode="speed"] .gps-scale-slot,
 .gps-status-panel[data-instrument-mode="speed"] .gps-speed-label { display:none; }
@@ -1102,4 +1104,36 @@ th, td {
 .waypoint-move-panel button:disabled {
   opacity:1; color:var(--suite-disabled-text); background:var(--suite-disabled-bg);
   border-color:var(--suite-disabled-line); box-shadow:none; cursor:not-allowed;
+}
+
+/* Online waypoint markers are transient and visually distinct from loaded pins. */
+.gps-waypoint-icon.online-waypoint-icon span {width:26px;height:26px;font-size:15px;border:2px dashed white;opacity:.88;}
+#online-waypoint-stop[hidden],.online-waypoint-status[hidden]{display:none!important;}
+.compact-info-popup.suite-ui .online-waypoint-status {white-space:pre-line;padding:10px 12px;border:1px solid var(--suite-line);border-radius:9px;background:var(--suite-surface);color:var(--suite-text);font:650 14px/1.4 var(--suite-font);overflow-wrap:anywhere;}
+.compact-info-popup.suite-ui .online-waypoint-status[data-state="zoom"],
+.compact-info-popup.suite-ui .online-waypoint-status[data-state="invalid"],
+.compact-info-popup.suite-ui .online-waypoint-status[data-state="network"],
+.compact-info-popup.suite-ui .online-waypoint-status[data-state="unavailable"],
+.compact-info-popup.suite-ui .online-waypoint-status[data-state="limited"],
+.compact-info-popup.suite-ui .online-waypoint-status[data-state="offline"] {border-color:var(--suite-accent);}
+.online-waypoint-cluster-icon span {display:flex;align-items:center;justify-content:center;width:38px;height:38px;box-sizing:border-box;border:2px solid white;border-radius:50%;background:#244d70;color:white;font:700 15px/1 system-ui,sans-serif;box-shadow:0 1px 5px #0008;}
+.online-waypoint-cluster-list {display:flex;flex-direction:column;gap:6px;max-height:50dvh;overflow:auto;}
+.online-waypoint-cluster-list .gps-dialog-button {min-height:44px;white-space:normal;text-align:left;overflow-wrap:anywhere;}
+.online-waypoint-detail {display:flex;flex-direction:column;gap:5px;overflow-wrap:anywhere;}
+.online-waypoint-detail p{margin:4px 0;}
+.online-waypoint-website{color:var(--suite-accent,#08676b);overflow-wrap:anywhere;word-break:break-word;text-decoration:underline;}
+
+/* Shared waypoint inspection: a single compact footer, not full-width editor controls. */
+.gps-suite-dialog.waypoint-inspection-popup .swal2-actions {
+  display:flex; flex-wrap:nowrap; justify-content:center; align-items:stretch;
+  gap:4px; width:calc(100% - 16px); max-width:100%; margin:12px auto 0;
+}
+.gps-suite-dialog.waypoint-inspection-popup .swal2-actions .gps-dialog-button {
+  flex:0 1 auto; min-width:44px; min-height:44px; width:auto; margin:0;
+  padding:6px 8px; font-size:14px; line-height:1.2; white-space:normal;
+  overflow-wrap:anywhere;
+}
+@media(max-width:420px){
+  .gps-suite-dialog.waypoint-inspection-popup .swal2-actions {gap:3px;width:calc(100% - 8px);}
+  .gps-suite-dialog.waypoint-inspection-popup .swal2-actions .gps-dialog-button {padding:6px 4px;font-size:13px;}
 }

@@ -27,6 +27,15 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Set up Go for development-only preview tests
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: false
+
+      - name: Test isolated POI preview harness
+        run: go test -race tools/poi-preview/main.go tools/poi-preview/main_test.go
+
       - name: Check application JavaScript syntax
         run: |
           node --check assets/js/navigation-library.js
@@ -35,12 +44,14 @@ jobs:
           node --check assets/js/map-library.js
           node --check assets/js/waypoints.js
           node --check assets/js/waypoints-ui.js
+          node --check assets/js/online-waypoints.js
+          node --check assets/js/online-waypoints-ui.js
           node --check worker/sailing-map-library.mjs
           node --check service-worker.js
           node --check assets/vendor/leaflet-rotate-0.3.0/leaflet-rotate.umd.min.js
 
       - name: Test map view persistence and locate zoom behavior
-        run: node --test tests/street-map.test.cjs tests/map-view.test.cjs tests/waypoints.test.cjs tests/map-library.test.cjs tests/navigation-worker.test.mjs tests/navigation-library.test.cjs
+        run: node --test tests/street-map.test.cjs tests/map-view.test.cjs tests/waypoints.test.cjs tests/map-library.test.cjs tests/navigation-worker.test.mjs tests/navigation-library.test.cjs tests/online-waypoints.test.cjs
 
       - name: Validate web app manifest JSON
         run: |
@@ -61,6 +72,8 @@ jobs:
             assets/js/map-library.js \
             assets/js/waypoints.js \
             assets/js/waypoints-ui.js \
+            assets/js/online-waypoints.js \
+            assets/js/online-waypoints-ui.js \
             assets/css/app.css \
             assets/img/32.png \
             assets/img/180.png \
