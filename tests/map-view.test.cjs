@@ -1957,3 +1957,17 @@ test("Saved Tracks option labels reuse bounded verification and distinguish abse
   h.setStorageOK(false);await reopen();assert.match(label("t1"),/Unknown$/);assert.equal(h.counts().gets,3);
   h.setStorageOK(true);h.setRecords([]);h.setListed([meta]);await reopen();assert.equal(label("t1"),"Test — Not loaded");assert.equal(h.counts().gets,3);
 });
+
+
+test("Manage Tracks help has individually formatted definitions and a separately scrollable body",()=>{
+  const help=appSource.match(/<dialog[^>]*id="track-online-help-dialog"[^>]*>([\s\S]*?)<\/dialog>/)[1];
+  assert.match(help,/<h2[^>]*>Manage Tracks<\/h2>/);
+  assert.deepEqual(Array.from(help.matchAll(/<h3>([^<]+)<\/h3>/g),m=>m[1]),["Loaded Tracks — Status","Saved Tracks — Status","Actions"]);
+  assert.deepEqual(Array.from(help.matchAll(/<div><dt>([^<]+)<\/dt> <dd>[^<]+<\/dd><\/div>/g),m=>m[1]),["Saved:","Not saved:","Changed:","Unknown:","Loaded:","Not loaded:","Changed:","Unknown:","Load:","Load and Show:","Remove:","Delete:"]);
+  assert.match(help,/<div class="track-help-content" tabindex="0" role="region"[^>]*>/);
+  assert.match(help,/<\/div>\s*<button type="button" id="track-online-help-close" autofocus>Close<\/button>/);
+  const css=require("node:fs").readFileSync(require("node:path").join(__dirname,"../assets/css/app.css"),"utf8");
+  assert.match(css,/\.track-management-help\[open\]\s*\{[^}]*display:flex;flex-direction:column;overflow:hidden/);
+  assert.match(css,/\.track-management-help \.track-help-content\s*\{[^}]*min-height:0;overflow-y:auto/);
+  assert.match(css,/\.track-management-help h2,\.track-management-help > button \{flex:none;\}/);
+});

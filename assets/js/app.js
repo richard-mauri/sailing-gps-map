@@ -88,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.3.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.29.26.10"
+  build: "11.29.26.11"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -3156,11 +3156,33 @@ function showInfo(preferredTrackName) {
               </select>
               <small id="track-online-status" role="status" aria-live="polite"></small>
             </div>
-            <dialog class="gps-suite-dialog info-recording-help-dialog" id="track-online-help-dialog" aria-labelledby="track-online-help-title">
+            <dialog class="gps-suite-dialog info-recording-help-dialog track-management-help" id="track-online-help-dialog" aria-labelledby="track-online-help-title">
               <h2 id="track-online-help-title">Manage Tracks</h2>
-              <p>Loaded tracks are stored in this browser. Saved tracks are stored online. Set an access token in Settings and connect to the internet to manage saved tracks.</p>
-              <p>Saved: matching online copy verified. Not saved: no matching name in the online list. Changed: saved copy differs in points or diagnostic history. Unknown: unable to verify. Saved Tracks labels: Loaded (verified matching local copy), Not loaded (no matching local name), Changed (different contents), Unknown (not verified). Saved lists can lag recent changes. Close and reopen Manage Tracks to refresh.</p>
-              <p>Load and Show loads the selected track and displays it on the chart. Load alone leaves chart visibility unchanged. Remove affects loaded tracks; Delete affects saved tracks.</p>
+              <div class="track-help-content" tabindex="0" role="region" aria-label="Track status and action definitions">
+                <p>Loaded tracks are stored in this browser. Saved tracks are stored online. Set an access token in Settings and connect to the internet to manage saved tracks.</p>
+                <h3>Loaded Tracks — Status</h3>
+                <dl>
+                  <div><dt>Saved:</dt> <dd>Matching online copy verified.</dd></div>
+                  <div><dt>Not saved:</dt> <dd>No matching name in the online list.</dd></div>
+                  <div><dt>Changed:</dt> <dd>Points or diagnostic history differ.</dd></div>
+                  <div><dt>Unknown:</dt> <dd>Unable to verify.</dd></div>
+                </dl>
+                <h3>Saved Tracks — Status</h3>
+                <dl>
+                  <div><dt>Loaded:</dt> <dd>Matching browser copy verified.</dd></div>
+                  <div><dt>Not loaded:</dt> <dd>No matching name in browser storage.</dd></div>
+                  <div><dt>Changed:</dt> <dd>Points or diagnostic history differ.</dd></div>
+                  <div><dt>Unknown:</dt> <dd>Unable to verify.</dd></div>
+                </dl>
+                <h3>Actions</h3>
+                <dl>
+                  <div><dt>Load:</dt> <dd>Load without changing chart visibility.</dd></div>
+                  <div><dt>Load and Show:</dt> <dd>Load and display on the chart.</dd></div>
+                  <div><dt>Remove:</dt> <dd>Remove the browser copy.</dd></div>
+                  <div><dt>Delete:</dt> <dd>Delete the online copy.</dd></div>
+                </dl>
+                <p>Saved lists can lag recent changes. Close and reopen Manage Tracks to refresh.</p>
+              </div>
               <button type="button" id="track-online-help-close" autofocus>Close</button>
             </dialog>
           </div></details>
