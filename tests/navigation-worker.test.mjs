@@ -449,3 +449,18 @@ test("diagnostic track negotiation, legacy projection, protected changes and own
  assert.equal(await (await post(env,{path:base+"/"+m.id+q,method:"GET"})).text(),v3);
  const replace=await post(env,{path:base+"/"+m.id+"?checksum="+m.checksum+"&diagnostics=1",method:"PUT",body:v2});assert.equal(replace.status,200);assert.equal((await replace.json()).version,2);
 });
+
+test("malformed optional history with valid storage integrity preserves points; full checksum still enforced",async()=>{
+ const {env,writes}=setup(),base="/navigation/v1/tracks",q="?diagnostics=1";
+ const c=(await import("../assets/js/navigation-library.js")).default.trackCodec;
+ const record={name:"Corrupt history",points:[[38,-121,1000]]},history={version:1,omitted:0,events:[]};
+ env.NAVIGATION_ENABLE_TRACK_DIAGNOSTICS="1";
+ const v3=await c.encodeWithDiagnostics(record,history),m=await (await post(env,{path:base+q,body:v3})).json();
+ const [key]=writes.at(-1),d=JSON.parse(v3);d.diagnostics.eventCount=1;const broken=JSON.stringify(d),bytes=new TextEncoder().encode(broken);
+ await env.NAVIGATION_DATA.put(key,bytes.buffer,{metadata:{...m,size:bytes.length,checksum:hash(broken)}});
+ const get=await post(env,{path:base+"/"+m.id+q,method:"GET"});assert.equal(get.status,200);
+ const decoded=await c.decodeWithDiagnostics(await get.text());assert.equal(decoded.diagnosticsUnavailable,true);assert.deepEqual(decoded.record,c.quantize(record));
+ const legacy=await post(env,{path:base+"/"+m.id,method:"GET"});assert.equal(legacy.status,200);assert.deepEqual((await c.decode(await legacy.text())).record,c.quantize(record));
+ await env.NAVIGATION_DATA.put(key,bytes.buffer,{metadata:m});
+ assert.equal((await post(env,{path:base+"/"+m.id+q,method:"GET"})).status,409);
+});

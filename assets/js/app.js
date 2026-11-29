@@ -88,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.3.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.29.26.5"
+  build: "11.29.26.6"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -807,7 +807,7 @@ async function showTrackDiagnostics(record,{stopped=false,loaded=false,warning=f
     confirmButtonText:onlineSave?"Save to Cloud":stopped&&loaded?"Keep Locally":"Close",
     showCancelButton:onlineSave,cancelButtonText:"Keep Locally",focusCancel:onlineSave,
     showCloseButton:true,customClass:{popup:"track-review-popup"},
-    preConfirm:()=>!!document.getElementById("track-review-include")?.checked,
+    preConfirm:()=>({includeDiagnostics:!!document.getElementById("track-review-include")?.checked}),
     didOpen:()=>{
       const include=document.getElementById("track-review-include");if(include)include.checked=includeDefault;
       document.getElementById("track-review-name").textContent=trackName;
@@ -825,7 +825,7 @@ async function showTrackDiagnostics(record,{stopped=false,loaded=false,warning=f
   if(onlineSave&&result.isConfirmed){
     // Re-read the exact locally loaded record; retain the existing snapshot/replace checks.
     const saved=readOnlineTracks().records.find(t=>t.name===trackName&&JSON.stringify(t.points)===JSON.stringify(record.points));
-    if(saved){await saveNavigationOnline(trackOnlineAdapter(),saved,false,true,result.value===true);return;}
+    if(saved){await saveNavigationOnline(trackOnlineAdapter(),saved,false,true,result.value?.includeDiagnostics===true);return;}
     await gpsDialog({icon:"warning",text:"Loaded track changed; select it again to save."});
   }
   reopenNavigationInfo(trackOnlineAdapter());

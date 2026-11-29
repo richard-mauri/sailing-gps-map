@@ -102,7 +102,8 @@ test("post-stop review offers explicit local/cloud choices, never saves on cance
   token=true;await ctx.review(record,{stopped:true,loaded:true});assert.equal(options.confirmButtonText,"Save to Cloud");
   assert.equal(options.cancelButtonText,"Keep Locally");assert.equal(saveCalls,0);
   confirmed=true;includeChoice=true;await ctx.review(record,{stopped:true,loaded:true});assert.equal(saveCalls,1);assert.equal(chosen,true);
+  includeChoice=false;await ctx.review(record,{stopped:true,loaded:true});assert.equal(saveCalls,2);assert.equal(chosen,false);
   confirmed=false;await ctx.review({name:"Recovered recording",points,diagnostics:null},{recovery:true});
   assert.equal(options.confirmButtonText,"Close");assert.equal(pane.open,true);assert.equal(container.textContent,"History unavailable.");
-  assert.equal(saveCalls,1);assert.equal(reopens,3);
+  assert.equal(saveCalls,2);assert.equal(reopens,3);
 });

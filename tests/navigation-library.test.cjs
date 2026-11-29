@@ -307,3 +307,21 @@ test("Phase 3a diagnostic codec is explicit, bounded and preserves points on opt
   assert.ok(D.validateLocal(maxHistory));
   assert.deepEqual((await c.decodeWithDiagnostics(await c.encodeWithDiagnostics(r,maxHistory),{strict:true})).record.diagnostics,maxHistory);
 });
+
+test("cloud save requires negotiated capability and explicit choice; no silent diagnostic downgrade",async()=>{
+ const vm=require("node:vm"),app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
+ const history={version:1,omitted:0,events:[{severity:"warning"}]},record={name:"Test",points:[[38,-121,1000]],diagnostics:history};
+ let choice=1,confirm=true,cap=false,remote=null,writes=[],dialogs=[],notices=[];
+ const adapter={type:"tracks",label:"track",plural:"Saved tracks",read:()=>({ok:true,records:[record]}),
+ serialize:async(r,include)=>JSON.stringify({include}),parse:JSON.parse,sameSaved:()=>false};
+ const ctx={NavigationLibrary:{hasToken:()=>true,listRecords:async()=>remote?[{name:"Test",version:3,id:"test"}]:[],trackDiagnosticsAvailable:()=>cap,
+ getRecord:async()=>JSON.stringify(remote),exportRecord:async(t,p)=>writes.push(["create",JSON.parse(p).include]),replaceRecord:async(t,m,p)=>writes.push(["replace",JSON.parse(p).include])},
+ readTrackDiagnostics:r=>r.diagnostics,navigationNameKey:s=>s.toLowerCase(),onlineProgress:async(t,op)=>op(),onlineNotice:async(...args)=>notices.push(args),
+ gpsDialog:async o=>{dialogs.push(o);return {isConfirmed:confirm,value:choice};},reopenNavigationInfo(){}};
+ vm.runInNewContext(app.slice(app.indexOf("async function saveNavigationOnline("),app.indexOf("async function manageNavigationOnline("))+";globalThis.save=saveNavigationOnline;",ctx);
+ await ctx.save(adapter,record);assert.equal(writes.length,0);assert.match(notices.at(-1)[1],/not available/);assert.equal(dialogs[0].inputValue,1);
+ cap=true;await ctx.save(adapter,record);assert.deepEqual(writes,[["create",true]]);
+ choice=0;await ctx.save(adapter,record);assert.deepEqual(writes,[["create",true],["create",false]]);
+ confirm=false;await ctx.save(adapter,record);assert.equal(writes.length,2);
+ confirm=true;remote={...record};await ctx.save(adapter,record);assert.match(dialogs.at(-1).text,/removes its saved diagnostic history/);assert.deepEqual(writes.at(-1),["replace",false]);
+});
