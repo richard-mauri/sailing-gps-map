@@ -1904,3 +1904,23 @@ test("Manage Tracks lists only on expansion and clears online controls on sign-o
   assert.equal(select.disabled,true);assert.equal(status(local),"Unknown");
   h.setListed([]);open();await settle();assert.equal(status(local),"Not saved");assert.equal(select.disabled,true);
 });
+
+
+test("full track save acknowledgment survives stale listings and is scoped to the credential session",()=>{
+  const h=manageTracksHarness(),{ctx,local,meta}=h;
+  let session=1;ctx.NavigationLibrary.sessionRevision=()=>session;
+  const acknowledged={...meta,checksum:"new",createdAt:"2026-11-29T22:00:00Z"};
+  ctx.rememberTrackSave(local,acknowledged,false);
+  assert.equal(ctx.acknowledgedTrackStatus(local,[]),true);
+  assert.equal(ctx.acknowledgedTrackStatus(local,[{...meta,checksum:"old",createdAt:"2026-11-29T21:00:00Z"}]),true);
+  assert.equal(ctx.acknowledgedTrackStatus({...local,points:[[1,1,1]]},[]),false);
+  assert.equal(ctx.acknowledgedTrackStatus(local,[acknowledged]),true);
+  assert.equal(ctx.acknowledgedTrackStatus(local,[]),false);
+  ctx.rememberTrackSave(local,acknowledged,false);session++;
+  assert.equal(ctx.acknowledgedTrackStatus(local,[]),false);
+  ctx.rememberTrackSave(local,acknowledged,false);ctx.forgetTrackSave(meta.id);
+  assert.equal(ctx.acknowledgedTrackStatus(local,[]),false);
+  const diagnostic={...local,diagnostics:{events:[]}};
+  ctx.rememberTrackSave(diagnostic,acknowledged,false);
+  assert.equal(ctx.acknowledgedTrackStatus(diagnostic,[]),false);
+});

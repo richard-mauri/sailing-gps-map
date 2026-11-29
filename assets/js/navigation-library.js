@@ -176,13 +176,13 @@ function createTrackCodec(){
   const ORIGIN="https://sailing-map-library.richard-ernest-mauri.workers.dev";
   const TYPES=new Set(["views","waypoints","tracks"]);
   const limit=type=>type==="tracks"?2000000:65536;
-  let token="", pending=false, diagnosticWrites=false;
+  let token="", pending=false, diagnosticWrites=false, sessionRevision=0;
   function setToken(value){
     if(typeof value!=="string" || !/^[a-f0-9]{64}$/.test(value.trim())) return false;
     if(pending) return false;
-    token=value.trim(); diagnosticWrites=false; return true;
+    token=value.trim(); diagnosticWrites=false; sessionRevision++; return true;
   }
-  function signOut(){if(pending)return false; token="";diagnosticWrites=false;return true;}
+  function signOut(){if(pending)return false; token="";diagnosticWrites=false;sessionRevision++;return true;}
   function hasToken(){return !!token;}
   function isPending(){return pending;}
   const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -199,7 +199,7 @@ function createTrackCodec(){
       let response;
       try{response=await fetcher(ORIGIN+"/navigation/v1/"+type+path+(type==="tracks"?(path.includes("?")?"&":"?")+"diagnostics=1":""),{method,mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",headers:{"Authorization":"Bearer "+token,...(payload!==undefined?{"Content-Type":"application/json"}:{})},...(payload!==undefined?{body:payload}:{})});}
       catch(_){throw Error(writing?"No confirmation received. Save or change may have succeeded; do not retry blindly.":"Could not retrieve saved records.");}
-      if(response.status===401){token="";diagnosticWrites=false;throw Error("Access token rejected. Enter it again in Settings.");}
+      if(response.status===401){token="";diagnosticWrites=false;sessionRevision++;throw Error("Access token rejected. Enter it again in Settings.");}
       if(response.status===409){
         const data=await response.json();
         const messages={diagnostic_client_required:"Update GPS Map before changing a saved track with diagnostic history.",diagnostic_writes_disabled:"Online diagnostic saving is not enabled on the Worker. Your local track is retained.",identical:"This record is already saved.",name_conflict:"A saved record already uses this name.",duplicate_names:"Multiple records use this name. Delete unwanted duplicates before replacing.",record_changed:"The saved record changed. Reload before replacing.",duplicate_id:"A saved waypoint already uses this identity.",legacy_record_format:"A legacy GPX record is blocking saved "+type+". Preserve its contents and have the administrator remove or convert it before browsing or saving again.",unsupported_record_schema:"A saved "+type+" record uses an unsupported format or schema version. Ask the administrator to check the stored record.",invalid_record_metadata:"A saved "+type+" record has invalid storage metadata. Ask the administrator to check it.",invalid_stored_record:"A saved "+type+" record failed integrity or JSON validation. Ask the administrator to check it."};
@@ -248,5 +248,5 @@ function createTrackCodec(){
     if(!UUID.test(id))throw Error("Invalid saved record ID");
     return request(type,"DELETE","/"+id,undefined,fetcher,204,()=>true);
   }
-  return {trackCodec,ORIGIN,setToken,signOut,hasToken,isPending,trackDiagnosticsAvailable:()=>diagnosticWrites,exportRecord,listRecords,getRecord,replaceRecord,deleteRecord};
+  return {trackCodec,ORIGIN,setToken,signOut,hasToken,isPending,sessionRevision:()=>sessionRevision,trackDiagnosticsAvailable:()=>diagnosticWrites,exportRecord,listRecords,getRecord,replaceRecord,deleteRecord};
 });

@@ -88,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.3.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.29.26.8"
+  build: "11.29.26.9"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -2374,7 +2374,7 @@ function refreshSavedRecordControls(){
   for(const [id,selectId] of [["saved-track-action","track-saved-select"],["info-view-action","info-view-select"]]){
     const action=document.getElementById(id);if(!action)continue;
     const option=Array.from(action.options).find(o=>o.value==="export-online"),select=document.getElementById(selectId);
-    if(option){option.disabled=!enabled||!select||select.disabled||!select.options.length;option.title=enabled?"":unavailable;}
+    if(option){option.disabled=!enabled||!select||select.disabled||!select.options.length||(id==="saved-track-action"&&(navigator.onLine===false||select.savedStatus?.()==="Saved"));option.title=enabled?"":unavailable;}
   }
   const set=document.getElementById("online-token-set"),clear=document.getElementById("online-token-clear"),status=document.getElementById("online-token-status");
   if(set)set.disabled=pending;if(clear)clear.disabled=!hasToken||pending;
@@ -2488,6 +2488,7 @@ async function deleteLocalWithOnline(adapter,record,before,options={}){
       const current=await onlineProgress("Verifying saved copy…",()=>findOnlineDeletionMatch(online,adapter,record));
       if(!current||current.id!==match.id||current.checksum!==match.checksum||!unchanged())throw Error("The loaded or saved copy changed. Select the record again.");
       await onlineProgress("Deleting saved copy…",()=>online.deleteRecord(adapter.type,match.id));
+      if(adapter.type==="tracks")forgetTrackSave(match.id);
     }catch(error){await onlineNotice("Removal not completed",error.message+" Loaded copy retained.","warning");return false;}
   }
   const removed=unchanged()&&adapter.remove(record,before);
@@ -2541,6 +2542,7 @@ async function saveNavigationOnline(adapter,record,savedLocally=false,directNewS
       if(adapter.type==="tracks"){
         const submitted=JSON.parse(payload);
         if(acknowledged.version!==submitted.version)throw Error("Save acknowledged, but the returned track version differs. Check Saved Tracks before retrying.");
+        rememberTrackSave(record,acknowledged,includeDiagnostics===true);
         details=acknowledged.version===3?" — "+submitted.diagnostics.eventCount+" diagnostic events.":" — Points only.";
       }
       await onlineNotice(savedLocally?"Loaded and saved":"Save acknowledged",record.name+(details||" is saved."),"success");
@@ -2555,6 +2557,39 @@ function trackOnlineStatus(adapter,local,records,remote){
   if(!matches.length)return "Not saved";
   if(matches.length!==1||!remote||remote.diagnosticsUnavailable||(local.diagnostics!=null&&!readTrackDiagnostics(local)))return "Unknown";
   return adapter.sameSaved(local,remote,matches[0],!!readTrackDiagnostics(local))?"Saved":"Changed";
+}
+// Acknowledged writes survive reopening Info and lagging KV listings, never a token change.
+const trackSaveAcknowledgments=new Map();
+let trackSaveSession;
+function trackSaveMemory(){
+  const online=globalThis.NavigationLibrary,session=online?.sessionRevision?.();
+  if(!online?.hasToken()||trackSaveSession!==session){trackSaveAcknowledgments.clear();trackSaveSession=session;}
+  return trackSaveAcknowledgments;
+}
+function rememberTrackSave(local,meta,include){
+  const memory=trackSaveMemory(),key=navigationNameKey(local.name);
+  memory.delete(key);
+  if((local.diagnostics==null||readTrackDiagnostics(local))&&(!readTrackDiagnostics(local)||include)){
+    if(memory.size>=12)memory.delete(memory.keys().next().value);
+    memory.set(key,{snapshot:JSON.stringify(local),meta,observed:false});
+  }
+}
+function forgetTrackSave(id){
+  const memory=trackSaveMemory();
+  for(const [key,value] of memory)if(value.meta.id===id)memory.delete(key);
+}
+function acknowledgedTrackStatus(local,listed){
+  const memory=trackSaveMemory(),key=navigationNameKey(local.name),ack=memory.get(key);
+  if(!ack||ack.snapshot!==JSON.stringify(local))return false;
+  if(listed){
+    const named=listed.filter(r=>navigationNameKey(r.name)===key);
+    if(named.length===1&&named[0].id===ack.meta.id&&named[0].checksum===ack.meta.checksum){
+      ack.observed=true;
+    }else if(ack.observed||named.length>1||named.some(r=>r.id!==ack.meta.id||r.createdAt>=ack.meta.createdAt)){
+      memory.delete(key);return false;
+    }
+  }
+  return true;
 }
 function matchingLoadedTrack(adapter,record,meta,snapshot){
   if(!snapshot?.ok||record.diagnosticsUnavailable)return null;
@@ -2580,6 +2615,7 @@ async function operateSavedTrack(selected,action){
         await online.getRecord("tracks",selected);
         if(both&&adapter.read().raw!==snapshot.raw)throw Error("Loaded collection changed. Select the track again.");
         await online.deleteRecord("tracks",selected.id);
+        forgetTrackSave(selected.id);
       });
       const removed=both&&adapter.remove(record,snapshot);
       await onlineNotice(removed?"Loaded copy removed and saved copy deleted":"Saved copy deletion acknowledged",removed?"Loaded copy removed. Saved listings may take time to update.":both?"Saved copy deleted, but the loaded copy could not safely be removed.":"Loaded tracks unchanged. Saved listings may take time to update.",both&&!removed?"warning":"success");
@@ -2609,12 +2645,14 @@ function bindSavedTrackManagement(redrawTrack){
   const pane=document.getElementById("info-pane-saved-tracks"),section=document.getElementById("info-section-tracks");
   const select=document.getElementById("track-online-select"),action=document.getElementById("track-online-action"),notice=document.getElementById("track-online-status");
   const online=globalThis.NavigationLibrary,adapter=trackOnlineAdapter();
-  let records=null,statuses=new Map(),generation=0,visible=false,loading=false,message="";
+  let records=null,statuses=new Map(),generation=0,visible=false,loading=false,message="",session=online?.sessionRevision?.();
   const connected=()=>!!online?.hasToken()&&navigator.onLine!==false;
-  const active=id=>generation===id&&pane.isConnected&&pane.open&&section.open&&connected();
+  const active=id=>generation===id&&pane.isConnected&&pane.open&&section.open&&connected()&&session===online?.sessionRevision?.();
   function statusFor(entry){
     const checked=statuses.get(entry.name);
-    return connected()&&checked?.snapshot===JSON.stringify(entry)?checked.label:"Unknown";
+    if(!connected()||session!==online?.sessionRevision?.())return "Unknown";
+    if(acknowledgedTrackStatus(entry,records))return "Saved";
+    return checked?.snapshot===JSON.stringify(entry)?checked.label:"Unknown";
   }
   function render(){
     const selected=select.value;
@@ -2633,7 +2671,8 @@ function bindSavedTrackManagement(redrawTrack){
     refreshControls();
   }
   function refreshControls(){
-    if(!connected()&&(records!==null||statuses.size||loading)){
+    if((!connected()||session!==online?.sessionRevision?.())&&(records!==null||statuses.size||loading)){
+      session=online?.sessionRevision?.();
       generation++;records=null;statuses=new Map();loading=false;
       message=online?.hasToken()?"Offline":"Access token required";
       render();redrawTrack();return;
@@ -2650,6 +2689,7 @@ function bindSavedTrackManagement(redrawTrack){
   }
   async function refresh(){
     const id=++generation;
+    session=online?.sessionRevision?.();
     records=null;statuses=new Map();loading=connected()&&!online.isPending();
     message=loading?"Checking saved tracks…":!online?.hasToken()?"Access token required":navigator.onLine===false?"Offline":"Another online operation is in progress. Reopen Manage Tracks to retry.";
     render();redrawTrack();
@@ -3238,6 +3278,7 @@ function showInfo(preferredTrackName) {
       const recoveryHistory=document.getElementById("track-recovery-diagnostics");
       const visibilityStatus = document.getElementById("track-visibility-status");
       let onlineStatusFor=()=>"Unknown";
+      savedSelect.savedStatus=()=>{const entry=readSavedTracks().find(t=>t.name===savedSelect.value);return entry?onlineStatusFor(entry):"Unknown";};
       const redrawTrack = (preferredName) => {
         trackStatus.textContent = trackStatusText();
         document.getElementById("pocket-mode-enter").disabled = trackState !== "recording";
@@ -3262,7 +3303,7 @@ function showInfo(preferredTrackName) {
         const hasSaved = savedSelect.options.length > 0;
         savedSelect.disabled = !hasSaved;
         deleteSaved.disabled = !hasSaved;
-        document.getElementById("track-export-online").disabled = !hasSaved || !canUseSavedRecords();
+        document.getElementById("track-export-online").disabled = !hasSaved || !canUseSavedRecords() || navigator.onLine===false || savedSelect.savedStatus()==="Saved";
         const selectedDisplayed = hasSaved && isSavedTrackDisplayed(savedSelect.value);
         showSaved.disabled = !hasSaved || trackState !== "idle" || selectedDisplayed;
         hideSaved.disabled = !hasSaved || trackState !== "idle" || !selectedDisplayed;
@@ -3293,7 +3334,7 @@ function showInfo(preferredTrackName) {
         if (isSavedTrackDisplayed(savedSelect.value)) hideGpsTrack();
         redrawTrack();
       });
-      bindAction(document.getElementById("track-export-online"),()=>{const r=readOnlineTracks().records.find(t=>t.name===savedSelect.value);if(r)saveNavigationOnline(trackOnlineAdapter(),r);});
+      bindAction(document.getElementById("track-export-online"),()=>{const r=readOnlineTracks().records.find(t=>t.name===savedSelect.value);if(r&&savedSelect.savedStatus()!=="Saved"&&canUseSavedRecords()&&navigator.onLine!==false)saveNavigationOnline(trackOnlineAdapter(),r);});
       bindAction(historyOpen,()=>{const r=readSavedTracks().find(t=>t.name===savedSelect.value);if(r)showTrackDiagnostics(r);});
       recoveryHistory.addEventListener("click",()=>{if(trackState==="stopped")showTrackDiagnostics({name:"Recovered recording",points:trackPoints,diagnostics:draftTrackingHistory},{warning:diagnosticStorageWarning,recovery:true});});
       toggle.addEventListener("click", async () => {
