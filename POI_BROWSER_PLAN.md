@@ -1,6 +1,6 @@
 # Online waypoint browser — implemented consumer contract (Issue #62)
 
-2.3.0 source contract (PR #63); SailingGo 1.19.0/v446 source merged in PR #53, removing the marine preview distinction. Both use the same POI API. Policy v1.4.0. See CURRENT_WORK.md for current checkpoint.
+2.3.0 source contract (PR #63); SailingGo 1.19.0/v446 source merged in PR #53, removing the marine preview distinction. Both use the same POI API. Follow the current merged Homepage policy by reference. See CURRENT_WORK.md for current checkpoint.
 
 ## Implemented user flow and UI
 
@@ -18,4 +18,4 @@ Use actual Leaflet visible bounds in WGS84 decimal degrees; finite, ordered, inc
 
 ## Verification and operation
 
-Use ordinary stable Cloudflare branch preview and production with the same fixed HTTPS provider. The optional isolated loopback test harness is a test utility only; no provider-specific mode, token, header or cache behavior. It verifies the existing asset digest/counts using -marine-asset, and can use the existing website index digest. No new download, data rewrite, Worker, KV or private storage change. Actual source metadata drives OSM/DBW credit at all origins in the existing attribution area and Credits page. Owner Mac HTTPS status and bounded marina query passed; prior preview displayed 24 then 63 records. See DEVELOPMENT.md for commands and device acceptance; exact-head CI and publication gate in PR #63. Owner authorized GPS Map publication; provider live HTTPS observed. Future restart/activation is separate; no source obligation clearance implied. Pumpout and #56 deferred.
+Use the verified canonical Cloudflare branch preview and production with the same fixed HTTPS provider, subject to provider CORS authorization. SailingGo #57 tracks the old hardcoded preview defect; Issue #64's canonical alias is not authorized merely by migration. Worker private access is separate. The optional isolated loopback test harness is a test utility only; no provider-specific mode, token, header or cache behavior. It verifies the existing asset digest/counts using -marine-asset, and can use the existing website index digest. No new download, data rewrite, Worker, KV or private storage change. Actual source metadata drives OSM/DBW credit at all origins in the existing attribution area and Credits page. Owner Mac HTTPS status and bounded marina query passed; prior preview displayed 24 then 63 records. See DEVELOPMENT.md for commands and device acceptance; exact-head CI and publication gate in PR #63. Owner authorized GPS Map publication; provider live HTTPS observed. Future restart/activation is separate; no source obligation clearance implied. Pumpout and #56 deferred.
