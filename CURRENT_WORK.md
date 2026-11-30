@@ -4,7 +4,9 @@
 
 [Issue #70](https://github.com/richard-mauri/sailing-gps-map/issues/70) covers passkey sign-in to the existing saved-record account and an optional production startup prompt. Branch `feature/issue-70` targets `gh-pages` at `325f029`. Build 11.30.26.8 checkpoints the startup prompt and regression test. It skips offline startup, previews and existing sessions, offers token sign-in or guest access, and starts GPS independently. A passkey action can appear when a compatible library advertises support.
 
-NEXT remains in progress. Worker verification, browser passkey transport, enrollment, and revocable sessions remain pending. The proposed separate build and D1 binding require the toolchain decision already requested. No live deployment, credentials, or bindings are authorized. See the linked draft PR for exact-head CI evidence.
+NEXT is in progress in [draft PR #71](https://github.com/richard-mauri/sailing-gps-map/pull/71). Continue browser passkey transport, Worker verification, enrollment, and revocable sessions. Use the standard issue branch, draft PR, GitHub CI and Pages preview workflow. Keep the Worker deployable as a single script through Cloudflare Edit Code.
+
+Prepare and test the D1 schema with the implementation. Once the code and schema are ready, set up and bind D1 for live acceptance after separate owner authorization. D1 provisioning does not block development or CI. Worker deployment and any live credential changes remain separately authorized. See the draft PR for exact-head CI evidence.
 
 ## Source baseline and acceptance
 
