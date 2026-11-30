@@ -151,7 +151,7 @@ On Mac and normal iPhone Safari verify five top-level collapsed sections (Maps, 
 
 ## Issue #68 track naming acceptance
 
-Use disposable tracks on Mac Safari and on iPhone Safari in portrait and landscape. Check Keep Loaded offline, default and blank-name behavior, closing the review, the iPhone keyboard, duplicate names, ID copy, and Inspect / Edit in each list. Verify independent selection, chart display, removal, reloading, ID matching across differing names, exact timestamps and diagnostic retention. Verify stale edit rejection, write failures and compatibility with legacy records. Preview online acceptance requires an already trusted origin and a compatible Worker. Worker deployment is separate from Pages.
+Use disposable tracks on Mac Safari and on iPhone Safari in portrait and landscape. Check Keep Loaded offline, default and blank-name behavior, closing the review, the iPhone keyboard, duplicate names, full ID display, and Inspect / Edit in each list. Verify independent selection, chart display, removal, reloading, ID matching across differing names, exact timestamps and diagnostic retention. Verify stale edit rejection, write failures and compatibility with legacy records. Preview online acceptance requires an already trusted origin and a compatible Worker. Worker deployment is separate from Pages.
 
 ## Maps, local records and dialog safety
 

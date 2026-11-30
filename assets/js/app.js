@@ -88,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.4.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.30.26.2"
+  build: "11.30.26.3"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -532,7 +532,7 @@ async function inspectTrack(record,rename) {
   const metrics=savedTrackMetrics(record.points);
   const result=await gpsDialog({
     title:"Inspect / Edit track",
-    html:'<label class="save-view-name-label" for="inspect-track-name">Name</label><input id="inspect-track-name" class="swal2-input save-view-name" maxlength="60"><dl id="inspect-track-details"></dl><button type="button" class="gps-dialog-button" id="inspect-track-copy">Copy track ID</button><p role="status" id="inspect-track-status"></p>',
+    html:'<label class="save-view-name-label" for="inspect-track-name">Name</label><input id="inspect-track-name" class="swal2-input save-view-name" maxlength="60"><dl id="inspect-track-details"></dl>',
     showCancelButton:true,confirmButtonText:"Save name",focusConfirm:false,showLoaderOnConfirm:true,
     allowOutsideClick:()=>!Swal.isLoading(),allowEscapeKey:()=>!Swal.isLoading(),
     didOpen:()=>{
@@ -548,13 +548,6 @@ async function inspectTrack(record,rename) {
         const term=document.createElement("dt"),description=document.createElement("dd");
         term.textContent=label;description.textContent=value;details.append(term,description);
       }
-      const copy=document.getElementById("inspect-track-copy");
-      copy.hidden=!record.id;
-      copy.addEventListener("click",async()=>{
-        const status=document.getElementById("inspect-track-status");
-        try{await navigator.clipboard.writeText(record.id);status.textContent="Track ID copied.";}
-        catch(_){status.textContent="Could not copy track ID.";}
-      });
     },
     preConfirm:async()=>{
       const name=document.getElementById("inspect-track-name").value.trim();
