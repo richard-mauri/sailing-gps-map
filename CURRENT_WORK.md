@@ -2,11 +2,9 @@
 
 ## Active development
 
-[Issue #70](https://github.com/richard-mauri/sailing-gps-map/issues/70) covers passkey sign-in to the existing saved-record account and an optional production startup prompt. Branch `feature/issue-70` targets `gh-pages` at `325f029`. Build 11.30.26.8 checkpoints the startup prompt and regression test. It skips offline startup, previews and existing sessions, offers token sign-in or guest access, and starts GPS independently. A passkey action can appear when a compatible library advertises support.
+[Issue #70](https://github.com/richard-mauri/sailing-gps-map/issues/70) and [draft PR #71](https://github.com/richard-mauri/sailing-gps-map/pull/71) cover passkey sign-in to the existing online library. Branch feature/issue-70 targets gh-pages at 325f029. Build 11.30.26.9 implements the startup prompt, passkey enrollment and account sign-in, credential management and revocable sessions. Token fallback, preview behavior and offline maps remain available. The Worker remains a single Edit Code script with a pinned verifier.
 
-NEXT is in progress in [draft PR #71](https://github.com/richard-mauri/sailing-gps-map/pull/71). Continue browser passkey transport, Worker verification, enrollment, and revocable sessions. Use the standard issue branch, draft PR, GitHub CI and Pages preview workflow. Keep the Worker deployable as a single script through Cloudflare Edit Code.
-
-Prepare and test the D1 schema with the implementation. Once the code and schema are ready, set up and bind D1 for live acceptance after separate owner authorization. D1 provisioning does not block development or CI. Worker deployment and any live credential changes remain separately authorized. See the draft PR for exact-head CI evidence.
+The D1 schema is included and covered by a synthetic SQLite-backed WebAuthn ceremony test. Exact-head CI is recorded in the draft PR. Live Safari acceptance needs a separately authorized D1 database, binding and Worker deployment. The repository changes authorize no live setup or credentials change. Confirm the preview alias and production acceptance separately.
 
 ## Source baseline and acceptance
 

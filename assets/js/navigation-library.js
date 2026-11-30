@@ -178,20 +178,124 @@ function createTrackCodec(){
   const TYPES=new Set(["views","waypoints","tracks"]);
   const limit=type=>type==="tracks"?2000000:65536;
   let token="", pending=false, diagnosticWrites=false, trackIdentity=false, trackNotes=false, sessionRevision=0;
-  function setToken(value){
-    if(typeof value!=="string" || !/^[a-f0-9]{64}$/.test(value.trim())) return false;
-    if(pending) return false;
-    token=value.trim(); diagnosticWrites=false; trackIdentity=false; trackNotes=false; sessionRevision++; return true;
+  function resetCredential(value){
+    token=value;passkeyExpiresAt=0;diagnosticWrites=false;trackIdentity=false;trackNotes=false;sessionRevision++;
   }
-  function signOut(){if(pending)return false; token="";diagnosticWrites=false;trackIdentity=false; trackNotes=false;sessionRevision++;return true;}
-  function hasToken(){return !!token;}
+  function setToken(value){
+    if(typeof value!=="string"||!/^[a-f0-9]{64}$/.test(value.trim())||pending||passkeySession())return false;
+    resetCredential(value.trim());
+    return true;
+  }
+  function signOut(){if(pending)return false;resetCredential("");return true;}
+  function hasToken(){
+    if(passkeySession()&&Date.now()>=passkeyExpiresAt)resetCredential("");
+    return !!token;
+  }
+  const PASSKEY_ORIGIN="https://gps.themauris.org";
+  let passkeyExpiresAt=0;
+  const passkeySession=()=>token.startsWith("pk_");
+
+  function browserSupportsPasskeys(){
+    return globalThis.location?.origin===PASSKEY_ORIGIN && globalThis.navigator?.onLine!==false &&
+      !!globalThis.PublicKeyCredential && !!globalThis.navigator?.credentials;
+  }
+
+  async function passkeyRequest(action,body,credential=""){
+    const response=await fetch(ORIGIN+"/navigation/v1/passkeys/"+action,{
+      method:body===undefined?"GET":"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",
+      headers:{...(credential?{Authorization:"Bearer "+credential}:{}),...(body===undefined?{}:{"Content-Type":"application/json"})},
+      ...(body===undefined?{}:{body:JSON.stringify(body)})
+    });
+    const result=await response.json();
+    if(!response.ok)throw Error(result.error||"Passkey request failed.");
+    return result;
+  }
+
+  async function passkeyAvailable(){
+    if(!browserSupportsPasskeys())return false;
+    try{return (await passkeyRequest("status")).available===true;}
+    catch(_){return false;}
+  }
+
+  function decodePasskeyBytes(text){
+    return Uint8Array.from(atob(text.replaceAll("-","+").replaceAll("_","/")),value=>value.charCodeAt(0));
+  }
+
+  function encodePasskeyBytes(buffer){
+    const bytes=new Uint8Array(buffer);
+    let binary="";
+    for(const byte of bytes)binary+=String.fromCharCode(byte);
+    return btoa(binary).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+  }
+
+  async function completePasskeyCeremony(registering){
+    if(!browserSupportsPasskeys())throw Error("Passkeys are unavailable in this browser.");
+    if(pending)throw Error("Another online operation is in progress.");
+    if(registering&&(!hasToken()||passkeySession()))throw Error("Set your access token before adding a passkey.");
+    if(!registering&&passkeySession())throw Error("Sign out before switching passkeys.");
+    pending=true;
+    try{
+      const action=registering?"register":"sign-in";
+      const authorization=registering?token:"";
+      const {options}=await passkeyRequest(action+"-options",{},authorization);
+      const publicKey={...options,challenge:decodePasskeyBytes(options.challenge)};
+      if(registering){
+        publicKey.user={...options.user,id:decodePasskeyBytes(options.user.id)};
+        publicKey.excludeCredentials=(options.excludeCredentials||[]).map(item=>({...item,id:decodePasskeyBytes(item.id)}));
+      }else if(options.allowCredentials){
+        publicKey.allowCredentials=options.allowCredentials.map(item=>({...item,id:decodePasskeyBytes(item.id)}));
+      }
+      let credential;
+      try{
+        credential=await (registering?navigator.credentials.create({publicKey}):navigator.credentials.get({publicKey}));
+      }catch(error){
+        if(error?.name==="NotAllowedError"||error?.name==="AbortError")throw Error("Passkey request canceled or unavailable.");
+        throw error;
+      }
+      if(!credential)throw Error("No passkey was selected.");
+      const response=credential.response;
+      const fields=registering?["clientDataJSON","attestationObject"]:["clientDataJSON","authenticatorData","signature","userHandle"];
+      const encoded=Object.fromEntries(fields.filter(key=>response[key]!=null).map(key=>[key,encodePasskeyBytes(response[key])]));
+      if(registering&&response.getTransports)encoded.transports=response.getTransports();
+      const result=await passkeyRequest(action,{challenge:options.challenge,credential:{
+        id:credential.id,rawId:encodePasskeyBytes(credential.rawId),type:credential.type,
+        response:encoded,clientExtensionResults:credential.getClientExtensionResults()
+      }},authorization);
+      if(registering){
+        if(result.registered!==true)throw Error("Passkey registration was not confirmed.");
+        return;
+      }
+      if(!/^pk_[a-f0-9]{64}$/.test(result.token)||!Number.isSafeInteger(result.expiresAt)||result.expiresAt<=Date.now())
+        throw Error("Passkey sign-in was not confirmed.");
+      resetCredential(result.token);
+      passkeyExpiresAt=result.expiresAt;
+    }finally{pending=false;}
+  }
+
+  async function managePasskeys(action,body){
+    if(!browserSupportsPasskeys()||!hasToken()||passkeySession()||pending)throw Error("Set your access token to manage passkeys.");
+    pending=true;
+    try{return await passkeyRequest(action,body,token);}
+    finally{pending=false;}
+  }
+
+  async function signOutOnline(){
+    if(pending)return false;
+    if(!passkeySession())return signOut();
+    pending=true;
+    try{
+      await passkeyRequest("sign-out",{},token);
+      resetCredential("");
+      return true;
+    }finally{pending=false;}
+  }
   function isPending(){return pending;}
   const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const checksum=/^[0-9a-f]{64}$/;
   function validRecord(r,type){return r && r.type===type && UUID.test(r.id) && typeof r.name==="string" && r.format==="json" && (r.version===1 || (type==="tracks" && (r.version===2 || (r.version===3&&Number.isSafeInteger(r.pointSize)&&r.pointSize>0&&r.pointSize<=limit(type)&&checksum.test(r.pointChecksum))))) && Number.isSafeInteger(r.size) && r.size>0 && r.size<=limit(type) && checksum.test(r.checksum) && (type!=="tracks" || (r.notes===undefined&&r.notesRevision===undefined) || (!!r.notes&&trackCodec.notesOK(r.notes)&&checksum.test(r.notesRevision)));}
   async function request(type,method,path,payload,fetcher,expected,decode){
     if(!TYPES.has(type))throw Error("Unsupported navigation type");
-    if(!token)throw Error("Set an access token in Settings first");
+    if(!hasToken())throw Error("Sign in with a passkey or access token in Settings first");
     if(pending)throw Error("Another operation is already in progress");
     if(payload!==undefined && (typeof payload!=="string" || new TextEncoder().encode(payload).byteLength>limit(type)))throw Error("Invalid or oversized record");
     pending=true;
@@ -200,7 +304,7 @@ function createTrackCodec(){
       let response;
       try{response=await fetcher(ORIGIN+"/navigation/v1/"+type+path+(type==="tracks"?(path.includes("?")?"&":"?")+"diagnostics=1":""),{method,mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",headers:{"Authorization":"Bearer "+token,...(payload!==undefined?{"Content-Type":"application/json"}:{})},...(payload!==undefined?{body:payload}:{})});}
       catch(_){throw Error(writing?"No confirmation received. Save or change may have succeeded; do not retry blindly.":"Could not retrieve saved records.");}
-      if(response.status===401){token="";diagnosticWrites=false;trackIdentity=false; trackNotes=false;sessionRevision++;throw Error("Access token rejected. Enter it again in Settings.");}
+      if(response.status===401){const message=passkeySession()?"Passkey session expired. Sign in again.":"Access token rejected. Enter it again in Settings.";resetCredential("");throw Error(message);}
       if(response.status===409){
         const data=await response.json();
         const messages={diagnostic_client_required:"Update GPS Map before changing a saved track with diagnostic history.",diagnostic_writes_disabled:"Online diagnostic saving is not enabled on the Worker. Your local track is retained.",identical:"This record is already saved.",name_conflict:"A saved record already uses this name.",duplicate_names:"Multiple records use this name. Delete unwanted duplicates before replacing.",record_changed:"The saved record changed. Reload before replacing.",duplicate_id:"A saved waypoint already uses this identity.",legacy_record_format:"A legacy GPX record is blocking saved "+type+". Preserve its contents and have the administrator remove or convert it before browsing or saving again.",unsupported_record_schema:"A saved "+type+" record uses an unsupported format or schema version. Ask the administrator to check the stored record.",invalid_record_metadata:"A saved "+type+" record has invalid storage metadata. Ask the administrator to check it.",invalid_stored_record:"A saved "+type+" record failed integrity or JSON validation. Ask the administrator to check it."};
@@ -267,5 +371,5 @@ function createTrackCodec(){
     if(!UUID.test(id))throw Error("Invalid saved record ID");
     return request(type,"DELETE","/"+id,undefined,fetcher,204,()=>true);
   }
-  return {trackCodec,ORIGIN,setToken,signOut,hasToken,isPending,sessionRevision:()=>sessionRevision,trackIdentityAvailable:()=>trackIdentity,trackNotesAvailable:()=>trackNotes,trackDiagnosticsAvailable:()=>diagnosticWrites,exportRecord,listRecords,getRecord,replaceRecord,renameTrack,editTrack,deleteRecord};
+  return {trackCodec,ORIGIN,setToken,signOut,signOutOnline,hasToken,passkeySession,passkeyAvailable,signInWithPasskey:()=>completePasskeyCeremony(false),enrollPasskey:()=>completePasskeyCeremony(true),listPasskeys:()=>managePasskeys("credentials",{}),removePasskey:id=>managePasskeys("remove",{id}),isPending,sessionRevision:()=>sessionRevision,trackIdentityAvailable:()=>trackIdentity,trackNotesAvailable:()=>trackNotes,trackDiagnosticsAvailable:()=>diagnosticWrites,exportRecord,listRecords,getRecord,replaceRecord,renameTrack,editTrack,deleteRecord};
 });
