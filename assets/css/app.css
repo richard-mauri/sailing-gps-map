@@ -974,6 +974,8 @@ th, td {
 .compact-info-popup.suite-ui #info-map-action { margin-top: 6px; }
 
 /* Issue #50: modes reuse one instrument and the native scale node. */
+.gps-status-panel:not([data-instrument-mode="speed"]):not(:has(.gps-panel-rec:not([hidden]))) .gps-panel-track-summary { display:none; }
+
 .gps-status-panel[data-instrument-mode="speed"] .gps-panel-position,
 .gps-status-panel[data-instrument-mode="speed"] .gps-panel-viewport,
 .gps-status-panel[data-instrument-mode="speed"] .map-north-indicator,
@@ -1079,6 +1081,22 @@ th, td {
 @media(prefers-color-scheme:light){.track-review-popup .severity-warning {color:#885b14;}}
 .track-review-popup .severity-error {color:var(--suite-danger,#b42318);}
 .track-review-popup .severity-info {color:inherit;}
+#inspect-track-details {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: .35em .6em;
+  margin: .9em 0;
+}
+#inspect-track-details > dt {
+  text-align: right;
+  font-weight: 700;
+}
+#inspect-track-details > dt::after { content: " :"; }
+#inspect-track-details > dd {
+  margin: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 #pocket-rec-status {color:#d87878;font-weight:600;}
 #pocket-mode-exit {
   align-self:center;background:#121414;color:#c8c8c8;border:1px solid #505454;border-radius:12px;

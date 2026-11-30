@@ -86,7 +86,7 @@ function formatChartViewportRange(b,roundDown=false){
 }
 
 const app = {
-  version: "2.4.0",
+  version: "2.5.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
   build: ""
 }
@@ -502,8 +502,84 @@ function readTrackDiagnostics(record){
   return globalThis.TrackingDiagnostics?.validateLocal?.(record?.diagnostics)||null;
 }
 
+const navigationNameKey=name=>name.trim().toLowerCase();
+const trackIdValid = id => typeof id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
+const trackKey = track => track.id || (trackIdValid(track.name)?"legacy:"+track.name:track.name);
+const sameTrack = (a,b) => a.id && b.id ? a.id === b.id : !a.id && !b.id && navigationNameKey(a.name) === navigationNameKey(b.name);
+
+function trackPickerLabel(track,tracks) {
+  const others=tracks.filter(item=>item!==track&&navigationNameKey(item.name)===navigationNameKey(track.name));
+  if(!others.length)return track.name;
+  if(!track.id)return track.name+" — Legacy";
+  let length=8;
+  while(others.some(item=>item.id?.slice(0,length)===track.id.slice(0,length)))length++;
+  return track.name+" — "+track.id.slice(0,length);
+}
+
+function renameLoadedTrack(record,name,notes=record.notes||'') {
+  const records=readSavedTracksForLoad();
+  const index=records?.findIndex(item=>trackKey(item)===trackKey(record)&&JSON.stringify(item)===JSON.stringify(record));
+  if(index===undefined||index<0)throw Error("Loaded track changed. Select it again.");
+  if(!validOnlineTrack({...record,name}))throw Error("Enter a valid track name.");
+  if(notes&&!globalThis.NavigationLibrary.trackCodec.notesOK(notes))throw Error('Enter valid track notes within the size limit.');
+  const updated={...record,id:record.id||globalThis.crypto.randomUUID(),name};
+  if(notes)updated.notes=notes;
+  else delete updated.notes;
+  records[index]=updated;
+  localStorage.setItem(SAVED_TRACKS_KEY,JSON.stringify(records));
+  if(displayedSavedTrackName===trackKey(record))displayedSavedTrackName=updated.id;
+  return updated;
+}
+
+async function inspectTrack(record,saveChanges,{notesEditable=true}={}) {
+  const metrics=savedTrackMetrics(record.points);
+  let draft={name:record.name,notes:record.notes||''};
+  const readDraft=()=>({name:document.getElementById('inspect-track-name').value,notes:document.getElementById('inspect-track-notes').value});
+  while(true){
+    const result=await gpsDialog({
+      title:"Inspect / Edit track",
+      html:'<label class="save-view-name-label" for="inspect-track-name">Name</label><input id="inspect-track-name" class="swal2-input save-view-name" maxlength="60"><label class="save-view-name-label" for="inspect-track-notes">Notes</label><textarea id="inspect-track-notes" class="swal2-textarea save-view-name" rows="3" maxlength="300"></textarea><dl id="inspect-track-details"></dl>',
+      showCancelButton:true,showDenyButton:true,denyButtonText:"Tracking Diagnostics",confirmButtonText:"Save changes",focusConfirm:false,showLoaderOnConfirm:true,
+      allowOutsideClick:()=>!Swal.isLoading(),allowEscapeKey:()=>!Swal.isLoading(),
+      preDeny:readDraft,
+      didOpen:()=>{
+        document.getElementById("inspect-track-name").value=draft.name;
+        const notesField=document.getElementById("inspect-track-notes");
+        notesField.value=draft.notes;
+        notesField.readOnly=!notesEditable;
+        if(!notesEditable)notesField.placeholder="Online notes require an updated Worker";
+        const details=document.getElementById("inspect-track-details");
+        for(const [label,value] of [
+          ["Track ID",record.id||"Assigned on first edit or save"],
+          ["Recorded at",new Date(record.points[0][2]).toLocaleString()],
+          ["Points",record.points.length],
+          ["Elapsed time",metrics?formatTrackElapsed(metrics.elapsedMs):"Unavailable"],
+          ["Distance",metrics?metrics.miles.toFixed(2)+" mi"+(metrics.gaps?" (GPS gaps excluded)":""):"Unavailable"]
+        ]){
+          const term=document.createElement("dt"),description=document.createElement("dd");
+          term.textContent=label;description.textContent=value;details.append(term,description);
+        }
+      },
+      preConfirm:async()=>{
+        const changes=readDraft();
+        changes.name=changes.name.trim();
+        if(changes.notes&&!globalThis.NavigationLibrary.trackCodec.notesOK(changes.notes)){
+          Swal.showValidationMessage("Shorten the notes or remove unsupported characters.");
+          return false;
+        }
+        try{
+          return changes.name===record.name&&changes.notes===(record.notes||'')&&record.id?record:await saveChanges(changes);
+        }catch(error){Swal.showValidationMessage(error.message);return false;}
+      }
+    });
+    if(!result.isDenied)return trackKey(result.isConfirmed?result.value:record);
+    draft=result.value;
+    await showTrackDiagnostics(record,{backToInspect:true});
+  }
+}
+
 function validLoadedTrack(t) {
-  return t && typeof t.name === "string" &&
+  return t && (t.id === undefined || trackIdValid(t.id)) && typeof t.name === "string" &&
     t.name.length > 0 && t.name.length <= 60 &&
     Array.isArray(t.points) && t.points.length > 0 &&
     t.points.length <= TRACK_POINT_LIMIT && t.points.every(trackPointValid);
@@ -526,7 +602,7 @@ function readSavedTracksForLoad() {
     const records = raw === null ? [] : JSON.parse(raw);
     if (!Array.isArray(records) || records.length > SAVED_TRACK_LIMIT ||
         !records.every(validLoadedTrack) ||
-        new Set(records.map(t => t.name)).size !== records.length) return null;
+        new Set(records.map(trackKey)).size !== records.length) return null;
     return records;
   } catch (error) {
     return null;
@@ -607,7 +683,7 @@ function formatTrackSummary(metrics, elapsed=metrics.elapsedMs, interrupted=metr
 }
 
 function selectedTrackSummary(name) {
-  const record = readSavedTracks().find(item => item.name === name);
+  const record = readSavedTracks().find(item => trackKey(item) === name);
   if (!record) return "";
   const metrics = savedTrackMetrics(record.points);
   return metrics ? formatTrackSummary(metrics) : "";
@@ -616,8 +692,9 @@ function selectedTrackSummary(name) {
 // Native, versioned single-track transport; no conversion of GPS fixes.
 function validOnlineTrack(record) {
   return !!record && typeof record === "object" && !Array.isArray(record) &&
-    Object.keys(record).every(k=>["name","points","diagnostics"].includes(k)) && typeof record.name === "string" &&
+    Object.keys(record).every(k=>["id","name","points","diagnostics","notes"].includes(k)) && (record.id === undefined || trackIdValid(record.id)) && typeof record.name === "string" &&
     !!record.name.trim() && record.name.length <= 60 &&
+    (record.notes===undefined||globalThis.NavigationLibrary.trackCodec.notesOK(record.notes)) &&
     !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(record.name) &&
     Array.isArray(record.points) && record.points.length > 0 && record.points.length <= TRACK_POINT_LIMIT &&
     record.points.every((p,i) => trackPointValid(p) && Number.isSafeInteger(p[2]) &&
@@ -628,9 +705,11 @@ async function savedTrackToJson(record,includeDiagnostics=false) {
   const codec=globalThis.NavigationLibrary.trackCodec,points={name:record.name,points:record.points};
   return includeDiagnostics?codec.encodeWithDiagnostics(points,readTrackDiagnostics(record)):codec.encode(points);
 }
-async function parseSavedTrackJson(text) {
+async function parseSavedTrackJson(text,metadata) {
   const decoded=await globalThis.NavigationLibrary.trackCodec.decodeWithDiagnostics(text);
-  return decoded.diagnosticsUnavailable?{...decoded.record,diagnosticsUnavailable:true}:decoded.record;
+  if(!metadata?.notes&&!decoded.diagnosticsUnavailable)return decoded.record;
+  return {...decoded.record,...(metadata?.notes?{notes:metadata.notes}:{}),
+    ...(decoded.diagnosticsUnavailable?{diagnosticsUnavailable:true}:{})};
 }
 
 function isSavedTrackDisplayed(name) {
@@ -642,9 +721,9 @@ function isSavedTrackDisplayed(name) {
 // If recording/stopped with unsaved points, keep its displayed line untouched.
 function showSavedGpsTrack(name) {
   if (trackState !== "idle") return false;
-  const selected = readSavedTracks().find(t => t.name === name);
+  const selected = readSavedTracks().find(t => trackKey(t) === name);
   if (!selected) return false;
-  displayedSavedTrackName = selected.name;
+  displayedSavedTrackName = trackKey(selected);
   trackPoints = selected.points.map(point => [...point]);
   trackLineVisible = true;
   trackNotice = `Showing track: ${selected.name}`;
@@ -656,7 +735,7 @@ function showSavedGpsTrack(name) {
 function hideGpsTrack() {
   if (trackState !== "idle" || !displayedSavedTrackName || !trackLineVisible) return false;
   trackLineVisible = false;
-  trackNotice = `Track hidden: ${displayedSavedTrackName}`;
+  trackNotice = `Track hidden: ${readSavedTracks().find(t=>trackKey(t)===displayedSavedTrackName)?.name||"Track"}`;
   renderTrackLine();
   updateGpsPanel();
   return true;
@@ -792,54 +871,67 @@ function stopTrackFromInfo() {
   const names = new Set(saved.map(t => t.name.trim().toLowerCase()));
   let name = base;
   for (let n = 2; names.has(name.toLowerCase()); n++) name = `${base} (${n})`;
-  return saveGpsTrack(name) ? name : null;
+  return saveGpsTrack(name) ? displayedSavedTrackName : null;
 }
 
 // Same renderer as Pocket Mode; historical view never reads current GPS state.
-async function showTrackDiagnostics(record,{stopped=false,loaded=false,warning=false,recovery=false}={}){
+async function showTrackDiagnostics(record,{stopped=false,loaded=false,warning=false,recovery=false,backToInspect=false}={}){
   const history=readTrackDiagnostics(record),metrics=savedTrackMetrics(record.points||[]);
   const trackName=record.name||"Stopped recording";
-  const onlineSave=stopped&&loaded&&canUseSavedRecords();
+  const editable=stopped&&loaded;
+  const onlineSave=editable&&canUseSavedRecords()&&navigator.onLine!==false;
   const includeDefault=!!history?.events.some(e=>e.severity==="warning"||e.severity==="error");
+  function applyName(){
+    if(!editable)return {};
+    const name=document.getElementById("track-review-name-input").value.trim()||trackName;
+    const saved=readOnlineTracks().records.find(t=>trackKey(t)===trackKey(record));
+    if(!saved||JSON.stringify(saved.points)!==JSON.stringify(record.points))throw Error("Loaded track changed; select it again.");
+    return {saved:name===saved.name?saved:renameLoadedTrack(saved,name),includeDiagnostics:!!document.getElementById("track-review-include")?.checked};
+  }
+  const submit=()=>{
+    try{return applyName();}
+    catch(error){Swal.showValidationMessage(error.message);return false;}
+  };
   const result=await gpsDialog({
     titleText:stopped?"Recording complete":"Tracking Diagnostics",
-    html:'<div class="track-review"><p id="track-review-name"></p><p id="track-review-summary"></p><p id="track-review-count"></p><p id="track-review-note"></p><div class="tracking-diagnostic-history track-history-review" tabindex="0" role="region" aria-label="Tracking diagnostic history"></div>'+ (onlineSave&&history?'<label class="waypoint-move-online"><input type="checkbox" id="track-review-include"> Include tracking diagnostics</label>':'')+'</div>',
-    confirmButtonText:onlineSave?"Save Online":stopped&&loaded?"Keep Loaded":"Close",
-    showCancelButton:onlineSave,cancelButtonText:"Keep Loaded",focusCancel:onlineSave,
+    html:'<div class="track-review">'+(editable?'<label class="save-view-name-label" for="track-review-name-input">Track name</label><input class="swal2-input save-view-name" id="track-review-name-input" maxlength="60">':'<p id="track-review-name"></p>')+'<p id="track-review-summary"></p><p id="track-review-count"></p><p id="track-review-note"></p><div class="tracking-diagnostic-history track-history-review" tabindex="0" role="region" aria-label="Tracking diagnostic history"></div>'+ (onlineSave&&history?'<label class="waypoint-move-online"><input type="checkbox" id="track-review-include"> Include tracking diagnostics</label>':'')+'</div>',
+    confirmButtonText:backToInspect?"Back":onlineSave?"Save Online":stopped&&loaded?"Keep Loaded":"Close",
+    showDenyButton:onlineSave,denyButtonText:"Keep Loaded",focusDeny:onlineSave,
     showCloseButton:true,customClass:{popup:"track-review-popup"},
-    preConfirm:()=>({includeDiagnostics:!!document.getElementById("track-review-include")?.checked}),
+    preConfirm:submit,preDeny:submit,
     didOpen:()=>{
       const include=document.getElementById("track-review-include");if(include)include.checked=includeDefault;
-      document.getElementById("track-review-name").textContent=trackName;
+      if(editable)document.getElementById("track-review-name-input").value=trackName;
+      else document.getElementById("track-review-name").textContent=trackName;
       document.getElementById("track-review-summary").textContent=metrics?formatTrackSummary(metrics)+" · "+record.points.length+" fixes":"No GPS fixes recorded";
       document.getElementById("track-review-count").textContent=globalThis.TrackingDiagnostics?.summary?.(history)||"Tracking diagnostics unavailable";
       document.getElementById("track-review-note").textContent=
         (warning?"Diagnostic history could not be retained locally. ":"")+
         (stopped?(loaded?(onlineSave&&history?"Track loaded. Choose whether to include diagnostic history when saving online.":"Track loaded."):metrics?"Draft retained; use Load or Discard in Track Recording.":"No track created."):
-          history?"Recorded history, not current GPS status.":"This track has no readable diagnostic history.");
+          history?"Recorded history, not current GPS status.":record.diagnosticsUnavailable?"Saved tracking diagnostics could not be read.":backToInspect?"":"This track has no readable diagnostic history.");
       const container=Swal.getHtmlContainer().querySelector(".tracking-diagnostic-history");
       if(history)globalThis.TrackingDiagnostics.createHistory(container)({...history,revision:0});
-      else container.textContent="History unavailable.";
+      else container.textContent=backToInspect&&!record.diagnosticsUnavailable?"No tracking diagnostics saved.":"History unavailable.";
     }
   });
-  if(onlineSave&&result.isConfirmed){
-    // Re-read the exact locally loaded record; retain the existing snapshot/replace checks.
-    const saved=readOnlineTracks().records.find(t=>t.name===trackName&&JSON.stringify(t.points)===JSON.stringify(record.points));
-    if(saved){await saveNavigationOnline(trackOnlineAdapter(),saved,false,true,result.value?.includeDiagnostics===true);return;}
-    await gpsDialog({icon:"warning",text:"Loaded track changed; select it again to save."});
+  if(backToInspect)return;
+  if(onlineSave&&result.isConfirmed&&result.value?.saved){
+    await saveNavigationOnline(trackOnlineAdapter(),result.value.saved,false,true,result.value.includeDiagnostics);
+    return;
   }
-  reopenNavigationInfo(trackOnlineAdapter(),trackName);
+  const key=trackKey(result.value?.saved||record);
+  reopenNavigationInfo(trackOnlineAdapter(),key);
   if(recovery||(!loaded&&stopped)){
     const pane=document.getElementById("info-section-recording");if(pane)pane.open=true;
   }else{
     const select=document.getElementById("track-saved-select");
-    if(select&&Array.from(select.options).some(o=>o.value===trackName)){
-      select.value=trackName;select.dispatchEvent(new Event("change"));
+    if(select&&Array.from(select.options).some(o=>o.value===key)){
+      select.value=key;select.dispatchEvent(new Event("change"));
     }
   }
 }
 async function showStoppedTrackReview(name){
-  const saved=name?readSavedTracks().find(t=>t.name===name):null;
+  const saved=name?readSavedTracks().find(t=>trackKey(t)===name):null;
   const record=saved?{...saved,diagnostics:readTrackDiagnostics(saved)||draftTrackingHistory}:
     {name:"Stopped recording",points:trackState==="stopped"?trackPoints:[],diagnostics:draftTrackingHistory};
   await showTrackDiagnostics(record,{stopped:true,loaded:!!saved,warning:diagnosticStorageWarning});
@@ -918,9 +1010,10 @@ function discardGpsTrack() {
 // Delete exactly one named saved track, never the working draft.
 function deleteSavedGpsTrack(name) {
   if (typeof name !== "string") return false;
-  const saved = readSavedTracks();
-  if (!saved.some(t => t.name === name)) return false;
-  const remaining = saved.filter(t => t.name !== name);
+  const saved = readSavedTracksForLoad();
+  const removed=saved?.find(t=>trackKey(t)===name);
+  if(!removed)return false;
+  const remaining = saved.filter(t => trackKey(t) !== name);
   try {
     localStorage.setItem(SAVED_TRACKS_KEY, JSON.stringify(remaining));
   } catch (error) {
@@ -935,7 +1028,7 @@ function deleteSavedGpsTrack(name) {
     trackPoints = [];
     renderTrackLine();
   }
-  trackNotice = `Removed track: ${name}`;
+  trackNotice = `Removed track: ${removed.name}`;
   updateGpsPanel();
   return true;
 }
@@ -949,10 +1042,10 @@ function saveGpsTrack(name) {
     trackNotice = "Track collection unreadable — draft retained; Load or Discard";
     return false;
   }
-  if (saved.length >= SAVED_TRACK_LIMIT || saved.some(t => t.name === cleanName)) {
-    trackNotice = "Track list full or name already exists"; return false;
+  if (saved.length >= SAVED_TRACK_LIMIT) {
+    trackNotice = "Track list full"; return false;
   }
-  const record={name:cleanName,points:trackPoints};
+  const record={id:globalThis.crypto.randomUUID(),name:cleanName,points:trackPoints};
   if(draftTrackingHistory)record.diagnostics=draftTrackingHistory;
   try {
     localStorage.setItem(SAVED_TRACKS_KEY, JSON.stringify([...saved,record]));
@@ -969,7 +1062,7 @@ function saveGpsTrack(name) {
   // Clear draft only after savedTracks write succeeds.
   try { localStorage.removeItem(TRACK_DRAFT_KEY); } catch (error) {}
   trackState = "idle";
-  displayedSavedTrackName = cleanName;
+  displayedSavedTrackName = record.id;
   trackLineVisible = true;
   trackNotice = `Loaded track: ${cleanName}`+(diagnosticStorageWarning?" — diagnostics could not be retained locally":"");
   // Keep the completed track visible until the next recording starts.
@@ -991,7 +1084,7 @@ function restoreTrackDraft() {
     // Show newest saved track at startup, with explicit user hide/show afterward.
     const saved = readSavedTracks();
     const newest = saved[saved.length - 1];
-    displayedSavedTrackName = newest ? newest.name : null;
+    displayedSavedTrackName = newest ? trackKey(newest) : null;
     trackPoints = newest ? newest.points.map(point => [...point]) : [];
   }
   renderTrackLine();
@@ -2433,18 +2526,18 @@ function navigationOnlineLocalStatus(adapter,record,snapshot=adapter.read()){
 function readOnlineTracks(){
   try{
     const raw=localStorage.getItem(SAVED_TRACKS_KEY),records=raw===null?[]:JSON.parse(raw);
-    if(!Array.isArray(records)||records.length>SAVED_TRACK_LIMIT||records.some(r=>!validOnlineTrack(r))||new Set(records.map(r=>r.name)).size!==records.length)return {ok:false,records:[]};
+    if(!Array.isArray(records)||records.length>SAVED_TRACK_LIMIT||records.some(r=>!validOnlineTrack(r))||new Set(records.map(trackKey)).size!==records.length)return {ok:false,records:[]};
     return {ok:true,raw,records};
   }catch(_){return {ok:false,records:[]};}
 }
-const navigationNameKey=name=>name.trim().toLowerCase();
+
 function trackOnlineAdapter(){
   return {type:"tracks",label:"track",plural:"Saved tracks",section:"tracks",limit:SAVED_TRACK_LIMIT,read:readOnlineTracks,
     serialize:savedTrackToJson,parse:parseSavedTrackJson,
-    sameSaved:(local,remote,meta,include=false)=>!remote.diagnosticsUnavailable&&globalThis.NavigationLibrary.trackCodec.same(meta.version>=2?globalThis.NavigationLibrary.trackCodec.quantize(local):local,remote)&&JSON.stringify(include?globalThis.TrackingDiagnostics?.validateLocal(local.diagnostics)||null:null)===JSON.stringify(globalThis.TrackingDiagnostics?.validateLocal(remote.diagnostics)||null),
-    equal:(a,b)=>!a.diagnosticsUnavailable&&!b.diagnosticsUnavailable&&navigationNameKey(a.name)===navigationNameKey(b.name)&&JSON.stringify(a.points)===JSON.stringify(b.points)&&JSON.stringify(globalThis.TrackingDiagnostics?.validateLocal(a.diagnostics)||null)===JSON.stringify(globalThis.TrackingDiagnostics?.validateLocal(b.diagnostics)||null),
-    canRestoreHistory:(a,b)=>navigationNameKey(a.name)===navigationNameKey(b.name)&&JSON.stringify(a.points)===JSON.stringify(b.points)&&!globalThis.TrackingDiagnostics?.validateLocal(a.diagnostics)&&!!globalThis.TrackingDiagnostics?.validateLocal(b.diagnostics),
-    conflict:(a,b)=>navigationNameKey(a.name)===navigationNameKey(b.name),
+    sameSaved:(local,remote,meta,include=false)=>!remote.diagnosticsUnavailable&&(local.notes||'')===(remote.notes||'')&&globalThis.NavigationLibrary.trackCodec.same({...meta.version>=2?globalThis.NavigationLibrary.trackCodec.quantize(local):local,name:remote.name},remote)&&JSON.stringify(include?globalThis.TrackingDiagnostics?.validateLocal(local.diagnostics)||null:null)===JSON.stringify(globalThis.TrackingDiagnostics?.validateLocal(remote.diagnostics)||null),
+    equal:(a,b)=>!a.diagnosticsUnavailable&&!b.diagnosticsUnavailable&&sameTrack(a,b)&&(a.notes||'')===(b.notes||'')&&JSON.stringify(a.points)===JSON.stringify(b.points)&&JSON.stringify(globalThis.TrackingDiagnostics?.validateLocal(a.diagnostics)||null)===JSON.stringify(globalThis.TrackingDiagnostics?.validateLocal(b.diagnostics)||null),
+    canRestoreHistory:(a,b)=>sameTrack(a,b)&&(a.notes||'')===(b.notes||'')&&JSON.stringify(a.points)===JSON.stringify(b.points)&&!globalThis.TrackingDiagnostics?.validateLocal(a.diagnostics)&&!!globalThis.TrackingDiagnostics?.validateLocal(b.diagnostics),
+    conflict:(a,b)=>sameTrack(a,b),
     import(record,before){
       const latest=readOnlineTracks();if(!latest.ok||latest.raw!==before.raw||!navigationOnlineLocalStatus(this,record,latest).canImport)return false;
       const {diagnosticsUnavailable,...clean}=record;
@@ -2455,16 +2548,17 @@ function trackOnlineAdapter(){
     remove(record,before){
       const latest=readOnlineTracks();if(!latest.ok||latest.raw!==before.raw)return false;
       const match=navigationOnlineLocalStatus(this,record,latest).match;
-      return !!match&&deleteSavedGpsTrack(match.name);
+      return !!match&&deleteSavedGpsTrack(trackKey(match));
     }};
 }
 
 // Local deletion is independent; offer remote deletion only for a verified unique match.
 async function findOnlineDeletionMatch(online,adapter,record){
   if(!online?.hasToken()||online.isPending())return null;
-  const candidates=(await online.listRecords(adapter.type)).filter(r=>navigationNameKey(r.name)===navigationNameKey(record.name));
+  const candidates=(await online.listRecords(adapter.type)).filter(r=>(adapter.type==="tracks" ? record.id===r.id : navigationNameKey(r.name)===navigationNameKey(record.name)));
   if(candidates.length!==1)return null;
-  const remote=await adapter.parse(await online.getRecord(adapter.type,candidates[0]));
+  const remote=await adapter.parse(await online.getRecord(adapter.type,candidates[0]),candidates[0]);
+  if(adapter.type==="tracks")remote.id=candidates[0].id;
   return adapter.equal(record,remote)?candidates[0]:null;
 }
 async function deleteLocalWithOnline(adapter,record,before,options={}){
@@ -2511,49 +2605,53 @@ async function saveNavigationOnline(adapter,record,savedLocally=false,directNewS
   const online=globalThis.NavigationLibrary;
   try{
     if(!online.hasToken())throw Error("Set your access token in Settings first.");
-    const before=adapter.read();
+    let before=adapter.read();
     if(!before.ok||!before.records.some(r=>JSON.stringify(r)===JSON.stringify(record)))throw Error("Loaded record changed or device storage is unreadable.");
     const matches=await onlineProgress("Checking "+adapter.plural.toLowerCase()+"…",()=>online.listRecords(adapter.type));
     if(adapter.type==="tracks"){
+      if(!online.trackIdentityAvailable())throw Error("Track saving requires a compatible online storage service. Your loaded track is retained.");
+      if(record.notes&&!online.trackNotesAvailable?.())throw Error('Online notes require an updated Worker. Your loaded track is retained.');
+      if(!record.id){record=renameLoadedTrack(record,record.name);before=adapter.read();}
       const history=readTrackDiagnostics(record);
       if(includeDiagnostics===undefined&&history){
         const choice=await gpsDialog({title:"Save track",text:record.name,input:"checkbox",inputPlaceholder:"Include tracking diagnostics",inputValue:history.events.some(e=>e.severity==="warning"||e.severity==="error")?1:0,showCancelButton:true,confirmButtonText:"Save"});
-        if(!choice.isConfirmed){reopenNavigationInfo(adapter,record.name);return;}
+        if(!choice.isConfirmed){reopenNavigationInfo(adapter,trackKey(record));return;}
         includeDiagnostics=choice.value===1;directNewSave=true;
       }
       if(includeDiagnostics&&(!history||!online.trackDiagnosticsAvailable()))throw Error("Online diagnostic saving is not available. Your local history is retained; save points only explicitly or update the Worker.");
     }
-    const payload=await (adapter.type==="tracks"?onlineProgress("Preparing track…",()=>adapter.serialize(record,includeDiagnostics===true)):adapter.serialize(record));if(!payload)throw Error("Cannot prepare record for saving.");
-    const named=matches.filter(r=>navigationNameKey(r.name)===navigationNameKey(record.name));
+    let payload=await (adapter.type==="tracks"?onlineProgress("Preparing track…",()=>adapter.serialize(record,includeDiagnostics===true)):adapter.serialize(record));if(!payload)throw Error("Cannot prepare record for saving.");
+    if(adapter.type==="tracks"&&online.trackNotesAvailable?.())payload=JSON.stringify({...JSON.parse(payload),notes:record.notes||""});
+    const candidates=matches.filter(r=>adapter.type==="tracks"?record.id===r.id:navigationNameKey(r.name)===navigationNameKey(record.name));
     let action="export",label="Available to save",target=null;
-    if(named.length>1){action=null;label="Multiple saved records use this name";}
-    else if(named.length===1){
-      target=named[0];const existing=await onlineProgress("Checking record…",async()=>adapter.parse(await online.getRecord(adapter.type,target)));
+    if(candidates.length>1){action=null;label="Multiple saved records match this track or name";}
+    else if(candidates.length===1){
+      target=candidates[0];const existing=await onlineProgress("Checking record…",async()=>adapter.parse(await online.getRecord(adapter.type,target),target));
       if(adapter.sameSaved?adapter.sameSaved(record,existing,target,includeDiagnostics===true):adapter.equal(record,existing)){action=null;label="Already saved";}
       else{action="replace";label=adapter.type==="tracks"&&target.version===3&&!includeDiagnostics?"Replace saved track with points only? This removes its saved diagnostic history.":"A saved copy exists. Update it?";}
     }
-    if(directNewSave&&!action){await onlineNotice("Saved copy unchanged",label,"info");reopenNavigationInfo(adapter,adapter.type==="tracks"?record.name:undefined);return;}
+    if(directNewSave&&!action){await onlineNotice("Saved copy unchanged",label,"info");reopenNavigationInfo(adapter,adapter.type==="tracks"?trackKey(record):undefined);return;}
     const confirm=(savedLocally||directNewSave)&&action==="export"?{isConfirmed:true}:await gpsDialog({title:action==="replace"?"Update saved "+adapter.label:"Save "+adapter.label,text:record.name+" — "+label,showCancelButton:true,confirmButtonText:action==="replace"?"Replace":"Save",didOpen:()=>{if(!action)Swal.getConfirmButton().disabled=true;}});
     if(confirm.isConfirmed&&action){
       const latest=adapter.read();
       if(!latest.ok||JSON.stringify(latest.records)!==JSON.stringify(before.records))throw Error("Loaded collection changed. Select the record again.");
-      const acknowledged=await onlineProgress("Saving…",()=>action==="replace"?online.replaceRecord(adapter.type,target,payload):online.exportRecord(adapter.type,payload));
+      const acknowledged=await onlineProgress("Saving…",()=>action==="replace"?online.replaceRecord(adapter.type,target,payload):online.exportRecord(adapter.type,payload,undefined,adapter.type==="tracks"?record.id:undefined));
       let details="";
       if(adapter.type==="tracks"){
         const submitted=JSON.parse(payload);
-        if(acknowledged.version!==submitted.version)throw Error("Save acknowledged, but the returned track version differs. Check Saved Tracks before retrying.");
+        if(acknowledged.version!==submitted.version||acknowledged.id!==record.id||(acknowledged.notes||'')!==(record.notes||''))throw Error("Save acknowledged with unexpected track details. Check Saved Tracks before retrying.");
         rememberTrackSave(record,acknowledged,includeDiagnostics===true);
         details=acknowledged.version===3?" — "+submitted.diagnostics.eventCount+" diagnostic events.":" — Points only.";
       }
       await onlineNotice(savedLocally?"Loaded and saved":"Save acknowledged",record.name+(details||" is saved."),"success");
     }else if(savedLocally)await onlineNotice("Loaded","Saved copy unchanged.","info");
   }catch(error){await onlineNotice(savedLocally?"Loaded — save not confirmed":"Save not completed",error.message,"warning");}
-  reopenNavigationInfo(adapter,adapter.type==="tracks"?record.name:undefined);
+  reopenNavigationInfo(adapter,adapter.type==="tracks"?trackKey(record):undefined);
 }
 // Status reflects a successful listing and checked contents, never a stored sync flag.
 function trackOnlineStatus(adapter,local,records,remote){
   if(!records)return "Unknown";
-  const matches=records.filter(r=>navigationNameKey(r.name)===navigationNameKey(local.name));
+  const matches=records.filter(r=>local.id===r.id);
   if(!matches.length)return "Not saved";
   if(matches.length!==1||!remote||remote.diagnosticsUnavailable||(local.diagnostics!=null&&!readTrackDiagnostics(local)))return "Unknown";
   return adapter.sameSaved(local,remote,matches[0],!!readTrackDiagnostics(local))?"Saved":"Changed";
@@ -2567,7 +2665,7 @@ function trackSaveMemory(){
   return trackSaveAcknowledgments;
 }
 function rememberTrackSave(local,meta,include){
-  const memory=trackSaveMemory(),key=navigationNameKey(local.name);
+  const memory=trackSaveMemory(),key=trackKey(local);
   memory.delete(key);
   if((local.diagnostics==null||readTrackDiagnostics(local))&&(!readTrackDiagnostics(local)||include)){
     if(memory.size>=12)memory.delete(memory.keys().next().value);
@@ -2579,10 +2677,10 @@ function forgetTrackSave(id){
   for(const [key,value] of memory)if(value.meta.id===id)memory.delete(key);
 }
 function acknowledgedTrackStatus(local,listed){
-  const memory=trackSaveMemory(),key=navigationNameKey(local.name),ack=memory.get(key);
+  const memory=trackSaveMemory(),key=trackKey(local),ack=memory.get(key);
   if(!ack||ack.snapshot!==JSON.stringify(local))return false;
   if(listed){
-    const named=listed.filter(r=>navigationNameKey(r.name)===key);
+    const named=listed.filter(r=>r.id===key);
     if(named.length===1&&named[0].id===ack.meta.id&&named[0].checksum===ack.meta.checksum){
       ack.observed=true;
     }else if(ack.observed||named.length>1||named.some(r=>r.id!==ack.meta.id||r.createdAt>=ack.meta.createdAt)){
@@ -2601,10 +2699,14 @@ async function operateSavedTrack(selected,action){
   let preferredName,shown=false;
   try{
     if(!canUseSavedRecords()||navigator.onLine===false)throw Error("Connect and set an access token in Settings.");
-    if(!["load","load-show","delete"].includes(action))return;
+    if(!["load","load-show","delete","inspect"].includes(action))return;
     if(action==="load-show"&&trackState!=="idle")throw Error("Stop recording or resolve the stopped draft before showing a track.");
-    const record=await onlineProgress("Checking saved track…",async()=>adapter.parse(await online.getRecord("tracks",selected)));
+    const record=await onlineProgress("Checking saved track…",async()=>({...await adapter.parse(await online.getRecord("tracks",selected),selected),id:selected.id}));
     const snapshot=adapter.read();
+    if(action==="inspect"){
+      await inspectTrack(record,changes=>online.editTrack(selected,changes),{notesEditable:!!online.trackNotesAvailable()});
+      return;
+    }
     if(action==="delete"){
       const eligible=!!navigationOnlineLocalStatus(adapter,record,snapshot).match;
       const confirm=await gpsDialog({title:"Delete saved track?",text:selected.name,icon:"warning",showCancelButton:true,confirmButtonText:"Delete",focusCancel:true,...(eligible?{input:"checkbox",inputValue:0,inputPlaceholder:"Also remove loaded copy"}:{})});
@@ -2624,9 +2726,17 @@ async function operateSavedTrack(selected,action){
     if(action==="load-show"&&trackState!=="idle")throw Error("Stop recording or resolve the stopped draft before showing a track.");
     const match=matchingLoadedTrack(adapter,record,selected,snapshot);
     const status=navigationOnlineLocalStatus(adapter,record,snapshot);
-    if(match)preferredName=match.name;
+    const local=snapshot.records.find(item=>item.id===record.id);
+    const notesChanged=local&&(local.notes||'')!==(record.notes||'')&&
+      adapter.sameSaved(local,{...record,notes:local.notes},selected,!!readTrackDiagnostics(local));
+    if(match)preferredName=trackKey(match);
+    else if(notesChanged){
+      const choice=await gpsDialog({title:"Replace loaded notes?",text:record.name,showCancelButton:true,confirmButtonText:"Replace"});
+      if(!choice.isConfirmed)return;
+      preferredName=trackKey(renameLoadedTrack(local,local.name,record.notes||''));
+    }
     else if(status.canImport&&adapter.import(record,snapshot)){
-      preferredName=adapter.read().records.find(r=>adapter.conflict(r,record))?.name;
+      preferredName=trackKey(record);
       if(!preferredName)throw Error("Loaded track could not be selected.");
     }else throw Error(status.canImport?"Load failed; existing records preserved.":status.label+". Existing records preserved.");
     if(action==="load-show"){
@@ -2636,7 +2746,7 @@ async function operateSavedTrack(selected,action){
       Swal.close();
       return;
     }
-    await onlineNotice(match?"Already loaded":"Loaded",preferredName+(record.diagnosticsUnavailable?" — diagnostic history could not be decoded.":" — chart visibility unchanged."),record.diagnosticsUnavailable?"warning":"success");
+    await onlineNotice(match?"Already loaded":"Loaded",record.name+(record.diagnosticsUnavailable?" — diagnostic history could not be decoded.":" — chart visibility unchanged."),record.diagnosticsUnavailable?"warning":"success");
   }catch(error){await onlineNotice("Operation not completed",error.message,"warning");}
   finally{if(!shown)reopenNavigationInfo(adapter,preferredName);}
 }
@@ -2649,18 +2759,17 @@ function bindSavedTrackManagement(redrawTrack){
   const connected=()=>!!online?.hasToken()&&navigator.onLine!==false;
   const active=id=>generation===id&&pane.isConnected&&pane.open&&section.open&&connected()&&session===online?.sessionRevision?.();
   function statusFor(entry){
-    const checked=statuses.get(entry.name);
+    const checked=statuses.get(trackKey(entry));
     if(!connected()||session!==online?.sessionRevision?.())return "Unknown";
     if(acknowledgedTrackStatus(entry,records))return "Saved";
     return checked?.snapshot===JSON.stringify(entry)?checked.label:"Unknown";
   }
-  function savedStatusFor(item,snapshot,counts){
+  function savedStatusFor(item,snapshot){
     if(!snapshot?.ok||!connected()||session!==online?.sessionRevision?.())return "Unknown";
-    const key=navigationNameKey(item.name);
-    const matches=snapshot.records.filter(r=>navigationNameKey(r.name)===key);
+    const matches=snapshot.records.filter(r=>r.id===item.id);
     if(!matches.length)return "Not loaded";
-    if(matches.length!==1||counts.get(key)!==1)return "Unknown";
-    const local=matches[0],checked=statuses.get(local.name);
+    if(matches.length!==1)return "Unknown";
+    const local=matches[0],checked=statuses.get(trackKey(local));
     if(checked?.snapshot!==JSON.stringify(local)||checked.remoteId!==item.id)return "Unknown";
     return checked.label==="Saved"?"Loaded":checked.label==="Changed"?"Changed":"Unknown";
   }
@@ -2669,12 +2778,10 @@ function bindSavedTrackManagement(redrawTrack){
     select.replaceChildren();
     const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Select a track";
     select.appendChild(placeholder);
-    const counts=new Map();
-    for(const item of records||[]){const key=navigationNameKey(item.name);counts.set(key,(counts.get(key)||0)+1);}
     const snapshot=records?adapter.read():null;
     for(const item of records||[]){
       const option=document.createElement("option");option.value=item.id;
-      option.textContent=item.name+(counts.get(navigationNameKey(item.name))>1?" — "+item.id.slice(0,8):"")+" — "+savedStatusFor(item,snapshot,counts);
+      option.textContent=trackPickerLabel(item,records)+" — "+savedStatusFor(item,snapshot);
       select.appendChild(option);
     }
     if(Array.from(select.options).some(o=>o.value===selected))select.value=selected;
@@ -2715,11 +2822,11 @@ function bindSavedTrackManagement(redrawTrack){
       if(snapshot.ok){
         for(const local of snapshot.records){
           if(!active(id))return;
-          const named=listed.filter(r=>navigationNameKey(r.name)===navigationNameKey(local.name));
+          const named=listed.filter(r=>local.id===r.id);
           let remote=null;
-          if(named.length===1)try{remote=await adapter.parse(await online.getRecord("tracks",named[0]));}catch(_){}
+          if(named.length===1)try{remote=await adapter.parse(await online.getRecord("tracks",named[0]),named[0]);}catch(_){}
           if(!active(id))return;
-          statuses.set(local.name,{snapshot:JSON.stringify(local),remoteId:named.length===1?named[0].id:null,label:trackOnlineStatus(adapter,local,listed,remote)});
+          statuses.set(trackKey(local),{snapshot:JSON.stringify(local),remoteId:named.length===1?named[0].id:null,label:trackOnlineStatus(adapter,local,listed,remote)});
         }
       }
       message=listed.length?"":"No saved tracks";
@@ -3126,7 +3233,7 @@ function showInfo(preferredTrackName) {
             </div>
             <dialog class="gps-suite-dialog info-recording-help-dialog" id="recording-help-dialog" aria-labelledby="recording-help-title">
               <h2 id="recording-help-title">Track Recording &amp; Pocket Mode</h2>
-              <p><strong>Recording</strong><br>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground. Do not manually lock the iPhone or switch away: GPS fixes may stop. Dashed gaps indicate missing observations; distance excludes gap connectors. Stop loads the recording locally with a date/time name and opens a diagnostic review. Use Loaded Tracks to Show, Hide, Save, Remove or review Tracking Diagnostics. Start activates GPS if needed. Panning pauses following, not recording. Double-tap the GPS bullseye to confirm Start or Stop. Load and Discard appear only for stopped recovery drafts.</p>
+              <p><strong>Recording</strong><br>Records are collected every 30 seconds or after 10 meters of movement while the app is running in the foreground. Do not manually lock the iPhone or switch away: GPS fixes may stop. Dashed gaps indicate missing observations; distance excludes gap connectors. Stop loads the recording locally with a date/time name and opens a review where you can edit the name. Use Loaded Tracks to Show, Hide, Save, Remove, Inspect / Edit or review Tracking Diagnostics. Start activates GPS if needed. Panning pauses following, not recording. Double-tap the GPS bullseye to confirm Start or Stop. Load and Discard appear only for stopped recovery drafts.</p>
               <p><strong>Pocket Mode</strong><br>Darkens the screen and protects against accidental app interactions while GPS and recording continue in foreground Safari. Check screen wake status; do not manually lock the iPhone or switch away. Press and hold the exit button for 1.5 seconds to return to the map. Keyboard Enter or Escape also exits Pocket Mode. Browser and system controls remain available; background GPS and prevention of all system prompts are not guaranteed.</p>
               <button type="button" id="recording-help-close" autofocus>Close</button>
             </dialog>
@@ -3141,6 +3248,7 @@ function showInfo(preferredTrackName) {
                 <option id="track-hide" value="hide">Hide</option>
                 <option id="track-export-online" value="export-online">Save</option>
                 <option id="track-delete" value="delete">Remove</option>
+                <option id="track-inspect" value="inspect">Inspect / Edit</option>
                 <option id="track-history-open" value="diagnostics">Tracking Diagnostics</option>
               </select>
               <small id="track-visibility-status" role="status" hidden></small>
@@ -3152,6 +3260,7 @@ function showInfo(preferredTrackName) {
                 <option value="">Select an action</option>
                 <option value="load">Load</option>
                 <option value="load-show" id="track-online-load-show">Load and Show</option>
+                <option value="inspect">Inspect / Edit</option>
                 <option value="delete">Delete</option>
               </select>
               <small id="track-online-status" role="status" aria-live="polite"></small>
@@ -3163,18 +3272,19 @@ function showInfo(preferredTrackName) {
                 <h3>Loaded Tracks — Status</h3>
                 <dl>
                   <div><dt>Saved:</dt> <dd>Matching online copy verified.</dd></div>
-                  <div><dt>Not saved:</dt> <dd>No matching name in the online list.</dd></div>
-                  <div><dt>Changed:</dt> <dd>Points or diagnostic history differ.</dd></div>
+                  <div><dt>Not saved:</dt> <dd>No matching track ID in the online list.</dd></div>
+                  <div><dt>Changed:</dt> <dd>Points, notes or diagnostic history differ.</dd></div>
                   <div><dt>Unknown:</dt> <dd>Unable to verify.</dd></div>
                 </dl>
                 <h3>Saved Tracks — Status</h3>
                 <dl>
                   <div><dt>Loaded:</dt> <dd>Matching browser copy verified.</dd></div>
-                  <div><dt>Not loaded:</dt> <dd>No matching name in browser storage.</dd></div>
-                  <div><dt>Changed:</dt> <dd>Points or diagnostic history differ.</dd></div>
+                  <div><dt>Not loaded:</dt> <dd>No matching track ID in browser storage.</dd></div>
+                  <div><dt>Changed:</dt> <dd>Points, notes or diagnostic history differ.</dd></div>
                   <div><dt>Unknown:</dt> <dd>Unable to verify.</dd></div>
                 </dl>
                 <h3>Actions</h3>
+                <p>Inspect / Edit shows the track ID and recording details. Saving a name changes the selected copy.</p>
                 <dl>
                   <div><dt>Load:</dt> <dd>Load without changing chart visibility.</dd></div>
                   <div><dt>Load and Show:</dt> <dd>Load and display on the chart.</dd></div>
@@ -3311,7 +3421,7 @@ function showInfo(preferredTrackName) {
       const recoveryHistory=document.getElementById("track-recovery-diagnostics");
       const visibilityStatus = document.getElementById("track-visibility-status");
       let onlineStatusFor=()=>"Unknown";
-      savedSelect.savedStatus=()=>{const entry=readSavedTracks().find(t=>t.name===savedSelect.value);return entry?onlineStatusFor(entry):"Unknown";};
+      savedSelect.savedStatus=()=>{const entry=readSavedTracks().find(t=>trackKey(t)===savedSelect.value);return entry?onlineStatusFor(entry):"Unknown";};
       const redrawTrack = (preferredName) => {
         trackStatus.textContent = trackStatusText();
         document.getElementById("pocket-mode-enter").disabled = trackState !== "recording";
@@ -3324,10 +3434,11 @@ function showInfo(preferredTrackName) {
         const selected = typeof preferredName === "string" && preferredName ?
           preferredName : savedSelect.value || displayedSavedTrackName;
         savedSelect.replaceChildren();
-        for (const entry of readSavedTracks()) {
+        const entries = readSavedTracks();
+        for (const entry of entries) {
           const option = document.createElement("option");
-          option.value = entry.name;
-          option.textContent = entry.name+" — "+onlineStatusFor(entry);
+          option.value = trackKey(entry);
+          option.textContent = trackPickerLabel(entry,entries)+" — "+onlineStatusFor(entry);
           savedSelect.appendChild(option);
         }
         if (Array.from(savedSelect.options).some(option => option.value === selected)) {
@@ -3367,8 +3478,12 @@ function showInfo(preferredTrackName) {
         if (isSavedTrackDisplayed(savedSelect.value)) hideGpsTrack();
         redrawTrack();
       });
-      bindAction(document.getElementById("track-export-online"),()=>{const r=readOnlineTracks().records.find(t=>t.name===savedSelect.value);if(r&&savedSelect.savedStatus()!=="Saved"&&canUseSavedRecords()&&navigator.onLine!==false)saveNavigationOnline(trackOnlineAdapter(),r);});
-      bindAction(historyOpen,()=>{const r=readSavedTracks().find(t=>t.name===savedSelect.value);if(r)showTrackDiagnostics(r);});
+      bindAction(document.getElementById("track-export-online"),()=>{const r=readOnlineTracks().records.find(t=>trackKey(t)===savedSelect.value);if(r&&savedSelect.savedStatus()!=="Saved"&&canUseSavedRecords()&&navigator.onLine!==false)saveNavigationOnline(trackOnlineAdapter(),r);});
+      bindAction(document.getElementById("track-inspect"),async()=>{
+        const r=readSavedTracks().find(t=>trackKey(t)===savedSelect.value);
+        if(r)reopenNavigationInfo(trackOnlineAdapter(),await inspectTrack(r,({name,notes})=>renameLoadedTrack(r,name,notes)));
+      });
+      bindAction(historyOpen,()=>{const r=readSavedTracks().find(t=>trackKey(t)===savedSelect.value);if(r)showTrackDiagnostics(r);});
       recoveryHistory.addEventListener("click",()=>{if(trackState==="stopped")showTrackDiagnostics({name:"Recovered recording",points:trackPoints,diagnostics:draftTrackingHistory},{warning:diagnosticStorageWarning,recovery:true});});
       toggle.addEventListener("click", async () => {
         if (toggle.disabled) return;
@@ -3389,8 +3504,8 @@ function showInfo(preferredTrackName) {
       discard.addEventListener("click", () => { if (!discard.disabled) discardStoppedTrack(); });
       bindAction(deleteSaved, async () => {
         const name=savedSelect.value,adapter=trackOnlineAdapter(),before=adapter.read();
-        const record=before.records.find(t=>t.name===name);if(!record)return;
-        await deleteLocalWithOnline(adapter,record,before,{title:"Remove loaded track?",text:`Remove loaded track "${name}"?`});
+        const record=before.records.find(t=>trackKey(t)===name);if(!record)return;
+        await deleteLocalWithOnline(adapter,record,before,{title:"Remove loaded track?",text:`Remove loaded track "${record.name}"?`});
         reopenNavigationInfo(adapter);
       });
       const loadStoppedTrack = async () => {
@@ -3404,8 +3519,8 @@ function showInfo(preferredTrackName) {
         });
         if(result.isConfirmed){
           if(!saveGpsTrack(result.value.name))await gpsDialog({icon:"warning",text:trackStatusText()});
-          else if(result.value.online){const r=readOnlineTracks().records.find(t=>t.name===result.value.name);if(r)await saveNavigationOnline(trackOnlineAdapter(),r,true);else await onlineNotice("Loaded","Unable to read loaded track for saving.","warning");}
-          else await showStoppedTrackReview(result.value.name);
+          else if(result.value.online){const r=readOnlineTracks().records.find(t=>trackKey(t)===displayedSavedTrackName);if(r)await saveNavigationOnline(trackOnlineAdapter(),r,true);else await onlineNotice("Loaded","Unable to read loaded track for saving.","warning");}
+          else await showStoppedTrackReview(displayedSavedTrackName);
         }
       };
       save.addEventListener("click", () => { if (!save.disabled) loadStoppedTrack(); });

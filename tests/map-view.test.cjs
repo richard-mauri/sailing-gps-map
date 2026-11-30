@@ -47,10 +47,10 @@ function harness(raw, dialog, diagnostics) {
   const context = {
     L: {Browser: {mobile: false}, map() { return map; }},
     localforage: {createInstance() { return {}; }},
-    localStorage, TextEncoder, TrackingDiagnostics:diagnostics, Swal:{fire:dialog}, NavigationLibrary:require('../assets/js/navigation-library.js')
+    localStorage, crypto:require("node:crypto").webcrypto, TextEncoder, TrackingDiagnostics:diagnostics, Swal:{fire:dialog}, NavigationLibrary:require('../assets/js/navigation-library.js')
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, readGpsAcquisitionPreference, setGpsAcquisition, startGpsOnStartup, prepareBullseyeTap, gpsAcquisitionSettingState, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, stopTrackFromInfo, startTrackFromControl, recordingControlState, bindBullseyeRecordingShortcut, confirmTrackShortcut, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
+    '\n;globalThis.testApi = {renameLoadedTrack, trackPickerLabel, readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, readGpsAcquisitionPreference, setGpsAcquisition, startGpsOnStartup, prepareBullseyeTap, gpsAcquisitionSettingState, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, stopTrackFromInfo, startTrackFromControl, recordingControlState, bindBullseyeRecordingShortcut, confirmTrackShortcut, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -570,8 +570,11 @@ test('track requires active GPS and saves a named recording safely', () => {
   assert.equal(api.startGpsTrack(), true);
   api.recordGpsTrackFix({latlng: {lat: 38.12, lng: -121.82}});
   api.stopGpsTrack();
-  assert.equal(api.saveGpsTrack('Morning Sail'), false, 'existing name not overwritten');
-  assert.equal(api.readTrackDraft().length, 1, 'failed save retains working draft');
+  assert.equal(api.saveGpsTrack('Morning Sail'), true);
+  const [first,second]=api.readSavedTracks();
+  assert.equal(second.name,first.name);
+  assert.notEqual(second.id,first.id);
+  assert.equal(first.points.length,2);
 });
 
 test('track rejects invalid fixes and handles localStorage failure without losing draft', () => {
@@ -683,10 +686,10 @@ test("explicit Stop automatically loads locally, selects a unique name and prese
   const original={name:base,points:[[37,-121,1000]]};
   items.set("gpsSavedTracks",JSON.stringify([original,{name:base.toLowerCase()+" (2)",points:[[37,-120,1000]]}]));
   const name=api.stopTrackFromInfo();
-  assert.equal(name,base+" (3)");
+  assert.match(name,/^[0-9a-f-]{36}$/);
   const loaded=JSON.parse(items.get("gpsSavedTracks"));
   assert.deepEqual(loaded[0],original);assert.equal(loaded.length,3);
-  assert.deepEqual(loaded[2],{name,points:first});
+  assert.deepEqual(loaded[2],{id:name,name:base+" (3)",points:first});
   assert.equal(items.has("gpsTrackDraft"),false);
   assert.equal(api.isSavedTrackDisplayed(name),true);
   assert.match(api.trackStatusText(),/Loaded track:/);
@@ -724,7 +727,7 @@ test("automatic local Load fails closed on full, unreadable or blocked storage a
     if(mode==="full"||mode==="malformed")items.set("gpsSavedTracks",JSON.stringify([existing]));
     assert.equal(api.saveGpsTrack("Recovered"),true);
     assert.equal(items.has("gpsTrackDraft"),false);
-    assert.equal(api.isSavedTrackDisplayed("Recovered"),true);
+    assert.equal(api.isSavedTrackDisplayed(api.readSavedTracks().find(t=>t.name==="Recovered")?.id),true);
   }
 });
 
@@ -789,7 +792,7 @@ test('saved recording deletion is selective and does not touch working draft', (
   api.stopGpsTrack();
   const draft = items.get('gpsTrackDraft');
   assert.equal(api.deleteSavedGpsTrack('Missing'), false);
-  assert.equal(api.deleteSavedGpsTrack('First'), true);
+  assert.equal(api.deleteSavedGpsTrack(api.readSavedTracks().find(t=>t.name==='First')?.id), true);
   assert.equal(Array.from(api.readSavedTracks(), t => t.name).join(','), 'Second');
   assert.equal(items.get('gpsTrackDraft'), draft, 'saved deletion must not erase draft');
   assert.equal(api.discardGpsTrack(), true);
@@ -808,7 +811,7 @@ test('failed delete keeps saved recordings and failed discard keeps draft', () =
   api.saveGpsTrack('Safe');
   const oldSet = localStorage.setItem;
   localStorage.setItem = () => { throw Error('blocked'); };
-  assert.equal(api.deleteSavedGpsTrack('Safe'), false);
+  assert.equal(api.deleteSavedGpsTrack(api.readSavedTracks().find(t=>t.name==='Safe')?.id), false);
   assert.equal(api.readSavedTracks().length, 1);
   localStorage.setItem = oldSet;
   api.startGpsTrack();
@@ -826,7 +829,7 @@ test('Info deletion uses selected safe text and requires SweetAlert confirmation
   assert.match(appSource, /id="track-discard"/);
   assert.match(appSource, /id="track-saved-select"/);
   assert.match(appSource, /id="track-delete"/);
-  assert.match(appSource, /option\.textContent = entry\.name/);
+  assert.match(appSource, /option\.textContent = trackPickerLabel/);
   assert.match(appSource, /if \(result\.isConfirmed\) \{\s*discardGpsTrack\(\)/);
   assert.match(appSource, /await deleteLocalWithOnline\(adapter,record,before,\{title:"Remove loaded track\?"/);
   assert.match(appSource, /if\(!confirm.isConfirmed\)return false;/);
@@ -877,7 +880,7 @@ test('Info sample wording and zero-fix Discard visibility reflect the idle state
 });
 
 test('Info displays a semantic version rather than an upstream calendar build', () => {
-  assert.match(appSource, /version: "2\.4\.0"/);
+  assert.match(appSource, /version: "2\.5\.0"/);
   assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
   assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
 });
@@ -971,19 +974,19 @@ test('Saved tracks can be shown/hidden/switched without changing stored track da
     assert.equal(api.saveGpsTrack(name), true);
   }
   const original = items.get('gpsSavedTracks');
-  assert.equal(api.isSavedTrackDisplayed('Morning Sail'), true);
+  assert.equal(api.isSavedTrackDisplayed(api.readSavedTracks().find(t=>t.name==='Morning Sail')?.id), true);
   assert.equal(api.hideGpsTrack(), true);
-  assert.equal(api.isSavedTrackDisplayed('Morning Sail'), false);
+  assert.equal(api.isSavedTrackDisplayed(api.readSavedTracks().find(t=>t.name==='Morning Sail')?.id), false);
   assert.equal(items.get('gpsSavedTracks'), original, 'hide must not change local storage');
   assert.equal(api.hideGpsTrack(), false, 'idempotent hide');
-  assert.equal(api.showSavedGpsTrack('Road Trip'), true);
-  assert.equal(api.isSavedTrackDisplayed('Road Trip'), true);
+  assert.equal(api.showSavedGpsTrack(api.readSavedTracks().find(t=>t.name==='Road Trip')?.id), true);
+  assert.equal(api.isSavedTrackDisplayed(api.readSavedTracks().find(t=>t.name==='Road Trip')?.id), true);
   assert.equal(api.showSavedGpsTrack('Missing'), false);
   assert.equal(items.get('gpsSavedTracks'), original, 'switch must not modify recordings');
-  assert.equal(api.deleteSavedGpsTrack('Morning Sail'), true);
-  assert.equal(api.isSavedTrackDisplayed('Road Trip'), true, 'deleting another track keeps displayed route');
-  assert.equal(api.deleteSavedGpsTrack('Road Trip'), true);
-  assert.equal(api.isSavedTrackDisplayed('Road Trip'), false, 'deleted route no longer displayed');
+  assert.equal(api.deleteSavedGpsTrack(api.readSavedTracks().find(t=>t.name==='Morning Sail')?.id), true);
+  assert.equal(api.isSavedTrackDisplayed(api.readSavedTracks().find(t=>t.name==='Road Trip')?.id), true, 'deleting another track keeps displayed route');
+  assert.equal(api.deleteSavedGpsTrack(api.readSavedTracks().find(t=>t.name==='Road Trip')?.id), true);
+  assert.equal(api.isSavedTrackDisplayed(api.readSavedTracks().find(t=>t.name==='Road Trip')?.id), false, 'deleted route no longer displayed');
 });
 
 test('unsaved active/stopped recording cannot be replaced by viewing saved track', () => {
@@ -996,14 +999,14 @@ test('unsaved active/stopped recording cannot be replaced by viewing saved track
   assert.equal(api.startGpsTrack(), true);
   api.recordGpsTrackFix({latlng: {lat: 39, lng: -122}});
   const draft = items.get('gpsTrackDraft');
-  assert.equal(api.showSavedGpsTrack('First'), false);
+  assert.equal(api.showSavedGpsTrack(api.readSavedTracks().find(t=>t.name==='First')?.id), false);
   assert.equal(api.hideGpsTrack(), false);
   api.stopGpsTrack();
-  assert.equal(api.showSavedGpsTrack('First'), false);
+  assert.equal(api.showSavedGpsTrack(api.readSavedTracks().find(t=>t.name==='First')?.id), false);
   assert.equal(items.get('gpsTrackDraft'), draft);
   assert.equal(api.readTrackDraft().length, 1);
   assert.equal(api.discardGpsTrack(), true);
-  assert.equal(api.showSavedGpsTrack('First'), true);
+  assert.equal(api.showSavedGpsTrack(api.readSavedTracks().find(t=>t.name==='First')?.id), true);
 });
 
 test("track JSON preserves recorded fix order, timestamps, name and gap metrics",async()=>{
@@ -1087,7 +1090,7 @@ test('shown saved track displays total statute miles and duration', () => {
   assert.match(api.displayedTrackSummary(), /mi ·/);
   assert.equal(api.hideGpsTrack(), true);
   assert.equal(api.displayedTrackSummary(), '');
-  assert.equal(api.showSavedGpsTrack('Test trip'), true);
+  assert.equal(api.showSavedGpsTrack(api.readSavedTracks().find(t=>t.name==='Test trip')?.id), true);
   assert.match(api.displayedTrackSummary(), /mi ·/);
   assert.ok(items.has('gpsSavedTracks'));
   assert.match(appSource, /class="gps-panel-track-summary"/);
@@ -1268,7 +1271,7 @@ test("Info selected-track summary is adjacent to selector and independent of dis
   const start=appSource.indexOf("function displayedTrackSummary()");
   const end=appSource.indexOf("// Native, versioned single-track transport",start);
   const records=[{name:"A",points:[1]},{name:"B",points:[2]}];
-  const ctx={trackState:"idle",trackLineVisible:true,displayedSavedTrackName:"A",
+  const ctx={trackKey:t=>t.id||t.name,trackState:"idle",trackLineVisible:true,displayedSavedTrackName:"A",
     readSavedTracks:()=>records,savedTrackMetrics:p=>({miles:p[0],elapsedMs:p[0]}),formatTrackElapsed:ms=>ms+"s"};
   vm.runInNewContext(appSource.slice(start,end)+";globalThis.selected=selectedTrackSummary;globalThis.displayed=displayedTrackSummary;",ctx);
   assert.equal(ctx.selected("B"),"2.00 mi · 2s");
@@ -1594,7 +1597,7 @@ test("navigation collection selectors explicitly identify local records",()=>{
  assert.match(appSource,/<select id="track-saved-select" aria-label="Select a loaded track">/);
  assert.match(appSource,/<label for="track-saved-select">Loaded Tracks/);
  const menu=appSource.match(/<select id="saved-track-action"[^>]*>([\s\S]*?)<\/select>/)[1];
- assert.deepEqual(Array.from(menu.matchAll(/<option[^>]*>([^<]+)<\/option>/g),m=>m[1]),["Select an action","Show","Hide","Save","Remove","Tracking Diagnostics"]);
+ assert.deepEqual(Array.from(menu.matchAll(/<option[^>]*>([^<]+)<\/option>/g),m=>m[1]),["Select an action","Show","Hide","Save","Remove","Inspect / Edit","Tracking Diagnostics"]);
  assert.ok(appSource.includes('<label for="info-view-select">Loaded views</label>'));assert.doesNotMatch(appSource,/id="waypoint-(?:select|action)"/);
 });
 
@@ -1724,7 +1727,7 @@ test("native online track Load preserves recording and stopped drafts, rejects c
   const localStorage={getItem:k=>values.get(k)??null,setItem(k,v){if(fail)throw Error("quota");values.set(k,v);}};
   const ctx={localStorage,TextEncoder,NavigationLibrary:require("../assets/js/navigation-library.js"),TRACK_POINT_LIMIT:5000,SAVED_TRACK_LIMIT:12,SAVED_TRACKS_KEY:"gpsSavedTracks",
     trackState:"recording",trackPoints:[[37,-121,1000],[37.1,-121.1,2000]]};
-  const point=appSource.slice(appSource.indexOf("function trackPointValid("),appSource.indexOf("function readTrackDraft("));
+  const point=appSource.slice(appSource.indexOf("function trackPointValid("),appSource.indexOf("function readTrackDraft("))+appSource.slice(appSource.indexOf("const navigationNameKey"),appSource.indexOf("function validLoadedTrack("));
   const native=appSource.slice(appSource.indexOf("function validOnlineTrack("),appSource.indexOf("function isSavedTrackDisplayed("));
   const adapter=appSource.slice(appSource.indexOf("function navigationOnlineLocalStatus("),appSource.indexOf("// Local deletion is independent;"));
   vm.runInNewContext(point+native+adapter+";globalThis.adapter=trackOnlineAdapter();",ctx);
@@ -1783,7 +1786,7 @@ test("diagnostic drafts recover and stay with locally loaded track; cloud payloa
   events.get("locationfound")({latlng:{lat:38,lng:-121},accuracy:5});
   hooks.notify("error",{code:3,message:"timeout"});
   assert.equal(JSON.parse(items.get("gpsTrackDraft")).diagnostics.events.some(e=>e.code===3),true);
-  const name=api.stopTrackFromInfo(),record=api.readSavedTracks().find(t=>t.name===name);
+  const name=api.stopTrackFromInfo(),record=api.readSavedTracks().find(t=>t.id===name);
   assert.equal(record.diagnostics.events.at(-1).kind,"recording-stop");
   assert.equal(items.has("gpsTrackDraft"),false);
   const wire=JSON.parse(await api.savedTrackToJson(record));
@@ -1793,7 +1796,7 @@ test("diagnostic drafts recover and stay with locally loaded track; cloud payloa
   second.items.set("gpsTrackDraft",JSON.stringify({points:record.points,diagnostics:record.diagnostics}));
   second.api.restoreTrackDraft();assert.equal(second.api.saveGpsTrack("Recovered"),true);
   assert.deepEqual(JSON.parse(second.items.get("gpsSavedTracks"))[0].diagnostics,JSON.parse(JSON.stringify(record.diagnostics)));
-  assert.equal(second.api.deleteSavedGpsTrack("Recovered"),true);
+  assert.equal(second.api.deleteSavedGpsTrack(second.api.readSavedTracks().find(t=>t.name==="Recovered")?.id),true);
   assert.deepEqual(JSON.parse(second.items.get("gpsSavedTracks")),[]);
 });
 test("diagnostics quota failure does not stop otherwise writable track; corrupt history preserves points",()=>{
@@ -1816,7 +1819,7 @@ test("diagnostics quota failure does not stop otherwise writable track; corrupt 
 
 test("Manage Tracks has symmetric selectors and verified online status",()=>{
   const menu=appSource.match(/<select id="track-online-action"[^>]*>([\s\S]*?)<\/select>/)[1];
-  assert.deepEqual(Array.from(menu.matchAll(/<option[^>]*>([^<]+)<\/option>/g),m=>m[1]),["Select an action","Load","Load and Show","Delete"]);
+  assert.deepEqual(Array.from(menu.matchAll(/<option[^>]*>([^<]+)<\/option>/g),m=>m[1]),["Select an action","Load","Load and Show","Inspect / Edit","Delete"]);
   assert.doesNotMatch(appSource,/Browse saved tracks|Loaded track actions|Save to Cloud/);
   const ctx={navigationNameKey:s=>s.trim().toLowerCase(),readTrackDiagnostics:r=>r.diagnostics||null};
   vm.runInNewContext(appSource.slice(appSource.indexOf("function trackOnlineStatus("),appSource.indexOf("async function operateSavedTrack(")),ctx);
@@ -1835,7 +1838,7 @@ test("Manage Tracks has symmetric selectors and verified online status",()=>{
 
 
 function manageTracksHarness(){
-  const local={name:"Test",points:[[0,0,1]]},meta={name:"Test",id:"t1",version:2};
+  const local={name:"Test",id:"t1",points:[[0,0,1]]},meta={name:"Test",id:"t1",version:2};
   let records=[],listed=[meta],storageOK=true,remote=local,token=true,pending=false,decision={isConfirmed:true,value:0},hold=null,release=null;
   let lists=0,gets=0,deletes=0,imports=0,shown=0,closes=0,reopens=0;
   const notices=[],nodes={};
@@ -1855,7 +1858,7 @@ function manageTracksHarness(){
     async listRecords(){lists++;pending=true;try{if(hold)await hold;return listed;}finally{pending=false;}},
     async getRecord(){gets++;if(remote===null)throw Error("read failure");return remote;},
     async deleteRecord(){deletes++;listed=[];}};
-  const ctx={navigator:{onLine:true},document:{getElementById:node,createElement:()=>({})},
+  const ctx={trackKey:t=>t.id||t.name,trackPickerLabel:t=>t.name,navigator:{onLine:true},document:{getElementById:node,createElement:()=>({})},
     NavigationLibrary:online,trackOnlineAdapter:()=>adapter,trackState:"idle",
     navigationNameKey:s=>s.trim().toLowerCase(),readTrackDiagnostics:r=>r.diagnostics||null,
     canUseSavedRecords:()=>token&&!pending,
@@ -1953,9 +1956,9 @@ test("Saved Tracks option labels reuse bounded verification and distinguish abse
   h.setRecords([local]);await reopen();assert.equal(label("t1"),"Test — Loaded");assert.equal(label("t2"),"Other — Not loaded");assert.equal(h.counts().gets,1);
   h.setRemote({...local,points:[[1,1,1]]});await reopen();assert.equal(label("t1"),"Test — Changed");assert.equal(h.counts().gets,2);
   h.setRemote(null);await reopen();assert.equal(label("t1"),"Test — Unknown");assert.equal(h.counts().gets,3);
-  h.setListed([meta,{...meta,id:"duplicate"}]);await reopen();assert.match(label("t1"),/Unknown$/);assert.match(label("duplicate"),/Unknown$/);assert.equal(h.counts().gets,3);
-  h.setStorageOK(false);await reopen();assert.match(label("t1"),/Unknown$/);assert.equal(h.counts().gets,3);
-  h.setStorageOK(true);h.setRecords([]);h.setListed([meta]);await reopen();assert.equal(label("t1"),"Test — Not loaded");assert.equal(h.counts().gets,3);
+  h.setListed([meta,{...meta,id:"duplicate"}]);await reopen();assert.match(label("t1"),/Unknown$/);assert.match(label("duplicate"),/Not loaded$/);assert.equal(h.counts().gets,4);
+  h.setStorageOK(false);await reopen();assert.match(label("t1"),/Unknown$/);assert.equal(h.counts().gets,4);
+  h.setStorageOK(true);h.setRecords([]);h.setListed([meta]);await reopen();assert.equal(label("t1"),"Test — Not loaded");assert.equal(h.counts().gets,4);
 });
 
 
@@ -1970,4 +1973,23 @@ test("Manage Tracks help has individually formatted definitions and a separately
   assert.match(css,/\.track-management-help\[open\]\s*\{[^}]*display:flex;flex-direction:column;overflow:hidden/);
   assert.match(css,/\.track-management-help \.track-help-content\s*\{[^}]*min-height:0;overflow-y:auto/);
   assert.match(css,/\.track-management-help h2,\.track-management-help > button \{flex:none;\}/);
+});
+
+test("loaded track rename keeps its ID and displayed line and does not touch another track with the same name",()=>{
+  const {api,items,localStorage}=harness();
+  const first={id:"09123456-1234-4234-8234-123456789abc",name:"Sunday Sail",points:[[38,-121,1000]]};
+  const second={...first,id:"09123456-1234-4234-8234-123456789abd",points:[[39,-121,2000]]};
+  const records=[first,second];
+  items.set("gpsSavedTracks",JSON.stringify(records));
+  assert.notEqual(api.trackPickerLabel(first,records),api.trackPickerLabel(second,records));
+  assert.equal(api.showSavedGpsTrack(first.id),true);
+  const write=localStorage.setItem;
+  localStorage.setItem=()=>{throw Error("Storage full");};
+  assert.throws(()=>api.renameLoadedTrack(first,"Delta Sail"),/Storage full/);
+  assert.deepEqual(JSON.parse(items.get("gpsSavedTracks")),records);
+  localStorage.setItem=write;
+  api.renameLoadedTrack(first,"Delta Sail");
+  assert.deepEqual(JSON.parse(items.get("gpsSavedTracks")),[{...first,name:"Delta Sail"},second]);
+  assert.equal(api.isSavedTrackDisplayed(first.id),true);
+  assert.throws(()=>api.renameLoadedTrack(first,"Stale edit"),/Loaded track changed/);
 });

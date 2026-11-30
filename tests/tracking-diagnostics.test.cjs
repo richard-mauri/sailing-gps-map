@@ -89,21 +89,62 @@ test("post-stop review offers explicit local/cloud choices, never saves on cance
   const pane={open:false},container={textContent:""},elements={"track-saved-select":select,"info-section-recording":pane};
   const ctx={
     readTrackDiagnostics:r=>r.diagnostics||null,savedTrackMetrics:p=>p.length?{}:null,formatTrackSummary:()=>"0.00 mi · 0s",
-    canUseSavedRecords:()=>token,readOnlineTracks:()=>({records:[record]}),trackOnlineAdapter:()=>({}),
+    trackKey:t=>t.id||t.name,navigator:{onLine:true},canUseSavedRecords:()=>token,readOnlineTracks:()=>({records:[record]}),trackOnlineAdapter:()=>({}),
     saveNavigationOnline:async(_,r,_local,_direct,include)=>{assert.equal(r,record);chosen=include;saveCalls++;},reopenNavigationInfo:()=>reopens++,
     Event:class{},document:{getElementById:id=>elements[id]??(elements[id]={textContent:""})},
     Swal:{getHtmlContainer:()=>({querySelector:()=>container})},
     TrackingDiagnostics:{summary:()=>"0 diagnostic events",createHistory:()=>h=>{rendered=h;}},
-    gpsDialog:async o=>{options=o;o.didOpen();elements['track-review-include'].checked=includeChoice;return {isConfirmed:confirmed,value:o.preConfirm?.()};}
+    gpsDialog:async o=>{options=o;o.didOpen();elements['track-review-include'].checked=includeChoice;return {isConfirmed:confirmed,value:confirmed?o.preConfirm?.():undefined};}
   };
   vm.runInNewContext(app.slice(start,end)+";globalThis.review=showTrackDiagnostics;",ctx);
   await ctx.review(record,{stopped:true,loaded:true});assert.equal(options.confirmButtonText,"Keep Loaded");
   assert.equal(saveCalls,0);assert.equal(select.value,record.name);assert.equal(changed,1);assert.equal(rendered.version,1);
   token=true;await ctx.review(record,{stopped:true,loaded:true});assert.equal(options.confirmButtonText,"Save Online");
-  assert.equal(options.cancelButtonText,"Keep Loaded");assert.equal(saveCalls,0);
+  assert.equal(options.denyButtonText,"Keep Loaded");assert.equal(saveCalls,0);
   confirmed=true;includeChoice=true;await ctx.review(record,{stopped:true,loaded:true});assert.equal(saveCalls,1);assert.equal(chosen,true);
   includeChoice=false;await ctx.review(record,{stopped:true,loaded:true});assert.equal(saveCalls,2);assert.equal(chosen,false);
   confirmed=false;await ctx.review({name:"Recovered recording",points,diagnostics:null},{recovery:true});
   assert.equal(options.confirmButtonText,"Close");assert.equal(pane.open,true);assert.equal(container.textContent,"History unavailable.");
   assert.equal(saveCalls,2);assert.equal(reopens,3);
+});
+
+
+test("Inspect returns from Tracking Diagnostics with the unsaved name",async()=>{
+  const fs=require("node:fs"),vm=require("node:vm");
+  const app=fs.readFileSync("assets/js/app.js","utf8");
+  const field={value:""},notes={value:""},details={append(){}},record={id:"track-id",name:"Original",notes:"First note",points:[[38,-121,1000]]};
+  let opened=0,shown=0,saved=0;
+  const context={
+    document:{getElementById:id=>id==="inspect-track-name"?field:id==="inspect-track-notes"?notes:details,createElement:()=>({})},
+    savedTrackMetrics:()=>null,trackKey:track=>track.id,NavigationLibrary:require("../assets/js/navigation-library.js"),
+    async gpsDialog(options){
+      options.didOpen();
+      assert.equal(options.denyButtonText,"Tracking Diagnostics");
+      if(++opened===1){
+        field.value="  New name  ";
+        notes.value="One\nTwo";
+        return {isDenied:true,value:options.preDeny()};
+      }
+      assert.equal(field.value,"  New name  ");
+      assert.equal(notes.value,"One\nTwo");
+      assert.equal(saved,0);
+      return {isConfirmed:true,value:await options.preConfirm()};
+    },
+    async showTrackDiagnostics(track,options){
+      assert.equal(track,record);
+      assert.equal(options.backToInspect,true);
+      assert.equal(track.name,"Original");
+      shown++;
+    }
+  };
+  vm.runInNewContext(app.slice(app.indexOf("async function inspectTrack("),app.indexOf("function validLoadedTrack("))+
+    ";globalThis.inspect=inspectTrack;",context);
+  assert.equal(await context.inspect(record,({name,notes})=>{
+    assert.equal(name,"New name");
+    assert.equal(notes,"One\nTwo");
+    saved++;
+    return {...record,name,notes};
+  }),record.id);
+  assert.equal(shown,1);
+  assert.equal(saved,1);
 });

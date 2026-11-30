@@ -10,6 +10,7 @@ function createTrackCodec(){
   const encoding="e7-delta-varint+gzip+base64",scale=10000000,maxPoints=5000,maxTime=8640000000000000,maxWire=2000000,maxDecoded=maxPoints*18;
   const exact=(v,keys)=>!!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
   const nameOK=n=>typeof n==="string"&&!!n.trim()&&n.length<=60&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(n);
+  const notesOK=n=>typeof n==="string"&&n.length<=300&&new TextEncoder().encode(JSON.stringify(n)).byteLength<=386&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(n);
   const valid=r=>exact(r,["name","points"])&&nameOK(r.name)&&Array.isArray(r.points)&&r.points.length>0&&r.points.length<=maxPoints&&r.points.every((p,i)=>Array.isArray(p)&&p.length===3&&Number.isFinite(p[0])&&Math.abs(p[0])<=90&&Number.isFinite(p[1])&&Math.abs(p[1])<=180&&Number.isSafeInteger(p[2])&&p[2]>0&&p[2]<=maxTime&&(!i||p[2]>=r.points[i-1][2]));
   const scaled=n=>Math.round(n*scale)||0;
   const quantize=r=>({name:r.name,points:r.points.map(([lat,lon,t])=>[scaled(lat)/scale,scaled(lon)/scale,t])});
@@ -169,25 +170,25 @@ function createTrackCodec(){
       return {version:3,record:pointRecord,diagnosticsUnavailable:true};
     }
   }
-  return {encoding,encode,decode,valid,quantize,same,encodeWithDiagnostics,decodeWithDiagnostics};
+  return {encoding,encode,decode,valid,notesOK,quantize,same,encodeWithDiagnostics,decodeWithDiagnostics};
 }
 // END shared track-v2 codec
   const trackCodec=createTrackCodec();
   const ORIGIN="https://sailing-map-library.richard-ernest-mauri.workers.dev";
   const TYPES=new Set(["views","waypoints","tracks"]);
   const limit=type=>type==="tracks"?2000000:65536;
-  let token="", pending=false, diagnosticWrites=false, sessionRevision=0;
+  let token="", pending=false, diagnosticWrites=false, trackIdentity=false, trackNotes=false, sessionRevision=0;
   function setToken(value){
     if(typeof value!=="string" || !/^[a-f0-9]{64}$/.test(value.trim())) return false;
     if(pending) return false;
-    token=value.trim(); diagnosticWrites=false; sessionRevision++; return true;
+    token=value.trim(); diagnosticWrites=false; trackIdentity=false; trackNotes=false; sessionRevision++; return true;
   }
-  function signOut(){if(pending)return false; token="";diagnosticWrites=false;sessionRevision++;return true;}
+  function signOut(){if(pending)return false; token="";diagnosticWrites=false;trackIdentity=false; trackNotes=false;sessionRevision++;return true;}
   function hasToken(){return !!token;}
   function isPending(){return pending;}
   const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const checksum=/^[0-9a-f]{64}$/;
-  function validRecord(r,type){return r && r.type===type && UUID.test(r.id) && typeof r.name==="string" && r.format==="json" && (r.version===1 || (type==="tracks" && (r.version===2 || (r.version===3&&Number.isSafeInteger(r.pointSize)&&r.pointSize>0&&r.pointSize<=limit(type)&&checksum.test(r.pointChecksum))))) && Number.isSafeInteger(r.size) && r.size>0 && r.size<=limit(type) && checksum.test(r.checksum);}
+  function validRecord(r,type){return r && r.type===type && UUID.test(r.id) && typeof r.name==="string" && r.format==="json" && (r.version===1 || (type==="tracks" && (r.version===2 || (r.version===3&&Number.isSafeInteger(r.pointSize)&&r.pointSize>0&&r.pointSize<=limit(type)&&checksum.test(r.pointChecksum))))) && Number.isSafeInteger(r.size) && r.size>0 && r.size<=limit(type) && checksum.test(r.checksum) && (type!=="tracks" || (r.notes===undefined&&r.notesRevision===undefined) || (!!r.notes&&trackCodec.notesOK(r.notes)&&checksum.test(r.notesRevision)));}
   async function request(type,method,path,payload,fetcher,expected,decode){
     if(!TYPES.has(type))throw Error("Unsupported navigation type");
     if(!token)throw Error("Set an access token in Settings first");
@@ -199,7 +200,7 @@ function createTrackCodec(){
       let response;
       try{response=await fetcher(ORIGIN+"/navigation/v1/"+type+path+(type==="tracks"?(path.includes("?")?"&":"?")+"diagnostics=1":""),{method,mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",headers:{"Authorization":"Bearer "+token,...(payload!==undefined?{"Content-Type":"application/json"}:{})},...(payload!==undefined?{body:payload}:{})});}
       catch(_){throw Error(writing?"No confirmation received. Save or change may have succeeded; do not retry blindly.":"Could not retrieve saved records.");}
-      if(response.status===401){token="";diagnosticWrites=false;sessionRevision++;throw Error("Access token rejected. Enter it again in Settings.");}
+      if(response.status===401){token="";diagnosticWrites=false;trackIdentity=false; trackNotes=false;sessionRevision++;throw Error("Access token rejected. Enter it again in Settings.");}
       if(response.status===409){
         const data=await response.json();
         const messages={diagnostic_client_required:"Update GPS Map before changing a saved track with diagnostic history.",diagnostic_writes_disabled:"Online diagnostic saving is not enabled on the Worker. Your local track is retained.",identical:"This record is already saved.",name_conflict:"A saved record already uses this name.",duplicate_names:"Multiple records use this name. Delete unwanted duplicates before replacing.",record_changed:"The saved record changed. Reload before replacing.",duplicate_id:"A saved waypoint already uses this identity.",legacy_record_format:"A legacy GPX record is blocking saved "+type+". Preserve its contents and have the administrator remove or convert it before browsing or saving again.",unsupported_record_schema:"A saved "+type+" record uses an unsupported format or schema version. Ask the administrator to check the stored record.",invalid_record_metadata:"A saved "+type+" record has invalid storage metadata. Ask the administrator to check it.",invalid_stored_record:"A saved "+type+" record failed integrity or JSON validation. Ask the administrator to check it."};
@@ -219,16 +220,34 @@ function createTrackCodec(){
     if(!validRecord(r,type))throw Error("Change acknowledged, but record details were invalid. Do not retry blindly.");
     return r;
   }
-  function exportRecord(type,payload,fetcher=globalThis.fetch){return request(type,"POST","",payload,fetcher,201,r=>recordResponse(r,type));}
-  function listRecords(type,fetcher=globalThis.fetch){return request(type,"GET","",undefined,fetcher,200,async r=>{
+  function exportRecord(type,payload,fetcher=globalThis.fetch,trackId){
+    if(trackId!==undefined&&(type!=="tracks"||!UUID.test(trackId)))throw Error("Invalid track ID");
+    const path=trackId?"?trackId="+trackId+(trackNotes?"&notes=1":""):"";
+    return request(type,"POST",path,payload,fetcher,201,r=>recordResponse(r,type));
+  }
+  function renameTrack(record,name,fetcher=globalThis.fetch){
+    if(!validRecord(record,"tracks"))throw Error("Invalid saved track");
+    return request("tracks","PUT","/"+record.id+"?rename=1&checksum="+record.checksum,JSON.stringify({name}),fetcher,200,r=>recordResponse(r,"tracks"));
+  }
+  function editTrack(record,changes,fetcher=globalThis.fetch){
+    if(!trackNotes){
+      if(changes.notes)throw Error("Online notes require an updated Worker.");
+      return renameTrack(record,changes.name,fetcher);
+    }
+    if(!validRecord(record,"tracks")||!trackCodec.notesOK(changes.notes))throw Error("Invalid track details");
+    return request("tracks","PUT","/"+record.id+"?rename=1&checksum="+record.checksum+notesQuery(record),
+      JSON.stringify(changes),fetcher,200,r=>recordResponse(r,"tracks"));
+  }
+  const notesQuery=record=>"&notes=1&notesRevision="+(record.notesRevision||"none");
+  function listRecords(type,fetcher=globalThis.fetch){return request(type,"GET",type==="tracks"?"?notes=1":"",undefined,fetcher,200,async r=>{
     const data=await r.json();
-    if(type==="tracks")diagnosticWrites=data.trackDiagnostics===true;
+    if(type==="tracks"){diagnosticWrites=data.trackDiagnostics===true;trackIdentity=data.trackIdentity===true;trackNotes=data.trackNotes===true;}
     if(!Array.isArray(data.records)||data.records.length>2000||!data.records.every(x=>validRecord(x,type)&&typeof x.createdAt==="string"))throw Error("Invalid saved list");
     return data.records;
   });}
   async function getRecord(type,record,fetcher=globalThis.fetch){
     if(!validRecord(record,type))throw Error("Invalid saved record");
-    return request(type,"GET","/"+record.id,undefined,fetcher,200,async r=>{
+    return request(type,"GET","/"+record.id+(type==="tracks"&&trackNotes?"?"+notesQuery(record).slice(1):""),undefined,fetcher,200,async r=>{
       if((r.headers.get("Content-Type")||"").split(";")[0].trim().toLowerCase()!=="application/json")throw Error("Unsupported saved record format");
       const bytes=await r.arrayBuffer();
       if(bytes.byteLength>limit(type))throw Error("Saved record too large");
@@ -242,11 +261,11 @@ function createTrackCodec(){
   }
   async function replaceRecord(type,record,payload,fetcher=globalThis.fetch){
     if(!validRecord(record,type))throw Error("Invalid saved record");
-    return request(type,"PUT","/"+record.id+"?checksum="+record.checksum,payload,fetcher,200,r=>recordResponse(r,type));
+    return request(type,"PUT","/"+record.id+"?checksum="+record.checksum+(type==="tracks"?"&trackId="+record.id+(trackNotes?notesQuery(record):""):""),payload,fetcher,200,r=>recordResponse(r,type));
   }
   async function deleteRecord(type,id,fetcher=globalThis.fetch){
     if(!UUID.test(id))throw Error("Invalid saved record ID");
     return request(type,"DELETE","/"+id,undefined,fetcher,204,()=>true);
   }
-  return {trackCodec,ORIGIN,setToken,signOut,hasToken,isPending,sessionRevision:()=>sessionRevision,trackDiagnosticsAvailable:()=>diagnosticWrites,exportRecord,listRecords,getRecord,replaceRecord,deleteRecord};
+  return {trackCodec,ORIGIN,setToken,signOut,hasToken,isPending,sessionRevision:()=>sessionRevision,trackIdentityAvailable:()=>trackIdentity,trackNotesAvailable:()=>trackNotes,trackDiagnosticsAvailable:()=>diagnosticWrites,exportRecord,listRecords,getRecord,replaceRecord,renameTrack,editTrack,deleteRecord};
 });

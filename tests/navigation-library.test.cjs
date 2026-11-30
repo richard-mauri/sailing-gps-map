@@ -109,7 +109,7 @@ test('local deletion checks unique verified online match and preserves local dat
  const vm=require('node:vm');
  const app=fs.readFileSync(path.join(__dirname,'../assets/js/app.js'),'utf8');
  const source=app.slice(app.indexOf('async function findOnlineDeletionMatch('),app.indexOf('function viewDeletionAdapter('));
- const local={name:'Test',value:1},remote={id:'id',name:'Test',checksum:'hash'};
+ const local={id:'id',name:'Test',value:1},remote={id:'id',name:'Test',checksum:'hash'};
  let calls=[],records=[local],list=[remote],payload=local,choice=1,fail=false,token=true,dialog;
  const adapter={type:'tracks',label:'Saved Track',read:()=>({ok:true,records:[...records]}),parse:x=>x,equal:(a,b)=>a.name===b.name&&a.value===b.value,remove(){calls.push('local');records=[];return true;}};
  const online={hasToken:()=>token,isPending:()=>false,listRecords:async()=>list,getRecord:async()=>payload,deleteRecord:async()=>{calls.push('online');if(fail)throw Error('network');}};
@@ -119,7 +119,7 @@ test('local deletion checks unique verified online match and preserves local dat
  await run();assert.equal(dialog.inputPlaceholder,'Also delete saved copy');assert.equal(dialog.inputValue,0);assert.deepEqual(calls,['online','local']);
  records=[local];calls=[];fail=true;await run();assert.deepEqual(calls,['online']);assert.equal(records.length,1);
  fail=false;calls=[];choice=0;await run();assert.deepEqual(calls,['local']);
- records=[local];calls=[];choice=1;list=[remote,{...remote,id:'other'}];await run();assert.equal(dialog.inputPlaceholder,undefined);assert.deepEqual(calls,['local']);
+ records=[local];calls=[];choice=1;list=[remote,{...remote,id:'other'}];await run();assert.equal(dialog.inputPlaceholder,'Also delete saved copy');assert.deepEqual(calls,['online','local']);
  records=[local];calls=[];list=[remote];payload={...local,value:2};await run();assert.equal(dialog.inputPlaceholder,undefined);assert.deepEqual(calls,['local']);
  records=[local];calls=[];payload=local;token=false;await run();assert.equal(dialog.inputPlaceholder,undefined);assert.deepEqual(calls,['local']);
  records=[local];calls=[];token=true;choice=-1;await run();assert.deepEqual(calls,[]);assert.equal(records.length,1);
@@ -316,13 +316,13 @@ test("Phase 3a diagnostic codec is explicit, bounded and preserves points on opt
 
 test("cloud save requires negotiated capability and explicit choice; no silent diagnostic downgrade",async()=>{
  const vm=require("node:vm"),app=fs.readFileSync(path.join(__dirname,"../assets/js/app.js"),"utf8");
- const history={version:1,omitted:0,events:[{severity:"warning"}]},record={name:"Test",points:[[38,-121,1000]],diagnostics:history};
+ const history={version:1,omitted:0,events:[{severity:"warning"}]},record={id:"test",name:"Test",points:[[38,-121,1000]],diagnostics:history};
  let choice=1,confirm=true,cap=false,remote=null,writes=[],dialogs=[],notices=[];
  const adapter={type:"tracks",label:"track",plural:"Saved tracks",read:()=>({ok:true,records:[record]}),
  serialize:async(r,include)=>JSON.stringify({include}),parse:JSON.parse,sameSaved:()=>false};
- const ctx={NavigationLibrary:{hasToken:()=>true,listRecords:async()=>remote?[{name:"Test",version:3,id:"test"}]:[],trackDiagnosticsAvailable:()=>cap,
+ const ctx={NavigationLibrary:{hasToken:()=>true,listRecords:async()=>remote?[{name:"Test",version:3,id:"test"}]:[],trackIdentityAvailable:()=>true,trackDiagnosticsAvailable:()=>cap,
  getRecord:async()=>JSON.stringify(remote),exportRecord:async(t,p)=>writes.push(["create",JSON.parse(p).include]),replaceRecord:async(t,m,p)=>writes.push(["replace",JSON.parse(p).include])},
- readTrackDiagnostics:r=>r.diagnostics,navigationNameKey:s=>s.toLowerCase(),onlineProgress:async(t,op)=>op(),onlineNotice:async(...args)=>notices.push(args),
+ trackKey:t=>t.id||t.name,readTrackDiagnostics:r=>r.diagnostics,navigationNameKey:s=>s.toLowerCase(),onlineProgress:async(t,op)=>op(),onlineNotice:async(...args)=>notices.push(args),
  gpsDialog:async o=>{dialogs.push(o);return {isConfirmed:confirm,value:choice};},reopenNavigationInfo(){}};
  vm.runInNewContext(app.slice(app.indexOf("async function saveNavigationOnline("),app.indexOf("async function manageNavigationOnline("))+";globalThis.save=saveNavigationOnline;",ctx);
  await ctx.save(adapter,record);assert.equal(writes.length,0);assert.match(notices.at(-1)[1],/not available/);assert.equal(dialogs[0].inputValue,1);
