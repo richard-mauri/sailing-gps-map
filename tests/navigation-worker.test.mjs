@@ -464,3 +464,43 @@ test("malformed optional history with valid storage integrity preserves points; 
  await env.NAVIGATION_DATA.put(key,bytes.buffer,{metadata:m});
  assert.equal((await post(env,{path:base+"/"+m.id+q,method:"GET"})).status,409);
 });
+
+test("track IDs allow repeated names and rename preserves the selected record and diagnostic bytes",async()=>{
+  const {env,writes}=setup(),base="/navigation/v1/tracks",diagnostics="?diagnostics=1";
+  const ids=["09123456-1234-4234-8234-123456789abc","09123456-1234-4234-8234-123456789abd"];
+  const codec=(await import("../assets/js/navigation-library.js")).default.trackCodec;
+  const track={name:"Sunday Sail",points:[[38,-121,1000],[39,-121,2000]]};
+  const history={version:1,omitted:0,events:[]};
+  env.NAVIGATION_ENABLE_TRACK_DIAGNOSTICS="1";
+  const body=await codec.encodeWithDiagnostics(track,history);
+  const metadata=[];
+  for(const id of ids){
+    const response=await post(env,{path:base+diagnostics+"&trackId="+id,body});
+    assert.equal(response.status,201);
+    metadata.push(await response.json());
+    assert.equal(metadata.at(-1).id,id);
+  }
+  const listed=await (await post(env,{path:base+diagnostics,method:"GET"})).json();
+  assert.equal(listed.trackIdentity,true);
+  assert.deepEqual(listed.records.map(r=>r.name),[track.name,track.name]);
+  assert.equal((await post(env,{path:base+diagnostics+"&trackId="+ids[0],body})).status,409);
+  const rename=options=>post(env,{path:base+"/"+ids[0]+diagnostics+"&rename=1&checksum="+metadata[0].checksum,
+    method:"PUT",body:JSON.stringify({name:"Delta Sail"}),...options});
+  assert.equal((await rename({auth:other})).status,404);
+  assert.equal((await rename({body:JSON.stringify({name:" "})})).status,400);
+  env.NAVIGATION_ENABLE_TRACK_DIAGNOSTICS="0";
+  const response=await rename();
+  assert.equal(response.status,200);
+  const updated=await response.json();
+  assert.equal(updated.id,ids[0]);
+  assert.equal(updated.createdAt,metadata[0].createdAt);
+  assert.equal(updated.name,"Delta Sail");
+  const updatedBody=await (await post(env,{path:base+"/"+ids[0]+diagnostics,method:"GET"})).text();
+  const original=JSON.parse(body);
+  original.track.name=updated.name;
+  assert.deepEqual(JSON.parse(updatedBody),original);
+  assert.equal(updated.checksum,hash(updatedBody));
+  assert.equal(await (await post(env,{path:base+"/"+ids[1]+diagnostics,method:"GET"})).text(),body);
+  assert.equal((await rename()).status,409);
+  assert.equal(writes.length,3);
+});

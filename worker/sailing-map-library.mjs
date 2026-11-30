@@ -434,9 +434,14 @@ async function navigation(request, env, url) {
   const diagnosticsEnabled=env.NAVIGATION_ENABLE_TRACK_DIAGNOSTICS==='1';
   const kv=env.NAVIGATION_DATA, prefix='navigation/v1/users/'+user+'/'+type+'/';
   const key=id?prefix+id:null;
+  const trackId=type==='tracks'?url.searchParams.get('trackId'):null;
+  const rename=type==='tracks'&&request.method==='PUT'&&url.searchParams.get('rename')==='1';
+  if(trackId!==null&&(!UUID.test(trackId)||url.searchParams.getAll('trackId').length!==1||
+      !['POST','PUT'].includes(request.method)||(id&&id!==trackId)))
+    return reply({error:'Invalid track ID'},400);
   if(request.method==='GET'){
     try{
-      if(!id)return reply({records:(await ownedRecords(kv,prefix,type)).map(m=>publicMetadata(m,extended)),...(extended?{trackDiagnostics:diagnosticsEnabled}:{})},200);
+      if(!id)return reply({records:(await ownedRecords(kv,prefix,type)).map(m=>publicMetadata(m,extended)),...(extended?{trackDiagnostics:diagnosticsEnabled,trackIdentity:true}:{})},200);
       const record=await verifiedRecord(kv,key,adapter,type,id);
       if(!record)return reply({error:'Not found'},404);
       headers.set('Content-Type',adapter.contentType);
@@ -459,6 +464,37 @@ async function navigation(request, env, url) {
   try {
     bytes = await readBounded(request,adapter.limit);
     if (bytes === null) return reply({error:'File too large'},413);
+  } catch { return reply({error:'Invalid payload'},400); }
+  if(rename){
+    try{
+      const previous=await verifiedRecord(kv,key,adapter,type,id);
+      if(!previous)return reply({error:'Not found'},404);
+      if(!extended||url.searchParams.get('checksum')!==previous.m.checksum)
+        return reply({error:'record_changed'},409);
+      let payload;
+      try{payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}
+      catch{return reply({error:'Invalid payload'},400);}
+      const previousText=new TextDecoder().decode(previous.value);
+      const envelope=JSON.parse(previousText);
+      if(!payload||Object.keys(payload).length!==1||!Object.hasOwn(payload,"name"))return reply({error:"Invalid payload"},400);
+      const name=typeof payload?.name==='string'?payload.name.trim():'';
+      envelope.track.name=name;
+      const text=JSON.stringify(envelope),updated=encoder.encode(text);
+      try{await trackCodec.decodeWithDiagnostics(text,{strict:true});}
+      catch{return reply({error:'Invalid payload'},400);}
+      if(name===previous.m.name)return reply(previous.m,200);
+      const metadata={...previous.m,name,size:updated.byteLength,checksum:await digest(updated)};
+      if(metadata.version===3){
+        const projection=pointProjection(text);
+        metadata.pointSize=projection.byteLength;
+        metadata.pointChecksum=await digest(projection);
+      }
+      if(encoder.encode(JSON.stringify(metadata)).byteLength>1024)return reply({error:'Metadata too large'},400);
+      await kv.put(key,updated.buffer,{metadata});
+      return reply(metadata,200);
+    }catch(error){return error instanceof StoredRecordError?reply({error:error.code},409):reply({error:'Storage write failed'},502);}
+  }
+  try {
     if(type==='tracks'){
       const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
       if(JSON.parse(text).version===3&&(!extended||!diagnosticsEnabled))return reply({error:'diagnostic_writes_disabled'},409);
@@ -472,7 +508,11 @@ async function navigation(request, env, url) {
       JSON.stringify(existing.track.record.diagnostics||null)===JSON.stringify(track.record.diagnostics||null)):adapter.same(existing.value,bytes);
     const waypointId=type==='waypoints'?parseNativeJson(bytes,type).id:null;
     const matches=records.filter(m=>normalizedName(m.name)===normalizedName(name));
-    if(request.method==='POST' && matches.length){
+    if(request.method==='POST'&&trackId){
+      const existing=await verifiedRecord(kv,prefix+trackId,adapter,type,trackId);
+      if(existing)return reply({error:same(existing)?'identical':'record_changed'},409);
+    }
+    if(request.method==='POST' && !trackId && matches.length){
       const existing=matches.length===1?await verifiedRecord(kv,prefix+matches[0].id,adapter,type,matches[0].id):null;
       if(existing?.m.version===3&&!extended)return reply({error:'diagnostic_client_required',records:matches.map(m=>publicMetadata(m,false))},409);
       return reply({error:matches.length>1?'duplicate_names':existing && same(existing)?'identical':'name_conflict',records:matches.map(m=>publicMetadata(m,extended))},409);
@@ -481,14 +521,14 @@ async function navigation(request, env, url) {
       const previous=await verifiedRecord(kv,key,adapter,type,id);
       if(!previous)return reply({error:'Not found'},404);
       if(previous.m.version===3&&!extended)return reply({error:'diagnostic_client_required'},409);
-      if(normalizedName(previous.m.name)!==normalizedName(name) || matches.some(m=>m.id!==id))
+      if(!trackId&&(normalizedName(previous.m.name)!==normalizedName(name) || matches.some(m=>m.id!==id)))
         return reply({error:'duplicate_names',records:matches},409);
       if(url.searchParams.get('checksum')!==previous.m.checksum)return reply({error:'record_changed'},409);
       if(same(previous))return reply({error:'identical',records:[previous.m]},409);
     }
     if(waypointId && records.some(m=>m.id!==id && m.waypointId===waypointId))
       return reply({error:'duplicate_id'},409);
-    const recordId=id||crypto.randomUUID();
+    const recordId=id||trackId||crypto.randomUUID();
     const metadata = {id:recordId,type,name,format:adapter.format,version:track?.version??adapter.version,createdAt:new Date().toISOString(),size:bytes.byteLength,checksum:await digest(bytes),...(waypointId?{waypointId}:{})};
     if(track?.version===3){
       const projection=pointProjection(new TextDecoder('utf-8',{fatal:true}).decode(bytes));

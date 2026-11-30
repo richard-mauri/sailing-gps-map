@@ -89,18 +89,18 @@ test("post-stop review offers explicit local/cloud choices, never saves on cance
   const pane={open:false},container={textContent:""},elements={"track-saved-select":select,"info-section-recording":pane};
   const ctx={
     readTrackDiagnostics:r=>r.diagnostics||null,savedTrackMetrics:p=>p.length?{}:null,formatTrackSummary:()=>"0.00 mi · 0s",
-    canUseSavedRecords:()=>token,readOnlineTracks:()=>({records:[record]}),trackOnlineAdapter:()=>({}),
+    trackKey:t=>t.id||t.name,navigator:{onLine:true},canUseSavedRecords:()=>token,readOnlineTracks:()=>({records:[record]}),trackOnlineAdapter:()=>({}),
     saveNavigationOnline:async(_,r,_local,_direct,include)=>{assert.equal(r,record);chosen=include;saveCalls++;},reopenNavigationInfo:()=>reopens++,
     Event:class{},document:{getElementById:id=>elements[id]??(elements[id]={textContent:""})},
     Swal:{getHtmlContainer:()=>({querySelector:()=>container})},
     TrackingDiagnostics:{summary:()=>"0 diagnostic events",createHistory:()=>h=>{rendered=h;}},
-    gpsDialog:async o=>{options=o;o.didOpen();elements['track-review-include'].checked=includeChoice;return {isConfirmed:confirmed,value:o.preConfirm?.()};}
+    gpsDialog:async o=>{options=o;o.didOpen();elements['track-review-include'].checked=includeChoice;return {isConfirmed:confirmed,value:confirmed?o.preConfirm?.():undefined};}
   };
   vm.runInNewContext(app.slice(start,end)+";globalThis.review=showTrackDiagnostics;",ctx);
   await ctx.review(record,{stopped:true,loaded:true});assert.equal(options.confirmButtonText,"Keep Loaded");
   assert.equal(saveCalls,0);assert.equal(select.value,record.name);assert.equal(changed,1);assert.equal(rendered.version,1);
   token=true;await ctx.review(record,{stopped:true,loaded:true});assert.equal(options.confirmButtonText,"Save Online");
-  assert.equal(options.cancelButtonText,"Keep Loaded");assert.equal(saveCalls,0);
+  assert.equal(options.denyButtonText,"Keep Loaded");assert.equal(saveCalls,0);
   confirmed=true;includeChoice=true;await ctx.review(record,{stopped:true,loaded:true});assert.equal(saveCalls,1);assert.equal(chosen,true);
   includeChoice=false;await ctx.review(record,{stopped:true,loaded:true});assert.equal(saveCalls,2);assert.equal(chosen,false);
   confirmed=false;await ctx.review({name:"Recovered recording",points,diagnostics:null},{recovery:true});
