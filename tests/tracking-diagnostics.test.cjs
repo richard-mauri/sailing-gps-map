@@ -112,19 +112,21 @@ test("post-stop review offers explicit local/cloud choices, never saves on cance
 test("Inspect returns from Tracking Diagnostics with the unsaved name",async()=>{
   const fs=require("node:fs"),vm=require("node:vm");
   const app=fs.readFileSync("assets/js/app.js","utf8");
-  const field={value:""},details={append(){}},record={id:"track-id",name:"Original",points:[[38,-121,1000]]};
+  const field={value:""},notes={value:""},details={append(){}},record={id:"track-id",name:"Original",notes:"First note",points:[[38,-121,1000]]};
   let opened=0,shown=0,saved=0;
   const context={
-    document:{getElementById:id=>id==="inspect-track-name"?field:details,createElement:()=>({})},
-    savedTrackMetrics:()=>null,trackKey:track=>track.id,
+    document:{getElementById:id=>id==="inspect-track-name"?field:id==="inspect-track-notes"?notes:details,createElement:()=>({})},
+    savedTrackMetrics:()=>null,trackKey:track=>track.id,NavigationLibrary:require("../assets/js/navigation-library.js"),
     async gpsDialog(options){
       options.didOpen();
       assert.equal(options.denyButtonText,"Tracking Diagnostics");
       if(++opened===1){
         field.value="  New name  ";
+        notes.value="One\nTwo";
         return {isDenied:true,value:options.preDeny()};
       }
       assert.equal(field.value,"  New name  ");
+      assert.equal(notes.value,"One\nTwo");
       assert.equal(saved,0);
       return {isConfirmed:true,value:await options.preConfirm()};
     },
@@ -137,10 +139,11 @@ test("Inspect returns from Tracking Diagnostics with the unsaved name",async()=>
   };
   vm.runInNewContext(app.slice(app.indexOf("async function inspectTrack("),app.indexOf("function validLoadedTrack("))+
     ";globalThis.inspect=inspectTrack;",context);
-  assert.equal(await context.inspect(record,name=>{
+  assert.equal(await context.inspect(record,({name,notes})=>{
     assert.equal(name,"New name");
+    assert.equal(notes,"One\nTwo");
     saved++;
-    return {...record,name};
+    return {...record,name,notes};
   }),record.id);
   assert.equal(shown,1);
   assert.equal(saved,1);

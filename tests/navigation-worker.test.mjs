@@ -504,3 +504,49 @@ test("track IDs allow repeated names and rename preserves the selected record an
   assert.equal((await rename()).status,409);
   assert.equal(writes.length,3);
 });
+
+
+test("track notes round trip, reject stale edits and survive an older client's replacement",async()=>{
+  const {env}=setup();
+  const base="/navigation/v1/tracks";
+  const modern="?diagnostics=1&notes=1";
+  const id="09123456-1234-4234-8234-123456789abc";
+  const codec=(await import("../assets/js/navigation-library.js")).default.trackCodec;
+  const points=[[38,-121,1000],[39,-121,2000]];
+  const history={version:1,omitted:0,events:[]};
+  env.NAVIGATION_ENABLE_TRACK_DIAGNOSTICS="1";
+  const body=await codec.encodeWithDiagnostics({name:"Delta",points},history);
+  const listing=async(query=modern)=>(await post(env,{path:base+query,method:"GET"})).json();
+  const created=await post(env,{path:base+modern+"&trackId="+id,
+    body:JSON.stringify({...JSON.parse(body),notes:"Wind from west\nEasy landing"})});
+  assert.equal(created.status,201);
+  const original=await created.json();
+  assert.equal(original.notes,"Wind from west\nEasy landing");
+  assert.equal((await listing()).trackNotes,true);
+  assert.equal((await listing()).records[0].notes,original.notes);
+  assert.equal((await listing("?diagnostics=1")).records[0].notes,undefined);
+  const get=revision=>post(env,{path:base+"/"+id+modern+"&notesRevision="+revision,method:"GET"});
+  assert.equal(await (await get(original.notesRevision)).text(),body);
+  const edit=(record,notes,auth=token)=>post(env,{
+    path:base+"/"+id+modern+"&rename=1&checksum="+record.checksum+"&notesRevision="+(record.notesRevision||"none"),
+    method:"PUT",body:JSON.stringify({name:record.name,notes}),auth
+  });
+  assert.equal((await edit(original,"Private",other)).status,404);
+  assert.equal((await edit(original,"x".repeat(301))).status,400);
+  const noted=await (await edit(original,"Abbreviated")).json();
+  assert.equal(noted.notes,"Abbreviated");
+  assert.equal(noted.checksum,original.checksum);
+  assert.equal((await edit(original,"Stale")).status,409);
+  assert.equal((await get(original.notesRevision)).status,409);
+  const differentBody=await codec.encodeWithDiagnostics({name:"Delta",points:[...points,[40,-121,3000]]},history);
+  const older=await post(env,{path:base+"/"+id+"?diagnostics=1&trackId="+id+"&checksum="+noted.checksum,method:"PUT",body:differentBody});
+  assert.equal(older.status,200);
+  const latest=(await listing()).records[0];
+  assert.equal(latest.notes,"Abbreviated");
+  const cleared=await edit(latest,"");
+  assert.equal(cleared.status,200);
+  assert.equal((await cleared.json()).notes,undefined);
+  const through=(await codec.decodeWithDiagnostics(await (await get("none")).text())).record;
+  assert.equal(through.points.length,3);
+  assert.deepEqual(through.diagnostics,history);
+});

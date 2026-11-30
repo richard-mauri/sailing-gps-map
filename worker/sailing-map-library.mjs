@@ -61,6 +61,7 @@ function createTrackCodec(){
   const encoding="e7-delta-varint+gzip+base64",scale=10000000,maxPoints=5000,maxTime=8640000000000000,maxWire=2000000,maxDecoded=maxPoints*18;
   const exact=(v,keys)=>!!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
   const nameOK=n=>typeof n==="string"&&!!n.trim()&&n.length<=60&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(n);
+  const notesOK=n=>typeof n==="string"&&n.length<=300&&new TextEncoder().encode(JSON.stringify(n)).byteLength<=386&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(n);
   const valid=r=>exact(r,["name","points"])&&nameOK(r.name)&&Array.isArray(r.points)&&r.points.length>0&&r.points.length<=maxPoints&&r.points.every((p,i)=>Array.isArray(p)&&p.length===3&&Number.isFinite(p[0])&&Math.abs(p[0])<=90&&Number.isFinite(p[1])&&Math.abs(p[1])<=180&&Number.isSafeInteger(p[2])&&p[2]>0&&p[2]<=maxTime&&(!i||p[2]>=r.points[i-1][2]));
   const scaled=n=>Math.round(n*scale)||0;
   const quantize=r=>({name:r.name,points:r.points.map(([lat,lon,t])=>[scaled(lat)/scale,scaled(lon)/scale,t])});
@@ -220,7 +221,7 @@ function createTrackCodec(){
       return {version:3,record:pointRecord,diagnosticsUnavailable:true};
     }
   }
-  return {encoding,encode,decode,valid,quantize,same,encodeWithDiagnostics,decodeWithDiagnostics};
+  return {encoding,encode,decode,valid,notesOK,quantize,same,encodeWithDiagnostics,decodeWithDiagnostics};
 }
 // END shared track-v2 codec
 const trackCodec=createTrackCodec();
@@ -331,6 +332,8 @@ function verifyMetadata(m,type,id){
   if(typeof m.name!=='string' || !m.name.trim() ||
      !/^[0-9a-f]{64}$/.test(m.checksum) || !Number.isSafeInteger(m.size) ||
      typeof m.createdAt!=='string' || m.size<1 || m.size>adapters[type].limit ||
+     (type==='tracks'&&(m.notes!==undefined||m.notesRevision!==undefined)&&
+       (!m.notes||!trackCodec.notesOK(m.notes)||!(/^[0-9a-f]{64}$/).test(m.notesRevision))) ||
      (type==='waypoints' && !validId(m.waypointId)))
     throw new StoredRecordError('invalid_record_metadata');
 }
@@ -354,7 +357,11 @@ function pointProjection(text){
   const d=JSON.parse(text);
   return encoder.encode(JSON.stringify({format:"track",version:2,track:d.track}));
 }
-function publicMetadata(m,extended){
+function publicMetadata(m,extended,withNotes=false){
+  if(!withNotes&&m.type==='tracks'){
+    const {notes,notesRevision,...legacy}=m;
+    m=legacy;
+  }
   if(m.version!==3||extended)return m;
   const {pointSize,pointChecksum,...legacy}=m;
   return {...legacy,version:2,size:pointSize,checksum:pointChecksum};
@@ -368,6 +375,7 @@ async function verifiedRecord(kv,key,adapter,type,id){
   let track=null,projection=null;
   try{
     if(type==='tracks'){
+      if(m.notes&&await digest(encoder.encode(m.notes))!==m.notesRevision)throw Error('Invalid track notes');
       const text=new TextDecoder("utf-8",{fatal:true}).decode(value);
       track=await trackCodec.decodeWithDiagnostics(text);
       if(track.version===3){
@@ -431,6 +439,18 @@ async function navigation(request, env, url) {
   } catch { return reply({error:'Export unavailable'},503); }
   if (!user) return reply({error:'Unauthorized'},401);
   const extended=type==='tracks'&&url.searchParams.getAll('diagnostics').length===1&&url.searchParams.get('diagnostics')==='1';
+  const withNotes=extended&&url.searchParams.get('notes')==='1';
+  const expectedNotes=url.searchParams.get('notesRevision');
+  const notesMatch=m=>expectedNotes===(m.notesRevision||'none');
+  const applyNotes=async(metadata,notes)=>{
+    if(notes){
+      metadata.notes=notes;
+      metadata.notesRevision=await digest(encoder.encode(notes));
+    }else{
+      delete metadata.notes;
+      delete metadata.notesRevision;
+    }
+  };
   const diagnosticsEnabled=env.NAVIGATION_ENABLE_TRACK_DIAGNOSTICS==='1';
   const kv=env.NAVIGATION_DATA, prefix='navigation/v1/users/'+user+'/'+type+'/';
   const key=id?prefix+id:null;
@@ -441,9 +461,10 @@ async function navigation(request, env, url) {
     return reply({error:'Invalid track ID'},400);
   if(request.method==='GET'){
     try{
-      if(!id)return reply({records:(await ownedRecords(kv,prefix,type)).map(m=>publicMetadata(m,extended)),...(extended?{trackDiagnostics:diagnosticsEnabled,trackIdentity:true}:{})},200);
+      if(!id)return reply({records:(await ownedRecords(kv,prefix,type)).map(m=>publicMetadata(m,extended,withNotes)),...(extended?{trackDiagnostics:diagnosticsEnabled,trackIdentity:true,trackNotes:true}:{})},200);
       const record=await verifiedRecord(kv,key,adapter,type,id);
       if(!record)return reply({error:'Not found'},404);
+      if(withNotes&&!notesMatch(record.m))return reply({error:'record_changed'},409);
       headers.set('Content-Type',adapter.contentType);
       return new Response(record.m.version===3&&!extended?record.projection:record.value,{status:200,headers});
     }catch(error){return error instanceof StoredRecordError?reply({error:error.code},409):reply({error:'Storage read failed'},502);}
@@ -460,7 +481,7 @@ async function navigation(request, env, url) {
   }
   if ((request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase() !== adapter.contentType)
     return reply({error:'Unsupported media type'},415);
-  let bytes, name, track=null;
+  let bytes, name, track=null, notes='', previousMetadata=null;
   try {
     bytes = await readBounded(request,adapter.limit);
     if (bytes === null) return reply({error:'File too large'},413);
@@ -469,21 +490,24 @@ async function navigation(request, env, url) {
     try{
       const previous=await verifiedRecord(kv,key,adapter,type,id);
       if(!previous)return reply({error:'Not found'},404);
-      if(!extended||url.searchParams.get('checksum')!==previous.m.checksum)
+      if(!extended||url.searchParams.get('checksum')!==previous.m.checksum||(withNotes&&!notesMatch(previous.m)))
         return reply({error:'record_changed'},409);
       let payload;
       try{payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}
       catch{return reply({error:'Invalid payload'},400);}
       const previousText=new TextDecoder().decode(previous.value);
       const envelope=JSON.parse(previousText);
-      if(!payload||Object.keys(payload).length!==1||!Object.hasOwn(payload,"name"))return reply({error:"Invalid payload"},400);
+      if(!payload||Object.keys(payload).length!==(withNotes?2:1)||!Object.hasOwn(payload,"name")||
+         (withNotes&&!trackCodec.notesOK(payload.notes)))return reply({error:"Invalid payload"},400);
+      const notes=withNotes?payload.notes:previous.m.notes||'';
       const name=typeof payload?.name==='string'?payload.name.trim():'';
       envelope.track.name=name;
       const text=JSON.stringify(envelope),updated=encoder.encode(text);
       try{await trackCodec.decodeWithDiagnostics(text,{strict:true});}
       catch{return reply({error:'Invalid payload'},400);}
-      if(name===previous.m.name)return reply(previous.m,200);
+      if(name===previous.m.name&&notes===(previous.m.notes||''))return reply(publicMetadata(previous.m,extended,withNotes),200);
       const metadata={...previous.m,name,size:updated.byteLength,checksum:await digest(updated)};
+      await applyNotes(metadata,notes);
       if(metadata.version===3){
         const projection=pointProjection(text);
         metadata.pointSize=projection.byteLength;
@@ -491,13 +515,21 @@ async function navigation(request, env, url) {
       }
       if(encoder.encode(JSON.stringify(metadata)).byteLength>1024)return reply({error:'Metadata too large'},400);
       await kv.put(key,updated.buffer,{metadata});
-      return reply(metadata,200);
+      return reply(publicMetadata(metadata,extended,withNotes),200);
     }catch(error){return error instanceof StoredRecordError?reply({error:error.code},409):reply({error:'Storage write failed'},502);}
   }
   try {
     if(type==='tracks'){
-      const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
-      if(JSON.parse(text).version===3&&(!extended||!diagnosticsEnabled))return reply({error:'diagnostic_writes_disabled'},409);
+      let text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+      const envelope=JSON.parse(text);
+      if(withNotes){
+        if(!trackCodec.notesOK(envelope.notes))return reply({error:'Invalid track notes'},400);
+        notes=envelope.notes;
+        delete envelope.notes;
+        text=JSON.stringify(envelope);
+        bytes=encoder.encode(text);
+      }
+      if(envelope.version===3&&(!extended||!diagnosticsEnabled))return reply({error:'diagnostic_writes_disabled'},409);
       track=await trackCodec.decodeWithDiagnostics(text,{strict:true});name=track.record.name.trim();
     }
     else name = adapter.validate(bytes);
@@ -505,7 +537,8 @@ async function navigation(request, env, url) {
   try {
     const records=await ownedRecords(kv,prefix,type);
     const same=existing=>type==='tracks'?(!existing.track.diagnosticsUnavailable&&trackCodec.same(existing.track.record,track.record)&&
-      JSON.stringify(existing.track.record.diagnostics||null)===JSON.stringify(track.record.diagnostics||null)):adapter.same(existing.value,bytes);
+      JSON.stringify(existing.track.record.diagnostics||null)===JSON.stringify(track.record.diagnostics||null)&&
+      (!withNotes||(existing.m.notes||'')===notes)):adapter.same(existing.value,bytes);
     const waypointId=type==='waypoints'?parseNativeJson(bytes,type).id:null;
     const matches=records.filter(m=>normalizedName(m.name)===normalizedName(name));
     if(request.method==='POST'&&trackId){
@@ -524,19 +557,23 @@ async function navigation(request, env, url) {
       if(!trackId&&(normalizedName(previous.m.name)!==normalizedName(name) || matches.some(m=>m.id!==id)))
         return reply({error:'duplicate_names',records:matches},409);
       if(url.searchParams.get('checksum')!==previous.m.checksum)return reply({error:'record_changed'},409);
-      if(same(previous))return reply({error:'identical',records:[previous.m]},409);
+      if(withNotes&&!notesMatch(previous.m))return reply({error:'record_changed'},409);
+      previousMetadata=previous.m;
+      if(!withNotes)notes=previous.m.notes||'';
+      if(same(previous))return reply({error:'identical',records:[publicMetadata(previous.m,extended,withNotes)]},409);
     }
     if(waypointId && records.some(m=>m.id!==id && m.waypointId===waypointId))
       return reply({error:'duplicate_id'},409);
     const recordId=id||trackId||crypto.randomUUID();
-    const metadata = {id:recordId,type,name,format:adapter.format,version:track?.version??adapter.version,createdAt:new Date().toISOString(),size:bytes.byteLength,checksum:await digest(bytes),...(waypointId?{waypointId}:{})};
+    const metadata = {id:recordId,type,name,format:adapter.format,version:track?.version??adapter.version,createdAt:(type==='tracks'?previousMetadata?.createdAt:undefined)??new Date().toISOString(),size:bytes.byteLength,checksum:await digest(bytes),...(waypointId?{waypointId}:{})};
+    if(type==='tracks')await applyNotes(metadata,notes);
     if(track?.version===3){
       const projection=pointProjection(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
       metadata.pointSize=projection.byteLength;metadata.pointChecksum=await digest(projection);
     }
     if (encoder.encode(JSON.stringify(metadata)).byteLength > 1024) return reply({error:'Metadata too large'},400);
     await kv.put(prefix+recordId,bytes.buffer,{metadata});
-    return reply(metadata,request.method==='PUT'?200:201);
+    return reply(publicMetadata(metadata,extended,withNotes),request.method==='PUT'?200:201);
   } catch(error) { return error instanceof StoredRecordError?reply({error:error.code},409):reply({error:'Storage write failed'},502); }
 }
 

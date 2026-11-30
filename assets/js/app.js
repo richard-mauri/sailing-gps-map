@@ -88,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.4.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.30.26.4"
+  build: "11.30.26.5"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -516,30 +516,38 @@ function trackPickerLabel(track,tracks) {
   return track.name+" — "+track.id.slice(0,length);
 }
 
-function renameLoadedTrack(record,name) {
+function renameLoadedTrack(record,name,notes=record.notes||'') {
   const records=readSavedTracksForLoad();
   const index=records?.findIndex(item=>trackKey(item)===trackKey(record)&&JSON.stringify(item)===JSON.stringify(record));
   if(index===undefined||index<0)throw Error("Loaded track changed. Select it again.");
   if(!validOnlineTrack({...record,name}))throw Error("Enter a valid track name.");
+  if(notes&&!globalThis.NavigationLibrary.trackCodec.notesOK(notes))throw Error('Enter valid track notes within the size limit.');
   const updated={...record,id:record.id||globalThis.crypto.randomUUID(),name};
+  if(notes)updated.notes=notes;
+  else delete updated.notes;
   records[index]=updated;
   localStorage.setItem(SAVED_TRACKS_KEY,JSON.stringify(records));
   if(displayedSavedTrackName===trackKey(record))displayedSavedTrackName=updated.id;
   return updated;
 }
 
-async function inspectTrack(record,rename) {
+async function inspectTrack(record,saveChanges,{notesEditable=true}={}) {
   const metrics=savedTrackMetrics(record.points);
-  let draftName=record.name;
+  let draft={name:record.name,notes:record.notes||''};
+  const readDraft=()=>({name:document.getElementById('inspect-track-name').value,notes:document.getElementById('inspect-track-notes').value});
   while(true){
     const result=await gpsDialog({
       title:"Inspect / Edit track",
-      html:'<label class="save-view-name-label" for="inspect-track-name">Name</label><input id="inspect-track-name" class="swal2-input save-view-name" maxlength="60"><dl id="inspect-track-details"></dl>',
-      showCancelButton:true,showDenyButton:true,denyButtonText:"Tracking Diagnostics",confirmButtonText:"Save name",focusConfirm:false,showLoaderOnConfirm:true,
+      html:'<label class="save-view-name-label" for="inspect-track-name">Name</label><input id="inspect-track-name" class="swal2-input save-view-name" maxlength="60"><label class="save-view-name-label" for="inspect-track-notes">Notes</label><textarea id="inspect-track-notes" class="swal2-textarea save-view-name" rows="3" maxlength="300"></textarea><dl id="inspect-track-details"></dl>',
+      showCancelButton:true,showDenyButton:true,denyButtonText:"Tracking Diagnostics",confirmButtonText:"Save changes",focusConfirm:false,showLoaderOnConfirm:true,
       allowOutsideClick:()=>!Swal.isLoading(),allowEscapeKey:()=>!Swal.isLoading(),
-      preDeny:()=>document.getElementById("inspect-track-name").value,
+      preDeny:readDraft,
       didOpen:()=>{
-        document.getElementById("inspect-track-name").value=draftName;
+        document.getElementById("inspect-track-name").value=draft.name;
+        const notesField=document.getElementById("inspect-track-notes");
+        notesField.value=draft.notes;
+        notesField.readOnly=!notesEditable;
+        if(!notesEditable)notesField.placeholder="Online notes require an updated Worker";
         const details=document.getElementById("inspect-track-details");
         for(const [label,value] of [
           ["Track ID",record.id||"Assigned on first edit or save"],
@@ -553,13 +561,19 @@ async function inspectTrack(record,rename) {
         }
       },
       preConfirm:async()=>{
-        const name=document.getElementById("inspect-track-name").value.trim();
-        try{return name===record.name&&record.id?record:await rename(name);}
-        catch(error){Swal.showValidationMessage(error.message);return false;}
+        const changes=readDraft();
+        changes.name=changes.name.trim();
+        if(changes.notes&&!globalThis.NavigationLibrary.trackCodec.notesOK(changes.notes)){
+          Swal.showValidationMessage("Shorten the notes or remove unsupported characters.");
+          return false;
+        }
+        try{
+          return changes.name===record.name&&changes.notes===(record.notes||'')&&record.id?record:await saveChanges(changes);
+        }catch(error){Swal.showValidationMessage(error.message);return false;}
       }
     });
     if(!result.isDenied)return trackKey(result.isConfirmed?result.value:record);
-    draftName=result.value;
+    draft=result.value;
     await showTrackDiagnostics(record,{backToInspect:true});
   }
 }
@@ -678,8 +692,9 @@ function selectedTrackSummary(name) {
 // Native, versioned single-track transport; no conversion of GPS fixes.
 function validOnlineTrack(record) {
   return !!record && typeof record === "object" && !Array.isArray(record) &&
-    Object.keys(record).every(k=>["id","name","points","diagnostics"].includes(k)) && (record.id === undefined || trackIdValid(record.id)) && typeof record.name === "string" &&
+    Object.keys(record).every(k=>["id","name","points","diagnostics","notes"].includes(k)) && (record.id === undefined || trackIdValid(record.id)) && typeof record.name === "string" &&
     !!record.name.trim() && record.name.length <= 60 &&
+    (record.notes===undefined||globalThis.NavigationLibrary.trackCodec.notesOK(record.notes)) &&
     !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(record.name) &&
     Array.isArray(record.points) && record.points.length > 0 && record.points.length <= TRACK_POINT_LIMIT &&
     record.points.every((p,i) => trackPointValid(p) && Number.isSafeInteger(p[2]) &&
@@ -690,9 +705,10 @@ async function savedTrackToJson(record,includeDiagnostics=false) {
   const codec=globalThis.NavigationLibrary.trackCodec,points={name:record.name,points:record.points};
   return includeDiagnostics?codec.encodeWithDiagnostics(points,readTrackDiagnostics(record)):codec.encode(points);
 }
-async function parseSavedTrackJson(text) {
+async function parseSavedTrackJson(text,metadata) {
   const decoded=await globalThis.NavigationLibrary.trackCodec.decodeWithDiagnostics(text);
-  return decoded.diagnosticsUnavailable?{...decoded.record,diagnosticsUnavailable:true}:decoded.record;
+  return {...decoded.record,...(metadata?.notes?{notes:metadata.notes}:{}),
+    ...(decoded.diagnosticsUnavailable?{diagnosticsUnavailable:true}:{})};
 }
 
 function isSavedTrackDisplayed(name) {
@@ -2517,9 +2533,9 @@ function readOnlineTracks(){
 function trackOnlineAdapter(){
   return {type:"tracks",label:"track",plural:"Saved tracks",section:"tracks",limit:SAVED_TRACK_LIMIT,read:readOnlineTracks,
     serialize:savedTrackToJson,parse:parseSavedTrackJson,
-    sameSaved:(local,remote,meta,include=false)=>!remote.diagnosticsUnavailable&&globalThis.NavigationLibrary.trackCodec.same({...meta.version>=2?globalThis.NavigationLibrary.trackCodec.quantize(local):local,name:remote.name},remote)&&JSON.stringify(include?globalThis.TrackingDiagnostics?.validateLocal(local.diagnostics)||null:null)===JSON.stringify(globalThis.TrackingDiagnostics?.validateLocal(remote.diagnostics)||null),
-    equal:(a,b)=>!a.diagnosticsUnavailable&&!b.diagnosticsUnavailable&&sameTrack(a,b)&&JSON.stringify(a.points)===JSON.stringify(b.points)&&JSON.stringify(globalThis.TrackingDiagnostics?.validateLocal(a.diagnostics)||null)===JSON.stringify(globalThis.TrackingDiagnostics?.validateLocal(b.diagnostics)||null),
-    canRestoreHistory:(a,b)=>sameTrack(a,b)&&JSON.stringify(a.points)===JSON.stringify(b.points)&&!globalThis.TrackingDiagnostics?.validateLocal(a.diagnostics)&&!!globalThis.TrackingDiagnostics?.validateLocal(b.diagnostics),
+    sameSaved:(local,remote,meta,include=false)=>!remote.diagnosticsUnavailable&&(local.notes||'')===(remote.notes||'')&&globalThis.NavigationLibrary.trackCodec.same({...meta.version>=2?globalThis.NavigationLibrary.trackCodec.quantize(local):local,name:remote.name},remote)&&JSON.stringify(include?globalThis.TrackingDiagnostics?.validateLocal(local.diagnostics)||null:null)===JSON.stringify(globalThis.TrackingDiagnostics?.validateLocal(remote.diagnostics)||null),
+    equal:(a,b)=>!a.diagnosticsUnavailable&&!b.diagnosticsUnavailable&&sameTrack(a,b)&&(a.notes||'')===(b.notes||'')&&JSON.stringify(a.points)===JSON.stringify(b.points)&&JSON.stringify(globalThis.TrackingDiagnostics?.validateLocal(a.diagnostics)||null)===JSON.stringify(globalThis.TrackingDiagnostics?.validateLocal(b.diagnostics)||null),
+    canRestoreHistory:(a,b)=>sameTrack(a,b)&&(a.notes||'')===(b.notes||'')&&JSON.stringify(a.points)===JSON.stringify(b.points)&&!globalThis.TrackingDiagnostics?.validateLocal(a.diagnostics)&&!!globalThis.TrackingDiagnostics?.validateLocal(b.diagnostics),
     conflict:(a,b)=>sameTrack(a,b),
     import(record,before){
       const latest=readOnlineTracks();if(!latest.ok||latest.raw!==before.raw||!navigationOnlineLocalStatus(this,record,latest).canImport)return false;
@@ -2540,7 +2556,7 @@ async function findOnlineDeletionMatch(online,adapter,record){
   if(!online?.hasToken()||online.isPending())return null;
   const candidates=(await online.listRecords(adapter.type)).filter(r=>(adapter.type==="tracks" ? record.id===r.id : navigationNameKey(r.name)===navigationNameKey(record.name)));
   if(candidates.length!==1)return null;
-  const remote=await adapter.parse(await online.getRecord(adapter.type,candidates[0]));
+  const remote=await adapter.parse(await online.getRecord(adapter.type,candidates[0]),candidates[0]);
   if(adapter.type==="tracks")remote.id=candidates[0].id;
   return adapter.equal(record,remote)?candidates[0]:null;
 }
@@ -2593,6 +2609,7 @@ async function saveNavigationOnline(adapter,record,savedLocally=false,directNewS
     const matches=await onlineProgress("Checking "+adapter.plural.toLowerCase()+"…",()=>online.listRecords(adapter.type));
     if(adapter.type==="tracks"){
       if(!online.trackIdentityAvailable())throw Error("Track saving requires a compatible online storage service. Your loaded track is retained.");
+      if(record.notes&&!online.trackNotesAvailable?.())throw Error('Online notes require an updated Worker. Your loaded track is retained.');
       if(!record.id){record=renameLoadedTrack(record,record.name);before=adapter.read();}
       const history=readTrackDiagnostics(record);
       if(includeDiagnostics===undefined&&history){
@@ -2602,12 +2619,13 @@ async function saveNavigationOnline(adapter,record,savedLocally=false,directNewS
       }
       if(includeDiagnostics&&(!history||!online.trackDiagnosticsAvailable()))throw Error("Online diagnostic saving is not available. Your local history is retained; save points only explicitly or update the Worker.");
     }
-    const payload=await (adapter.type==="tracks"?onlineProgress("Preparing track…",()=>adapter.serialize(record,includeDiagnostics===true)):adapter.serialize(record));if(!payload)throw Error("Cannot prepare record for saving.");
+    let payload=await (adapter.type==="tracks"?onlineProgress("Preparing track…",()=>adapter.serialize(record,includeDiagnostics===true)):adapter.serialize(record));if(!payload)throw Error("Cannot prepare record for saving.");
+    if(adapter.type==="tracks"&&online.trackNotesAvailable?.())payload=JSON.stringify({...JSON.parse(payload),notes:record.notes||""});
     const candidates=matches.filter(r=>adapter.type==="tracks"?record.id===r.id:navigationNameKey(r.name)===navigationNameKey(record.name));
     let action="export",label="Available to save",target=null;
     if(candidates.length>1){action=null;label="Multiple saved records match this track or name";}
     else if(candidates.length===1){
-      target=candidates[0];const existing=await onlineProgress("Checking record…",async()=>adapter.parse(await online.getRecord(adapter.type,target)));
+      target=candidates[0];const existing=await onlineProgress("Checking record…",async()=>adapter.parse(await online.getRecord(adapter.type,target),target));
       if(adapter.sameSaved?adapter.sameSaved(record,existing,target,includeDiagnostics===true):adapter.equal(record,existing)){action=null;label="Already saved";}
       else{action="replace";label=adapter.type==="tracks"&&target.version===3&&!includeDiagnostics?"Replace saved track with points only? This removes its saved diagnostic history.":"A saved copy exists. Update it?";}
     }
@@ -2620,7 +2638,7 @@ async function saveNavigationOnline(adapter,record,savedLocally=false,directNewS
       let details="";
       if(adapter.type==="tracks"){
         const submitted=JSON.parse(payload);
-        if(acknowledged.version!==submitted.version||acknowledged.id!==record.id)throw Error("Save acknowledged with unexpected track details. Check Saved Tracks before retrying.");
+        if(acknowledged.version!==submitted.version||acknowledged.id!==record.id||(acknowledged.notes||'')!==(record.notes||''))throw Error("Save acknowledged with unexpected track details. Check Saved Tracks before retrying.");
         rememberTrackSave(record,acknowledged,includeDiagnostics===true);
         details=acknowledged.version===3?" — "+submitted.diagnostics.eventCount+" diagnostic events.":" — Points only.";
       }
@@ -2682,10 +2700,10 @@ async function operateSavedTrack(selected,action){
     if(!canUseSavedRecords()||navigator.onLine===false)throw Error("Connect and set an access token in Settings.");
     if(!["load","load-show","delete","inspect"].includes(action))return;
     if(action==="load-show"&&trackState!=="idle")throw Error("Stop recording or resolve the stopped draft before showing a track.");
-    const record=await onlineProgress("Checking saved track…",async()=>({...await adapter.parse(await online.getRecord("tracks",selected)),id:selected.id}));
+    const record=await onlineProgress("Checking saved track…",async()=>({...await adapter.parse(await online.getRecord("tracks",selected),selected),id:selected.id}));
     const snapshot=adapter.read();
     if(action==="inspect"){
-      await inspectTrack(record, name=>online.renameTrack(selected,name));
+      await inspectTrack(record,changes=>online.editTrack(selected,changes),{notesEditable:!!online.trackNotesAvailable()});
       return;
     }
     if(action==="delete"){
@@ -2707,7 +2725,15 @@ async function operateSavedTrack(selected,action){
     if(action==="load-show"&&trackState!=="idle")throw Error("Stop recording or resolve the stopped draft before showing a track.");
     const match=matchingLoadedTrack(adapter,record,selected,snapshot);
     const status=navigationOnlineLocalStatus(adapter,record,snapshot);
+    const local=snapshot.records.find(item=>item.id===record.id);
+    const notesChanged=local&&(local.notes||'')!==(record.notes||'')&&
+      adapter.sameSaved(local,{...record,notes:local.notes},selected,!!readTrackDiagnostics(local));
     if(match)preferredName=trackKey(match);
+    else if(notesChanged){
+      const choice=await gpsDialog({title:"Replace loaded notes?",text:record.name,showCancelButton:true,confirmButtonText:"Replace"});
+      if(!choice.isConfirmed)return;
+      preferredName=trackKey(renameLoadedTrack(local,local.name,record.notes||''));
+    }
     else if(status.canImport&&adapter.import(record,snapshot)){
       preferredName=trackKey(record);
       if(!preferredName)throw Error("Loaded track could not be selected.");
@@ -2797,7 +2823,7 @@ function bindSavedTrackManagement(redrawTrack){
           if(!active(id))return;
           const named=listed.filter(r=>local.id===r.id);
           let remote=null;
-          if(named.length===1)try{remote=await adapter.parse(await online.getRecord("tracks",named[0]));}catch(_){}
+          if(named.length===1)try{remote=await adapter.parse(await online.getRecord("tracks",named[0]),named[0]);}catch(_){}
           if(!active(id))return;
           statuses.set(trackKey(local),{snapshot:JSON.stringify(local),remoteId:named.length===1?named[0].id:null,label:trackOnlineStatus(adapter,local,listed,remote)});
         }
@@ -3246,14 +3272,14 @@ function showInfo(preferredTrackName) {
                 <dl>
                   <div><dt>Saved:</dt> <dd>Matching online copy verified.</dd></div>
                   <div><dt>Not saved:</dt> <dd>No matching track ID in the online list.</dd></div>
-                  <div><dt>Changed:</dt> <dd>Points or diagnostic history differ.</dd></div>
+                  <div><dt>Changed:</dt> <dd>Points, notes or diagnostic history differ.</dd></div>
                   <div><dt>Unknown:</dt> <dd>Unable to verify.</dd></div>
                 </dl>
                 <h3>Saved Tracks — Status</h3>
                 <dl>
                   <div><dt>Loaded:</dt> <dd>Matching browser copy verified.</dd></div>
                   <div><dt>Not loaded:</dt> <dd>No matching track ID in browser storage.</dd></div>
-                  <div><dt>Changed:</dt> <dd>Points or diagnostic history differ.</dd></div>
+                  <div><dt>Changed:</dt> <dd>Points, notes or diagnostic history differ.</dd></div>
                   <div><dt>Unknown:</dt> <dd>Unable to verify.</dd></div>
                 </dl>
                 <h3>Actions</h3>
@@ -3454,7 +3480,7 @@ function showInfo(preferredTrackName) {
       bindAction(document.getElementById("track-export-online"),()=>{const r=readOnlineTracks().records.find(t=>trackKey(t)===savedSelect.value);if(r&&savedSelect.savedStatus()!=="Saved"&&canUseSavedRecords()&&navigator.onLine!==false)saveNavigationOnline(trackOnlineAdapter(),r);});
       bindAction(document.getElementById("track-inspect"),async()=>{
         const r=readSavedTracks().find(t=>trackKey(t)===savedSelect.value);
-        if(r)reopenNavigationInfo(trackOnlineAdapter(),await inspectTrack(r,name=>renameLoadedTrack(r,name)));
+        if(r)reopenNavigationInfo(trackOnlineAdapter(),await inspectTrack(r,({name,notes})=>renameLoadedTrack(r,name,notes)));
       });
       bindAction(historyOpen,()=>{const r=readSavedTracks().find(t=>trackKey(t)===savedSelect.value);if(r)showTrackDiagnostics(r);});
       recoveryHistory.addEventListener("click",()=>{if(trackState==="stopped")showTrackDiagnostics({name:"Recovered recording",points:trackPoints,diagnostics:draftTrackingHistory},{warning:diagnosticStorageWarning,recovery:true});});
