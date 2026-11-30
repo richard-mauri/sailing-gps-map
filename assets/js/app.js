@@ -88,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.4.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "11.30.26.3"
+  build: "11.30.26.4"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -530,32 +530,38 @@ function renameLoadedTrack(record,name) {
 
 async function inspectTrack(record,rename) {
   const metrics=savedTrackMetrics(record.points);
-  const result=await gpsDialog({
-    title:"Inspect / Edit track",
-    html:'<label class="save-view-name-label" for="inspect-track-name">Name</label><input id="inspect-track-name" class="swal2-input save-view-name" maxlength="60"><dl id="inspect-track-details"></dl>',
-    showCancelButton:true,confirmButtonText:"Save name",focusConfirm:false,showLoaderOnConfirm:true,
-    allowOutsideClick:()=>!Swal.isLoading(),allowEscapeKey:()=>!Swal.isLoading(),
-    didOpen:()=>{
-      document.getElementById("inspect-track-name").value=record.name;
-      const details=document.getElementById("inspect-track-details");
-      for(const [label,value] of [
-        ["Track ID",record.id||"Assigned on first edit or save"],
-        ["Recorded at",new Date(record.points[0][2]).toLocaleString()],
-        ["Points",record.points.length],
-        ["Elapsed time",metrics?formatTrackElapsed(metrics.elapsedMs):"Unavailable"],
-        ["Distance",metrics?metrics.miles.toFixed(2)+" mi"+(metrics.gaps?" (GPS gaps excluded)":""):"Unavailable"]
-      ]){
-        const term=document.createElement("dt"),description=document.createElement("dd");
-        term.textContent=label;description.textContent=value;details.append(term,description);
+  let draftName=record.name;
+  while(true){
+    const result=await gpsDialog({
+      title:"Inspect / Edit track",
+      html:'<label class="save-view-name-label" for="inspect-track-name">Name</label><input id="inspect-track-name" class="swal2-input save-view-name" maxlength="60"><dl id="inspect-track-details"></dl>',
+      showCancelButton:true,showDenyButton:true,denyButtonText:"Tracking Diagnostics",confirmButtonText:"Save name",focusConfirm:false,showLoaderOnConfirm:true,
+      allowOutsideClick:()=>!Swal.isLoading(),allowEscapeKey:()=>!Swal.isLoading(),
+      preDeny:()=>document.getElementById("inspect-track-name").value,
+      didOpen:()=>{
+        document.getElementById("inspect-track-name").value=draftName;
+        const details=document.getElementById("inspect-track-details");
+        for(const [label,value] of [
+          ["Track ID",record.id||"Assigned on first edit or save"],
+          ["Recorded at",new Date(record.points[0][2]).toLocaleString()],
+          ["Points",record.points.length],
+          ["Elapsed time",metrics?formatTrackElapsed(metrics.elapsedMs):"Unavailable"],
+          ["Distance",metrics?metrics.miles.toFixed(2)+" mi"+(metrics.gaps?" (GPS gaps excluded)":""):"Unavailable"]
+        ]){
+          const term=document.createElement("dt"),description=document.createElement("dd");
+          term.textContent=label;description.textContent=value;details.append(term,description);
+        }
+      },
+      preConfirm:async()=>{
+        const name=document.getElementById("inspect-track-name").value.trim();
+        try{return name===record.name&&record.id?record:await rename(name);}
+        catch(error){Swal.showValidationMessage(error.message);return false;}
       }
-    },
-    preConfirm:async()=>{
-      const name=document.getElementById("inspect-track-name").value.trim();
-      try{return name===record.name&&record.id?record:await rename(name);}
-      catch(error){Swal.showValidationMessage(error.message);return false;}
-    }
-  });
-  return trackKey(result.isConfirmed?result.value:record);
+    });
+    if(!result.isDenied)return trackKey(result.isConfirmed?result.value:record);
+    draftName=result.value;
+    await showTrackDiagnostics(record,{backToInspect:true});
+  }
 }
 
 function validLoadedTrack(t) {
@@ -852,7 +858,7 @@ function stopTrackFromInfo() {
 }
 
 // Same renderer as Pocket Mode; historical view never reads current GPS state.
-async function showTrackDiagnostics(record,{stopped=false,loaded=false,warning=false,recovery=false}={}){
+async function showTrackDiagnostics(record,{stopped=false,loaded=false,warning=false,recovery=false,backToInspect=false}={}){
   const history=readTrackDiagnostics(record),metrics=savedTrackMetrics(record.points||[]);
   const trackName=record.name||"Stopped recording";
   const editable=stopped&&loaded;
@@ -872,7 +878,7 @@ async function showTrackDiagnostics(record,{stopped=false,loaded=false,warning=f
   const result=await gpsDialog({
     titleText:stopped?"Recording complete":"Tracking Diagnostics",
     html:'<div class="track-review">'+(editable?'<label class="save-view-name-label" for="track-review-name-input">Track name</label><input class="swal2-input save-view-name" id="track-review-name-input" maxlength="60">':'<p id="track-review-name"></p>')+'<p id="track-review-summary"></p><p id="track-review-count"></p><p id="track-review-note"></p><div class="tracking-diagnostic-history track-history-review" tabindex="0" role="region" aria-label="Tracking diagnostic history"></div>'+ (onlineSave&&history?'<label class="waypoint-move-online"><input type="checkbox" id="track-review-include"> Include tracking diagnostics</label>':'')+'</div>',
-    confirmButtonText:onlineSave?"Save Online":stopped&&loaded?"Keep Loaded":"Close",
+    confirmButtonText:backToInspect?"Back":onlineSave?"Save Online":stopped&&loaded?"Keep Loaded":"Close",
     showDenyButton:onlineSave,denyButtonText:"Keep Loaded",focusDeny:onlineSave,
     showCloseButton:true,customClass:{popup:"track-review-popup"},
     preConfirm:submit,preDeny:submit,
@@ -885,12 +891,13 @@ async function showTrackDiagnostics(record,{stopped=false,loaded=false,warning=f
       document.getElementById("track-review-note").textContent=
         (warning?"Diagnostic history could not be retained locally. ":"")+
         (stopped?(loaded?(onlineSave&&history?"Track loaded. Choose whether to include diagnostic history when saving online.":"Track loaded."):metrics?"Draft retained; use Load or Discard in Track Recording.":"No track created."):
-          history?"Recorded history, not current GPS status.":"This track has no readable diagnostic history.");
+          history?"Recorded history, not current GPS status.":record.diagnosticsUnavailable?"Saved tracking diagnostics could not be read.":backToInspect?"":"This track has no readable diagnostic history.");
       const container=Swal.getHtmlContainer().querySelector(".tracking-diagnostic-history");
       if(history)globalThis.TrackingDiagnostics.createHistory(container)({...history,revision:0});
-      else container.textContent="History unavailable.";
+      else container.textContent=backToInspect&&!record.diagnosticsUnavailable?"No tracking diagnostics saved.":"History unavailable.";
     }
   });
+  if(backToInspect)return;
   if(onlineSave&&result.isConfirmed&&result.value?.saved){
     await saveNavigationOnline(trackOnlineAdapter(),result.value.saved,false,true,result.value.includeDiagnostics);
     return;
