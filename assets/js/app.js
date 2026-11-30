@@ -707,6 +707,7 @@ async function savedTrackToJson(record,includeDiagnostics=false) {
 }
 async function parseSavedTrackJson(text,metadata) {
   const decoded=await globalThis.NavigationLibrary.trackCodec.decodeWithDiagnostics(text);
+  if(!metadata?.notes&&!decoded.diagnosticsUnavailable)return decoded.record;
   return {...decoded.record,...(metadata?.notes?{notes:metadata.notes}:{}),
     ...(decoded.diagnosticsUnavailable?{diagnosticsUnavailable:true}:{})};
 }
