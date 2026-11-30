@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash,webcrypto} from 'node:crypto';
 import worker from '../worker/sailing-map-library.mjs';
 const token = 'a'.repeat(64), other = 'b'.repeat(64);
 const hash = x => createHash('sha256').update(x).digest('hex');
@@ -549,4 +549,80 @@ test("track notes round trip, reject stale edits and survive an older client's r
   const through=(await codec.decodeWithDiagnostics(await (await get("none")).text())).record;
   assert.equal(through.points.length,3);
   assert.deepEqual(through.diagnostics,history);
+});
+
+test('passkey registration and sign-in reuse the token owner and revoke sessions',async()=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const {readFileSync}=await import('node:fs');
+  const {env}=setup();
+  const sqlite=new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync(new URL('../worker/passkey-schema.sql',import.meta.url),'utf8'));
+  env.NAVIGATION_ENABLE_PASSKEYS='1';
+  env.NAVIGATION_AUTH={
+    prepare(sql){return {bind(...args){
+      const stmt=sqlite.prepare(sql);
+      return {
+        first(){return stmt.get(...args)??null;},
+        all(){return {results:stmt.all(...args)};},
+        run(){return {meta:stmt.run(...args)};}
+      };
+    }};},
+    batch(statements){
+      sqlite.exec('BEGIN');
+      try{const results=statements.map(stmt=>stmt.run());sqlite.exec('COMMIT');return results;}
+      catch(error){sqlite.exec('ROLLBACK');throw error;}
+    }
+  };
+  const call=(action,body={},auth)=>post(env,{path:'/navigation/v1/passkeys/'+action,
+    body:JSON.stringify(body),auth:auth??null});
+  const digest=bytes=>createHash('sha256').update(bytes).digest();
+  const b64=bytes=>Buffer.from(bytes).toString('base64url');
+  const {privateKey,publicKey}=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+  const jwk=await webcrypto.subtle.exportKey('jwk',publicKey);
+  const idBytes=Buffer.alloc(32,77),id=b64(idBytes);
+  const cose=Buffer.concat([Buffer.from('a5010203262001215820','hex'),Buffer.from(jwk.x,'base64url'),
+    Buffer.from('225820','hex'),Buffer.from(jwk.y,'base64url')]);
+  const rpHash=digest('gps.themauris.org');
+  assert.equal((await call('register-options')).status,401);
+  const {options:registration}=await (await call('register-options',{},token)).json();
+  assert.ok(registration, 'registration options');
+  const regClient=Buffer.from(JSON.stringify({type:'webauthn.create',challenge:registration.challenge,origin}));
+  const authData=Buffer.concat([rpHash,Buffer.from([0x45,0,0,0,0]),Buffer.alloc(16),Buffer.from([0,32]),idBytes,cose]);
+  const cborText=text=>Buffer.concat([Buffer.from([0x60+text.length]),Buffer.from(text)]);
+  const attestation=Buffer.concat([Buffer.from([0xa3]),cborText('fmt'),cborText('none'),cborText('attStmt'),
+    Buffer.from([0xa0]),cborText('authData'),Buffer.from([0x58,authData.length]),authData]);
+  const registrationResponse={challenge:registration.challenge,credential:{id,rawId:id,type:'public-key',
+    response:{clientDataJSON:b64(regClient),attestationObject:b64(attestation)},clientExtensionResults:{}}};
+  assert.equal((await call('register',registrationResponse,other)).status,409);
+  const registered=await call('register',registrationResponse,token);
+  assert.deepEqual(await registered.json(),{registered:true});
+  assert.equal((await call('register',registrationResponse,token)).status,409);
+  assert.equal((await post(env)).status,201);
+  const {options:authentication}=await (await call('sign-in-options')).json();
+  const signClient=Buffer.from(JSON.stringify({type:'webauthn.get',challenge:authentication.challenge,origin}));
+  const signedAuthData=Buffer.concat([rpHash,Buffer.from([0x05,0,0,0,1])]);
+  const raw=Buffer.from(await webcrypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},privateKey,
+    Buffer.concat([signedAuthData,digest(signClient)])));
+  const integer=bytes=>{
+    while(bytes.length>1&&bytes[0]===0)bytes=bytes.subarray(1);
+    if(bytes[0]&128)bytes=Buffer.concat([Buffer.from([0]),bytes]);
+    return Buffer.concat([Buffer.from([2,bytes.length]),bytes]);
+  };
+  const integers=Buffer.concat([integer(raw.subarray(0,32)),integer(raw.subarray(32))]);
+  const signature=Buffer.concat([Buffer.from([0x30,integers.length]),integers]);
+  const assertion={challenge:authentication.challenge,credential:{id,rawId:id,type:'public-key',clientExtensionResults:{},
+    response:{clientDataJSON:b64(signClient),authenticatorData:b64(signedAuthData),signature:b64(signature),userHandle:registration.user.id}}};
+  const results=await Promise.all([call('sign-in',assertion),call('sign-in',assertion)]);
+  assert.deepEqual(results.map(response=>response.status).sort(),[200,409]);
+  const session=await results.find(response=>response.ok).json();
+  const saved=await post(env,{method:'GET',auth:session.token});
+  assert.equal(saved.status,200);
+  assert.equal((await saved.json()).records.length,1);
+  assert.equal((await post(env,{method:'GET',auth:session.token,headers:{Origin:'https://feature-issue-70.sailing-gps-map.pages.dev'}})).status,403);
+  assert.equal((await call('sign-out',{},session.token)).status,200);
+  assert.equal((await post(env,{method:'GET',auth:session.token})).status,401);
+  assert.equal((await call('remove',{id},other)).status,200);
+  assert.equal((await call('credentials',{},token).then(r=>r.json())).credentials.length,1);
+  assert.equal((await call('remove',{id},token)).status,200);
+  assert.equal((await call('credentials',{},token).then(r=>r.json())).credentials.length,0);
 });

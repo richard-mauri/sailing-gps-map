@@ -86,7 +86,7 @@ function formatChartViewportRange(b,roundDown=false){
 }
 
 const app = {
-  version: "2.5.0",
+  version: "2.6.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
   build: ""
 }
@@ -1998,7 +1998,10 @@ function loadSavedMaps() {
   }).catch((err) => {
     console.log(err);
     restoreSavedMapView();
-  }).finally(() => startGpsOnStartup(controls.locateCtrl));
+  }).finally(() => {
+    startGpsOnStartup(controls.locateCtrl);
+    void offerOnlineSignInOnStartup();
+  });
 }
 
 function handleURLparams(keys) {
@@ -2456,7 +2459,7 @@ function readDefaultOnlineSave(){try{return localStorage.getItem('gpsDefaultOnli
 function writeDefaultOnlineSave(enabled){try{localStorage.setItem('gpsDefaultOnlineSave',enabled?'true':'false');return true;}catch(_){return false;}}
 function defaultOnlineSave(){return !!globalThis.NavigationLibrary?.hasToken() && readDefaultOnlineSave();}
 function canUseSavedRecords(){const api=globalThis.NavigationLibrary;return !!api?.hasToken() && !api.isPending();}
-function configureSaveAlso(input){input.disabled=!canUseSavedRecords();input.checked=!input.disabled && defaultOnlineSave();input.title=input.disabled?"Set an access token in Settings to save.":"";}
+function configureSaveAlso(input){input.disabled=!canUseSavedRecords();input.checked=!input.disabled && defaultOnlineSave();input.title=input.disabled?"Sign in under Settings to save.":"";}
 // Refresh control availability independently of requesting another saved-copy check.
 function refreshSavedRecordControls(){
   const api=globalThis.NavigationLibrary,hasToken=!!api?.hasToken(),pending=!!api?.isPending(),enabled=hasToken&&!pending;
@@ -2470,11 +2473,46 @@ function refreshSavedRecordControls(){
     if(option){option.disabled=!enabled||!select||select.disabled||!select.options.length||(id==="saved-track-action"&&(navigator.onLine===false||select.savedStatus?.()==="Saved"));option.title=enabled?"":unavailable;}
   }
   const set=document.getElementById("online-token-set"),clear=document.getElementById("online-token-clear"),status=document.getElementById("online-token-status");
-  if(set)set.disabled=pending;if(clear)clear.disabled=!hasToken||pending;
-  if(status)status.textContent=hasToken?"Access token set for this session":"No access token set";
+  const passkey=!!api?.passkeySession?.();
+  if(set)set.disabled=pending||passkey;if(clear)clear.disabled=!hasToken||pending;
+  if(status)status.textContent=passkey?"Signed in with a passkey":hasToken?"Access token set for this session":"Signed out";
+  const signIn=document.getElementById("online-passkey-sign-in"),manage=document.getElementById("online-passkey-manage");
+  if(signIn)signIn.disabled=hasToken||pending;
+  if(manage)manage.disabled=!hasToken||passkey||pending;
   const preference=document.getElementById("default-online-save");if(preference){preference.disabled=!enabled;preference.checked=readDefaultOnlineSave();}
   document.getElementById("info-pane-saved-tracks")?.refreshOnlineControls?.();
   const moving=document.querySelector(".waypoint-move-online input");if(moving){moving.disabled=!enabled;if(!enabled)moving.checked=false;}
+}
+
+async function enterOnlineAccessToken(api) {
+  const response=await gpsDialog({title:"Access token",input:"password",
+    inputAttributes:{autocomplete:"off",autocapitalize:"none",spellcheck:"false",maxlength:"64"},
+    showCancelButton:true,confirmButtonText:"Set token",
+    inputValidator:value=>!/^[a-f0-9]{64}$/.test(value.trim())?"Enter the 64-character hexadecimal token":undefined});
+  return response.isConfirmed&&api.setToken(response.value);
+}
+
+let startupSignInOffered=false;
+async function offerOnlineSignInOnStartup() {
+  const api=globalThis.NavigationLibrary;
+  if(startupSignInOffered||location.origin!=="https://gps.themauris.org"||navigator.onLine===false||
+     !api||api.hasToken())return;
+  startupSignInOffered=true;
+  await chooseOnlineSignIn(api);
+}
+
+async function chooseOnlineSignIn(api) {
+  const passkeyAvailable=await api.passkeyAvailable?.();
+  const answer=await gpsDialog({title:"Sign in to GPS Map",
+    text:"Sign in to use your saved tracks, waypoints and views.",
+    confirmButtonText:passkeyAvailable?"Sign in with a passkey":"Use access token",
+    showDenyButton:!!passkeyAvailable,denyButtonText:"Use access token",
+    showCancelButton:true,cancelButtonText:"Continue as guest",
+    ...(passkeyAvailable?{showLoaderOnConfirm:true,preConfirm:async()=>{
+      try{await api.signInWithPasskey();return true;}
+      catch(error){Swal.showValidationMessage(error.message);return false;}
+    }}:{})});
+  if(answer.isDenied||(!passkeyAvailable&&answer.isConfirmed))await enterOnlineAccessToken(api);
 }
 
 // Library credentials are independent of all local navigation data.
@@ -2484,24 +2522,60 @@ function bindOnlineLibrarySettings() {
   const clear=document.getElementById("online-token-clear");
   const status=document.getElementById("online-token-status");
   const preference=document.getElementById("default-online-save");
+  const passkeySignIn=document.getElementById("online-passkey-sign-in");
+  const passkeyManage=document.getElementById("online-passkey-manage");
+  void api.passkeyAvailable().then(available=>{
+    if(passkeySignIn)passkeySignIn.hidden=!available;
+    if(passkeyManage)passkeyManage.hidden=!available;
+  });
   preference.checked=readDefaultOnlineSave();
   preference.addEventListener("change",()=>{if(!canUseSavedRecords()){preference.checked=readDefaultOnlineSave();return;}if(!writeDefaultOnlineSave(preference.checked)){preference.checked=readDefaultOnlineSave();status.textContent="Could not retain Save by default preference";}});
   const redraw=()=>refreshSavedRecordControls();
-  set.addEventListener("click",async()=>{
-    if(api.isPending())return;
-    const response=await gpsDialog({title:"Access token",input:"password",
-      inputAttributes:{autocomplete:"off",autocapitalize:"none",spellcheck:"false",maxlength:"64"},
-      showCancelButton:true,confirmButtonText:"Set token",
-      inputValidator:value=>!/^[a-f0-9]{64}$/.test(value.trim())?"Enter the 64-character hexadecimal token":undefined});
-    if(response.isConfirmed)api.setToken(response.value);
+  function reopenSettings(){
     showInfo();
     const section=document.getElementById("info-section-settings");
     if(section)section.open=true;
     const pane=document.getElementById("info-pane-general-settings");if(pane)pane.open=true;
+  }
+  set.addEventListener("click",async()=>{
+    if(api.isPending())return;
+    await enterOnlineAccessToken(api);
+    reopenSettings();
   });
-  clear.addEventListener("click",()=>{api.signOut();redraw();});
+  passkeySignIn?.addEventListener("click",async()=>{
+    await chooseOnlineSignIn(api);
+    reopenSettings();
+  });
+  passkeyManage?.addEventListener("click",async()=>{
+    try{await manageOnlinePasskeys(api);}
+    catch(error){await onlineNotice("Passkey change not completed",error.message,"warning");}
+    reopenSettings();
+  });
+  clear.addEventListener("click",async()=>{
+    try{await api.signOutOnline();redraw();}
+    catch(error){status.textContent="Sign out could not be confirmed. Try again when connected.";}
+  });
   // Waypoint binding already requested its initial status; do not restart it.
   refreshSavedRecordControls();
+}
+
+async function manageOnlinePasskeys(api){
+  const {credentials}=await api.listPasskeys();
+  const options={add:"Add a passkey"};
+  for(const [index,credential] of credentials.entries()){
+    options[credential.id]=`Remove passkey ${index+1} · ${new Date(credential.created_at).toLocaleString()}`;
+  }
+  const choice=await gpsDialog({title:"Manage passkeys",input:"select",inputOptions:options,inputValue:"add",
+    showCancelButton:true,confirmButtonText:"Continue",showLoaderOnConfirm:true,
+    preConfirm:async value=>{
+      if(value!=="add")return value;
+      try{await api.enrollPasskey();return "add";}
+      catch(error){Swal.showValidationMessage(error.message);return false;}
+    }});
+  if(!choice.isConfirmed||choice.value==="add")return;
+  const confirm=await gpsDialog({title:"Remove this passkey?",text:"This also ends its active sessions.",
+    showCancelButton:true,confirmButtonText:"Remove"});
+  if(confirm.isConfirmed)await api.removePasskey(choice.value);
 }
 
 // Info is the sole Saved Views interface; existing storage and navigation functions remain.
@@ -3268,7 +3342,7 @@ function showInfo(preferredTrackName) {
             <dialog class="gps-suite-dialog info-recording-help-dialog track-management-help" id="track-online-help-dialog" aria-labelledby="track-online-help-title">
               <h2 id="track-online-help-title">Manage Tracks</h2>
               <div class="track-help-content" tabindex="0" role="region" aria-label="Track status and action definitions">
-                <p>Loaded tracks are stored in this browser. Saved tracks are stored online. Set an access token in Settings and connect to the internet to manage saved tracks.</p>
+                <p>Loaded tracks are stored in this browser. Saved tracks are stored online. Sign in under Settings and connect to the internet to manage saved tracks.</p>
                 <h3>Loaded Tracks — Status</h3>
                 <dl>
                   <div><dt>Saved:</dt> <dd>Matching online copy verified.</dd></div>
@@ -3371,10 +3445,12 @@ function showInfo(preferredTrackName) {
            <div id="wake-lock-status" role="status"></div><small>Recording and Pocket Mode request temporary screen wake protection. It cannot override manual screen locking.</small>
           <label class="wake-row" for="waypoint-auto-show"><input type="checkbox" id="waypoint-auto-show" checked> Automatically show newly created waypoints</label>
           <label class="wake-row" for="default-online-save"><input type="checkbox" id="default-online-save"> Save by default</label>
-          <small>Set an access token to enable Browse saved, Save and Save also. Loaded records and public maps need no token. Save by default is retained when signed out.</small>
+          <small>Sign in to Browse saved, Save and Save also. Loaded records and public maps are available to guests. Save by default is retained when signed out.</small>
           <button type="button" id="reset-instrument-position" class="info-view-export">Reset Instrument Position</button>
           <div id="online-token-status" role="status" aria-live="polite"></div>
+          <button type="button" id="online-passkey-sign-in" class="info-view-export" hidden>Sign in with a passkey</button>
           <button type="button" id="online-token-set" class="info-view-export">Set Access Token</button>
+          <button type="button" id="online-passkey-manage" class="info-view-export" hidden>Manage passkeys</button>
           <button type="button" id="online-token-clear" class="info-view-export">Sign Out</button>
           </div></details>
           </div></details>
