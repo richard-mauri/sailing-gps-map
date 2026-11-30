@@ -88,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.5.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: ""
+  build: "11.30.26.8"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -1998,7 +1998,10 @@ function loadSavedMaps() {
   }).catch((err) => {
     console.log(err);
     restoreSavedMapView();
-  }).finally(() => startGpsOnStartup(controls.locateCtrl));
+  }).finally(() => {
+    startGpsOnStartup(controls.locateCtrl);
+    void offerOnlineSignInOnStartup();
+  });
 }
 
 function handleURLparams(keys) {
@@ -2477,6 +2480,37 @@ function refreshSavedRecordControls(){
   const moving=document.querySelector(".waypoint-move-online input");if(moving){moving.disabled=!enabled;if(!enabled)moving.checked=false;}
 }
 
+async function enterOnlineAccessToken(api) {
+  const response=await gpsDialog({title:"Access token",input:"password",
+    inputAttributes:{autocomplete:"off",autocapitalize:"none",spellcheck:"false",maxlength:"64"},
+    showCancelButton:true,confirmButtonText:"Set token",
+    inputValidator:value=>!/^[a-f0-9]{64}$/.test(value.trim())?"Enter the 64-character hexadecimal token":undefined});
+  return response.isConfirmed&&api.setToken(response.value);
+}
+
+let startupSignInOffered=false;
+async function offerOnlineSignInOnStartup() {
+  const api=globalThis.NavigationLibrary;
+  if(startupSignInOffered||location.origin!=="https://gps.themauris.org"||navigator.onLine===false||
+     !api||api.hasToken())return;
+  startupSignInOffered=true;
+  await chooseOnlineSignIn(api);
+}
+
+async function chooseOnlineSignIn(api) {
+  const passkeyAvailable=await api.passkeyAvailable?.();
+  const answer=await gpsDialog({title:"Sign in to GPS Map",
+    text:"Sign in to use your saved tracks, waypoints and views.",
+    confirmButtonText:passkeyAvailable?"Sign in with a passkey":"Use access token",
+    showDenyButton:!!passkeyAvailable,denyButtonText:"Use access token",
+    showCancelButton:true,cancelButtonText:"Continue as guest",
+    ...(passkeyAvailable?{showLoaderOnConfirm:true,preConfirm:async()=>{
+      try{await api.signInWithPasskey();return true;}
+      catch(error){Swal.showValidationMessage(error.message);return false;}
+    }}:{})});
+  if(answer.isDenied||(!passkeyAvailable&&answer.isConfirmed))await enterOnlineAccessToken(api);
+}
+
 // Library credentials are independent of all local navigation data.
 function bindOnlineLibrarySettings() {
   const api=globalThis.NavigationLibrary;
@@ -2489,11 +2523,7 @@ function bindOnlineLibrarySettings() {
   const redraw=()=>refreshSavedRecordControls();
   set.addEventListener("click",async()=>{
     if(api.isPending())return;
-    const response=await gpsDialog({title:"Access token",input:"password",
-      inputAttributes:{autocomplete:"off",autocapitalize:"none",spellcheck:"false",maxlength:"64"},
-      showCancelButton:true,confirmButtonText:"Set token",
-      inputValidator:value=>!/^[a-f0-9]{64}$/.test(value.trim())?"Enter the 64-character hexadecimal token":undefined});
-    if(response.isConfirmed)api.setToken(response.value);
+    await enterOnlineAccessToken(api);
     showInfo();
     const section=document.getElementById("info-section-settings");
     if(section)section.open=true;

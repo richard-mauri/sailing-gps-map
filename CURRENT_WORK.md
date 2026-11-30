@@ -1,5 +1,11 @@
 # CURRENT_WORK — Sailing GPS Map
 
+## Active development
+
+[Issue #70](https://github.com/richard-mauri/sailing-gps-map/issues/70) covers passkey sign-in to the existing saved-record account and an optional production startup prompt. Branch `feature/issue-70` targets `gh-pages` at `325f029`. Build 11.30.26.8 checkpoints the startup prompt and regression test. It skips offline startup, previews and existing sessions, offers token sign-in or guest access, and starts GPS independently. A passkey action can appear when a compatible library advertises support.
+
+NEXT remains in progress. Worker verification, browser passkey transport, enrollment, and revocable sessions remain pending. The proposed separate build and D1 binding require the toolchain decision already requested. No live deployment, credentials, or bindings are authorized. See the linked draft PR for exact-head CI evidence.
+
 ## Source baseline and acceptance
 
 2.5.0 (MINOR from 2.4.0) adds stable track IDs, custom names, Inspect / Edit with notes and diagnostics, and live-only recording metrics in Detail. [Issue #68](https://github.com/richard-mauri/sailing-gps-map/issues/68) and [PR #69](https://github.com/richard-mauri/sailing-gps-map/pull/69) record scope, exact-head CI and integration evidence. The owner reported iPhone inspection, rename, load, save and notes working in preview and authorized FINISH. Final source clears the build suffix. App and guide precache revision is 11.30.26.7. Verify Pages publication separately. The compatible Worker is independently deployed and advertises trackIdentity and trackNotes. This phase authorizes no Worker configuration or data changes. Historical PR #65 branch and origin are retained. Issue #67 is separate.

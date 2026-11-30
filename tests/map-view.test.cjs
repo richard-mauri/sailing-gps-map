@@ -164,7 +164,7 @@ test("startup respects saved Off, never retries permission failure automatically
   assert.equal(api.startGpsOnStartup(control),false);
   assert.equal(api.recordingControlState().label,"Start");
   assert.equal(items.has("gpsTrackDraft"),false);
-  assert.match(appSource,/\.finally\(\(\) => startGpsOnStartup\(controls\.locateCtrl\)\)/);
+  assert.match(appSource,/\.finally\(\(\) => \{\s*startGpsOnStartup\(controls\.locateCtrl\);\s*void offerOnlineSignInOnStartup\(\);/);
 });
 
 test("acquiring bullseye clicks are consumed before LocateControl can stop",()=>{
@@ -1992,4 +1992,33 @@ test("loaded track rename keeps its ID and displayed line and does not touch ano
   assert.deepEqual(JSON.parse(items.get("gpsSavedTracks")),[{...first,name:"Delta Sail"},second]);
   assert.equal(api.isSavedTrackDisplayed(first.id),true);
   assert.throws(()=>api.renameLoadedTrack(first,"Stale edit"),/Loaded track changed/);
+});
+
+test("online startup offers sign-in once and skips offline, previews and existing sessions",async()=>{
+  const start=appSource.indexOf("async function enterOnlineAccessToken");
+  const end=appSource.indexOf("// Library credentials are independent",start);
+  const dialogs=[];
+  let signedIn=false;
+  const ctx={
+    location:{origin:"https://feature-issue-70.sailing-gps-map.pages.dev"},
+    navigator:{onLine:true},
+    NavigationLibrary:{hasToken:()=>signedIn,passkeyAvailable:async()=>true},
+    gpsDialog:async dialog=>{dialogs.push(dialog);return {isDismissed:true};}
+  };
+  vm.runInNewContext(appSource.slice(start,end),ctx);
+  await ctx.offerOnlineSignInOnStartup();
+  ctx.location.origin="https://gps.themauris.org";
+  ctx.navigator.onLine=false;
+  await ctx.offerOnlineSignInOnStartup();
+  ctx.navigator.onLine=true;
+  signedIn=true;
+  await ctx.offerOnlineSignInOnStartup();
+  assert.equal(dialogs.length,0);
+  signedIn=false;
+  await ctx.offerOnlineSignInOnStartup();
+  await ctx.offerOnlineSignInOnStartup();
+  assert.equal(dialogs.length,1);
+  assert.equal(dialogs[0].confirmButtonText,"Sign in with a passkey");
+  assert.equal(dialogs[0].denyButtonText,"Use access token");
+  assert.equal(dialogs[0].cancelButtonText,"Continue as guest");
 });
