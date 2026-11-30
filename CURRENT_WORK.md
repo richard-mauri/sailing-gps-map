@@ -1,6 +1,7 @@
 # CURRENT_WORK — Sailing GPS Map
 
 ## Active development
+Owner verified the preview can inspect, rename, load and save tracks after the Worker update advertised trackIdentity. Build 11.30.26.2 aligns the Inspect / Edit details in label and value columns with wrapping values. This layout is pending iPhone review.
 
 [Issue #68](https://github.com/richard-mauri/sailing-gps-map/issues/68) NEXT authorizes stable track IDs, repeated names, naming at Stop and Inspect / Edit in both track lists. Branch feature/issue-68 targets gh-pages at 067fd73c33c3e8f1cf89873c2846cee78ac24560. Browser identity and Worker rename use the existing record UUID and v1–v3 payloads. Existing browser tracks remain readable and get an ID on edit or online save. No automatic association is made between legacy copies. Compatible Worker required for online track writes. KV checksum checks reject observed stale edits but are not atomic across requests. See the issue for active PR and exact-head CI. Owner Safari acceptance and Worker deployment remain separate.
 
