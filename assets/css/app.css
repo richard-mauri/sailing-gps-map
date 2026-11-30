@@ -974,6 +974,8 @@ th, td {
 .compact-info-popup.suite-ui #info-map-action { margin-top: 6px; }
 
 /* Issue #50: modes reuse one instrument and the native scale node. */
+.gps-status-panel:not([data-instrument-mode="speed"]):not(:has(.gps-panel-rec:not([hidden]))) .gps-panel-track-summary { display:none; }
+
 .gps-status-panel[data-instrument-mode="speed"] .gps-panel-position,
 .gps-status-panel[data-instrument-mode="speed"] .gps-panel-viewport,
 .gps-status-panel[data-instrument-mode="speed"] .map-north-indicator,

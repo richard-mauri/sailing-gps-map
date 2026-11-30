@@ -2,6 +2,8 @@
 
 ## Active development
 
+Build 11.30.26.6 shows track distance and elapsed time in Detail only while recording. Completed track metrics remain available in Inspect / Edit. Owner reported notes working on the prior preview. The new Detail presentation is pending device acceptance.
+
 Build 11.30.26.5 adds editable track notes in browser storage and authenticated Worker metadata. Notes are versioned independently of GPS payload checksums. This requires a separately authorized Worker update for online notes. Older clients omit notes and compatible Worker updates preserve them. iPhone and cross-browser live acceptance remain pending.
 Owner verified the preview can inspect, rename, load and save tracks after the Worker update advertised trackIdentity. Build 11.30.26.3 removes the copy button and aligns the Inspect / Edit details in label and value columns with wrapping values. Build 11.30.26.4 opens Tracking Diagnostics from Inspect / Edit in both track lists and preserves the unsaved name on return. This browser-only change is pending iPhone review.
 
