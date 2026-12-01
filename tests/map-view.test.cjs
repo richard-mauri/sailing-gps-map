@@ -50,7 +50,7 @@ function harness(raw, dialog, diagnostics) {
     localStorage, crypto:require("node:crypto").webcrypto, TextEncoder, TrackingDiagnostics:diagnostics, Swal:{fire:dialog}, NavigationLibrary:require('../assets/js/navigation-library.js')
   };
   vm.runInNewContext(appSource.slice(0, boundary) +
-    '\n;globalThis.testApi = {renameLoadedTrack, trackPickerLabel, readMapOrientation, setMapOrientation, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, readGpsAcquisitionPreference, setGpsAcquisition, startGpsOnStartup, prepareBullseyeTap, gpsAcquisitionSettingState, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, stopTrackFromInfo, startTrackFromControl, recordingControlState, bindBullseyeRecordingShortcut, confirmTrackShortcut, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
+    '\n;globalThis.testApi = {renameLoadedTrack, trackPickerLabel, readMapOrientation, setMapOrientation, bindNorthOrientationShortcut, formatTrackAverageSpeed, updateTrackOrientation, readSavedMapView, restoreSavedMapView, readGpsFollowMode, setGpsFollowMode, readGpsAcquisitionPreference, setGpsAcquisition, startGpsOnStartup, prepareBullseyeTap, gpsAcquisitionSettingState, handleGpsPosition, gpsPositionNearEdge, gpsBullseyeState, updateGpsBullseye, startGpsTrack, stopGpsTrack, stopTrackFromInfo, startTrackFromControl, recordingControlState, bindBullseyeRecordingShortcut, confirmTrackShortcut, recordGpsTrackFix, saveGpsTrack, discardGpsTrack, deleteSavedGpsTrack, showSavedGpsTrack, hideGpsTrack, isSavedTrackDisplayed, savedTrackToJson, parseSavedTrackJson, restoreTrackDraft, readTrackDraft, readSavedTracks, trackStatusText, savedTrackMetrics, splitTrackSegments, createScreenWakeController, formatTrackElapsed, displayedTrackSummary, selectedTrackSummary, savedViewsJson, importNamedViewsJson, readNamedViewsForTransfer, readNamedViews, writeNamedViews, captureNamedView, saveNamedView, deleteNamedView, cycleNamedView, goToNamedView, onlineViewLocalStatus, deleteMatchedLocalView, parseOnlineSavedView, onlineViewExportStatus};', context);
   return {map, items, events, api: context.testApi, localStorage};
 }
 
@@ -880,7 +880,7 @@ test('Info sample wording and zero-fix Discard visibility reflect the idle state
 });
 
 test('Info displays a semantic version rather than an upstream calendar build', () => {
-  assert.match(appSource, /version: "2\.6\.0"/);
+  assert.match(appSource, /version: "2\.7\.0"/);
   assert.match(appSource, /Version: <b>\$\{app\.version\}<\/b>/);
   assert.doesNotMatch(appSource, /2026\.07\.23\.3/);
 });
@@ -2021,4 +2021,49 @@ test("online startup offers sign-in once and skips offline, previews and existin
   assert.equal(dialogs[0].confirmButtonText,"Sign in with a passkey");
   assert.equal(dialogs[0].denyButtonText,"Use access token");
   assert.equal(dialogs[0].cancelButtonText,"Continue as guest");
+});
+
+test("North shortcut toggles once per tap pair or keyboard activation", () => {
+  const {api, items} = harness();
+  const listeners = new Map();
+  let time = 0;
+  api.bindNorthOrientationShortcut({addEventListener: (type, listener) => listeners.set(type, listener)},
+    () => api.setMapOrientation(api.readMapOrientation() === "north" ? "track" : "north"), () => time);
+  const click = listeners.get("click");
+  click({detail: 1});
+  assert.equal(items.has("mapOrientation"), false);
+  time = 200;
+  click({detail: 2});
+  assert.equal(items.get("mapOrientation"), "track");
+  let stopped = false;
+  listeners.get("dblclick")({stopPropagation() { stopped = true; }});
+  assert.equal(stopped, true);
+  assert.equal(items.get("mapOrientation"), "track");
+  click({detail: 0});
+  assert.equal(items.get("mapOrientation"), "north");
+
+  const touch = {identifier: 1, clientX: 10, clientY: 10};
+  let prevented = 0;
+  const tap = () => {
+    listeners.get("touchstart")({touches: [touch], changedTouches: [touch]});
+    listeners.get("touchend")({touches: [], changedTouches: [touch], preventDefault() { prevented++; }});
+  };
+  tap();
+  assert.equal(items.get("mapOrientation"), "north");
+  time += 200;
+  tap();
+  assert.equal(items.get("mapOrientation"), "track");
+  assert.equal(prevented, 2);
+});
+
+test("Inspect average speed uses elapsed time and handles missing or stationary metrics", () => {
+  const {api} = harness();
+  const start = 1000;
+  const points = [[0, 0, start], [0, .001, start + 30000], [0, 1, start + 120000]];
+  const metrics = api.savedTrackMetrics(points);
+  assert.equal(metrics.gaps, 1);
+  assert.equal(api.formatTrackAverageSpeed(metrics), "2.1 mph");
+  assert.equal(api.formatTrackAverageSpeed(api.savedTrackMetrics([[0, 0, start], [0, 0, start + 1000]])), "0.0 mph");
+  assert.equal(api.formatTrackAverageSpeed(api.savedTrackMetrics(points.slice(0, 1))), "Unavailable");
+  assert.equal(api.formatTrackAverageSpeed(null), "Unavailable");
 });

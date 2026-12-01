@@ -86,7 +86,7 @@ function formatChartViewportRange(b,roundDown=false){
 }
 
 const app = {
-  version: "2.6.0",
+  version: "2.7.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
   build: ""
 }
@@ -418,8 +418,11 @@ function applyMapOrientation() {
   const bearing = mapOrientation === "track" && lastReliableCourse !== null ? (360 - lastReliableCourse) % 360 : 0;
   if (typeof map.setBearing === "function") map.setBearing(bearing);
   if (typeof document !== "undefined") {
-    const north = document.querySelector(".map-north-needle");
-    if (north) north.style.transform = `rotate(${bearing}deg)`;
+    const north = document.querySelector(".map-north-indicator");
+    if (north) {
+      north.setAttribute("aria-pressed", String(mapOrientation === "track"));
+      north.querySelector(".map-north-needle").style.transform = `rotate(${bearing}deg)`;
+    }
   }
 }
 function setMapOrientation(mode) {
@@ -428,6 +431,49 @@ function setMapOrientation(mode) {
   mapOrientation = mode;
   try { localStorage.setItem(ORIENTATION_KEY, mode); } catch (error) {}
   applyMapOrientation();
+  if (typeof document !== "undefined") {
+    const selector = document.getElementById("map-orientation");
+    if (selector) selector.value = mode;
+    const label = document.querySelector(".gps-panel-orientation");
+    if (label) label.textContent = mode === "track" ? "Track-up" : "North-up";
+  }
+}
+
+function bindNorthOrientationShortcut(button, toggle, now = () => performance.now()) {
+  let firstTap = null, touchStart = null;
+  const tap = source => {
+    const time = now();
+    if (firstTap?.source === source && time - firstTap.time <= 400) {
+      firstTap = null;
+      toggle();
+    } else {
+      firstTap = {source, time};
+    }
+  };
+  button.addEventListener("touchstart", event => {
+    touchStart = event.touches.length === 1 ? event.changedTouches[0] : null;
+  });
+  button.addEventListener("touchcancel", () => { touchStart = firstTap = null; });
+  button.addEventListener("touchend", event => {
+    const end = event.changedTouches[0];
+    const start = touchStart;
+    touchStart = null;
+    if (!start || event.touches.length || start.identifier !== end.identifier ||
+        Math.hypot(end.clientX - start.clientX, end.clientY - start.clientY) > 12) {
+      firstTap = null;
+      return;
+    }
+    event.preventDefault(); // Suppress the compatibility click for this touch tap.
+    tap("touch");
+  }, {passive: false});
+  button.addEventListener("click", event => {
+    if (event.detail > 0) tap("click");
+    else {
+      firstTap = null;
+      toggle();
+    }
+  });
+  button.addEventListener("dblclick", event => event.stopPropagation());
 }
 
 
@@ -554,7 +600,8 @@ async function inspectTrack(record,saveChanges,{notesEditable=true}={}) {
           ["Recorded at",new Date(record.points[0][2]).toLocaleString()],
           ["Points",record.points.length],
           ["Elapsed time",metrics?formatTrackElapsed(metrics.elapsedMs):"Unavailable"],
-          ["Distance",metrics?metrics.miles.toFixed(2)+" mi"+(metrics.gaps?" (GPS gaps excluded)":""):"Unavailable"]
+          ["Distance",metrics?metrics.miles.toFixed(2)+" mi"+(metrics.gaps?" (GPS gaps excluded)":""):"Unavailable"],
+          ["Average speed",formatTrackAverageSpeed(metrics)]
         ]){
           const term=document.createElement("dt"),description=document.createElement("dd");
           term.textContent=label;description.textContent=value;details.append(term,description);
@@ -652,6 +699,11 @@ function savedTrackMetrics(points) {
   const result = {miles: distance / 1609.344, elapsedMs, gaps};
   trackMetricsCache.set(points,result);
   return result;
+}
+
+function formatTrackAverageSpeed(metrics) {
+  if (!metrics || metrics.elapsedMs <= 0) return "Unavailable";
+  return (metrics.miles / (metrics.elapsedMs / 3600000)).toFixed(1) + " mph";
 }
 
 function formatTrackElapsed(milliseconds) {
@@ -1568,10 +1620,14 @@ L.Control.GpsPanel = L.Control.extend({
     </div>
     <div class="gps-panel-body"><div class="gps-panel-values">
       <div class="gps-panel-position">—</div>
+      <div class="gps-panel-orientation" aria-live="polite">${mapOrientation === "track" ? "Track-up" : "North-up"}</div>
       <div class="gps-panel-viewport" title="Approximate east–west × north–south chart bounds">View: —</div>
       <div class="gps-panel-track-summary" hidden></div>
       <div class="gps-scale-slot"></div>
-    </div><div class="map-north-indicator" role="img" aria-label="True north indicator"><span class="map-north-needle">↑<br>N</span></div></div>`;
+    </div><button type="button" class="map-north-indicator" aria-label="Track-up orientation" aria-pressed="${mapOrientation === "track"}" title="Double-tap to toggle North-up and Track-up"><span class="map-north-needle" aria-hidden="true">↑<br>N</span></button></div>`;
+    bindNorthOrientationShortcut(panel.querySelector(".map-north-indicator"), () => {
+      setMapOrientation(mapOrientation === "north" ? "track" : "north");
+    });
     L.DomEvent.disableClickPropagation(panel);
     return panel;
   }

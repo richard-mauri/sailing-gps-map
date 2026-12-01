@@ -137,7 +137,8 @@ test("Inspect returns from Tracking Diagnostics with the unsaved name",async()=>
       shown++;
     }
   };
-  vm.runInNewContext(app.slice(app.indexOf("async function inspectTrack("),app.indexOf("function validLoadedTrack("))+
+  vm.runInNewContext(app.slice(app.indexOf("function formatTrackAverageSpeed("),app.indexOf("function formatTrackElapsed("))+
+    app.slice(app.indexOf("async function inspectTrack("),app.indexOf("function validLoadedTrack("))+
     ";globalThis.inspect=inspectTrack;",context);
   assert.equal(await context.inspect(record,({name,notes})=>{
     assert.equal(name,"New name");
