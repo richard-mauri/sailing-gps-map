@@ -1,5 +1,9 @@
 # CURRENT_WORK — Sailing GPS Map
 
+## Issue #72 development checkpoint
+
+[Issue #72](https://github.com/richard-mauri/sailing-gps-map/issues/72) · [feature/issue-72](https://github.com/richard-mauri/sailing-gps-map/tree/feature/issue-72) · base gh-pages at `568f119a0a46ff52a20ff349794a7e8e03b98559`. Development build 12.01.26.1 retains semantic version 2.6.0. The Detail instrument North icon double-tap toggles the existing orientation preference. Inspect / Edit shows average mph for Loaded and Saved Tracks from observed miles and full elapsed time. No new storage or runtime configuration. See the linked draft PR in the Issue for exact-head CI, then run the Safari acceptance in DEVELOPMENT.md.
+
 ## Source baseline and acceptance
 
 2.6.0 (MINOR from 2.5.0) adds startup sign-in, passkey enrollment and sign-in, and revocable sessions for the existing online library account. [Issue #70](https://github.com/richard-mauri/sailing-gps-map/issues/70) and [PR #71](https://github.com/richard-mauri/sailing-gps-map/pull/71) record scope and final CI evidence. The owner deployed the Worker, reported catalog HTTP 200 and passkey status available, and authorized production publication before Safari acceptance. Verify the production Pages version and enrollment/sign-in on Mac and iPhone separately. App and guide precache revision is 11.30.26.10. Token fallback and offline access remain supported. No additional Worker change is part of FINISH.
