@@ -2041,6 +2041,19 @@ test("North shortcut toggles once per tap pair or keyboard activation", () => {
   assert.equal(items.get("mapOrientation"), "track");
   click({detail: 0});
   assert.equal(items.get("mapOrientation"), "north");
+
+  const touch = {identifier: 1, clientX: 10, clientY: 10};
+  let prevented = 0;
+  const tap = () => {
+    listeners.get("touchstart")({touches: [touch], changedTouches: [touch]});
+    listeners.get("touchend")({touches: [], changedTouches: [touch], preventDefault() { prevented++; }});
+  };
+  tap();
+  assert.equal(items.get("mapOrientation"), "north");
+  time += 200;
+  tap();
+  assert.equal(items.get("mapOrientation"), "track");
+  assert.equal(prevented, 2);
 });
 
 test("Inspect average speed uses elapsed time and handles missing or stationary metrics", () => {

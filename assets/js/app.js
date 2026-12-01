@@ -88,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.6.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "12.01.26.1"
+  build: "12.01.26.2"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -434,23 +434,43 @@ function setMapOrientation(mode) {
   if (typeof document !== "undefined") {
     const selector = document.getElementById("map-orientation");
     if (selector) selector.value = mode;
+    const label = document.querySelector(".gps-panel-orientation");
+    if (label) label.textContent = mode === "track" ? "Track-up" : "North-up";
   }
 }
 
 function bindNorthOrientationShortcut(button, toggle, now = () => performance.now()) {
-  let firstTap = null;
-  button.addEventListener("click", event => {
-    if (event.detail === 0) {
-      firstTap = null;
-      toggle();
-      return;
-    }
+  let firstTap = null, touchStart = null;
+  const tap = source => {
     const time = now();
-    if (firstTap !== null && time - firstTap <= 400) {
+    if (firstTap?.source === source && time - firstTap.time <= 400) {
       firstTap = null;
       toggle();
     } else {
-      firstTap = time;
+      firstTap = {source, time};
+    }
+  };
+  button.addEventListener("touchstart", event => {
+    touchStart = event.touches.length === 1 ? event.changedTouches[0] : null;
+  });
+  button.addEventListener("touchcancel", () => { touchStart = firstTap = null; });
+  button.addEventListener("touchend", event => {
+    const end = event.changedTouches[0];
+    const start = touchStart;
+    touchStart = null;
+    if (!start || event.touches.length || start.identifier !== end.identifier ||
+        Math.hypot(end.clientX - start.clientX, end.clientY - start.clientY) > 12) {
+      firstTap = null;
+      return;
+    }
+    event.preventDefault(); // Suppress the compatibility click for this touch tap.
+    tap("touch");
+  }, {passive: false});
+  button.addEventListener("click", event => {
+    if (event.detail > 0) tap("click");
+    else {
+      firstTap = null;
+      toggle();
     }
   });
   button.addEventListener("dblclick", event => event.stopPropagation());
@@ -1600,6 +1620,7 @@ L.Control.GpsPanel = L.Control.extend({
     </div>
     <div class="gps-panel-body"><div class="gps-panel-values">
       <div class="gps-panel-position">—</div>
+      <div class="gps-panel-orientation" aria-live="polite">${mapOrientation === "track" ? "Track-up" : "North-up"}</div>
       <div class="gps-panel-viewport" title="Approximate east–west × north–south chart bounds">View: —</div>
       <div class="gps-panel-track-summary" hidden></div>
       <div class="gps-scale-slot"></div>

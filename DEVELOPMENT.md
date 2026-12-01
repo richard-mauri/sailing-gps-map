@@ -155,7 +155,7 @@ Use disposable tracks on Mac Safari and on iPhone Safari in portrait and landsca
 
 ## Issue #72 — orientation and average speed acceptance
 
-On Mac and iPhone Safari in Detail mode, verify a single pointer tap leaves orientation alone and a double-tap or double-click toggles each way without zooming or triggering the GPS bullseye. Verify keyboard activation, the orientation selector and persistence after reload. Use disposable tracks to check Inspect / Edit for both Loaded and Saved Tracks. Verify a stationary track with elapsed time shows 0.0 mph, a zero-duration track shows Unavailable, and a GPS gap excludes distance while elapsed time includes the gap.
+On Mac and iPhone Safari in Detail mode, verify a single pointer tap leaves orientation alone and a double-tap or double-click toggles each way without zooming or triggering the GPS bullseye. Verify the mode label changes immediately while stationary, then verify chart rotation with a reliable moving GPS course. Verify keyboard activation, the orientation selector and persistence after reload. Use disposable tracks to check Inspect / Edit for both Loaded and Saved Tracks. Verify a stationary track with elapsed time shows 0.0 mph, a zero-duration track shows Unavailable, and a GPS gap excludes distance while elapsed time includes the gap.
 
 ## Issue #70 — passkey acceptance
 

@@ -2,7 +2,7 @@
 
 ## Issue #72 development checkpoint
 
-[Issue #72](https://github.com/richard-mauri/sailing-gps-map/issues/72) · [feature/issue-72](https://github.com/richard-mauri/sailing-gps-map/tree/feature/issue-72) · base gh-pages at `568f119a0a46ff52a20ff349794a7e8e03b98559`. Development build 12.01.26.1 retains semantic version 2.6.0. The Detail instrument North icon double-tap toggles the existing orientation preference. Inspect / Edit shows average mph for Loaded and Saved Tracks from observed miles and full elapsed time. No new storage or runtime configuration. See the linked draft PR in the Issue for exact-head CI, then run the Safari acceptance in DEVELOPMENT.md.
+[Issue #72](https://github.com/richard-mauri/sailing-gps-map/issues/72) · [feature/issue-72](https://github.com/richard-mauri/sailing-gps-map/tree/feature/issue-72) · base gh-pages at `568f119a0a46ff52a20ff349794a7e8e03b98559`. Development build 12.01.26.2 retains semantic version 2.6.0. The Detail instrument North icon double-tap toggles the existing orientation preference. iPhone feedback reported no visible response in build 12.01.26.1. This candidate handles touch taps directly and displays the selected mode before a reliable GPS course is available. Inspect / Edit shows average mph for Loaded and Saved Tracks from observed miles and full elapsed time. No new storage or runtime configuration. See the linked draft PR in the Issue for exact-head CI, then run the Safari acceptance in DEVELOPMENT.md.
 
 ## Source baseline and acceptance
 
