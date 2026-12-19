@@ -540,6 +540,7 @@ test("Routing needs explicit action, active fresh GPS and connectivity",async()=
   assert.equal(p.map.fit.options.animate,false);
   assert.equal(p.map.streetInspection,false);
   assert.equal(p.button.textContent,"Clear Route");
+  p.launch.onclick();
   await p.button.onclick();
   assert.equal(p.map.line,null); assert.equal(p.pins.size,1);
   assert.doesNotMatch(p.summary.textContent,/ETA/);
@@ -548,7 +549,7 @@ test("Routing needs explicit action, active fresh GPS and connectivity",async()=
 });
 
 test("Cancel, Change, Dismiss and source changes invalidate delayed routes",async()=>{
-  for(const action of ["route","change","clear","leave"]){
+  for(const action of ["route","change","clear","dismiss","leave"]){
     let finish,signal;
     const p=await routePage(request=>new Promise(resolve=>{finish=resolve;signal=request.signal;}));
     p.live(); const pending=p.button.onclick();
@@ -564,7 +565,46 @@ test("Route failures keep the destination and allow retry",async()=>{
   for(const [error,pattern] of [[null,/No driving route/],["rate-limited",/Too many/],["HTTP 403",/access/],["timeout",/retry/]]){
     const p=await routePage(async()=>{if(error) throw new Error(error); return null;});
     p.live(); await p.button.onclick();
+    assert.equal(p.card.hidden,false);
     assert.match(p.summary.textContent,pattern); assert.equal(p.pins.size,1);
     assert.equal(p.button.textContent,"Fastest Route");
   }
+});
+
+test("Dismiss and successful routing hide controls without discarding the search or drive",async()=>{
+  let searches=0, routes=0;
+  const p=searchPage(async()=>{ searches++; return [{name:"Launch",address:"CA",position:pin}]; },
+    async()=>{ routes++; return drive(); });
+  p.type("Launch"); await p.submit();
+  const row=p.results.children[0];
+  row.onclick();
+  const action=name=>p.card.querySelector(".street-"+name).onclick();
+  action("dismiss");
+  assert.ok(p.card.hidden && p.pins.size===1);
+  p.launch.onclick();
+  assert.equal(p.dialog.querySelector(".street-selection").hidden,false);
+  assert.equal(p.input.value,"Launch");
+  assert.equal(p.results.children[0],row);
+  Object.assign(p.context,{gpsLocateActive:true,gpsLastFixAt:Date.now(),
+    gpsLastFix:{latlng:{lat:start.lat,lng:start.lon},timestamp:Date.now()}});
+  await action("route");
+  const line=p.map.line;
+  assert.ok(line && p.map.fit && p.card.hidden && !p.dialog.open);
+  for (const close of [()=>action("dismiss"),()=>p.dialog.oncancel({preventDefault(){}})]) {
+    p.launch.onclick();
+    assert.ok(p.dialog.open && !p.card.hidden);
+    assert.match(p.card.querySelector(".street-summary").textContent,/ETA/);
+    close();
+    assert.ok(!p.dialog.open && p.card.hidden);
+    assert.equal(p.map.line,line);
+  }
+  assert.deepEqual([searches,routes],[1,1]);
+  p.launch.onclick(); action("clear");
+  assert.equal(p.map.line,null);
+  assert.equal(p.pins.size+p.credits.size,0);
+  assert.ok(p.dialog.querySelector(".street-selection").hidden);
+  row.onclick(); assert.equal(p.pins.size,1);
+  action("dismiss"); p.leave();
+  assert.equal(p.input.value,"");
+  assert.equal(p.results.children.length,0);
 });

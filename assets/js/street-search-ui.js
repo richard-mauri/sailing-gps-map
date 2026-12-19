@@ -17,10 +17,11 @@
   dialog.innerHTML = `
     <header><h2 id="street-heading">Search Street Map</h2>
       <button type="button" class="gps-dialog-button" aria-label="Close search">×</button></header>
+    <div class="street-selection" hidden></div>
     <form autocomplete="off">
       <input type="search" maxlength="200" placeholder="Address, place or category"
         aria-label="Address, place or category" enterkeyhint="search" autocapitalize="off"
-        spellcheck="false" required autofocus>
+        spellcheck="false" required>
       <button class="gps-dialog-button" type="submit">Search</button>
     </form>
     <p role="status" aria-live="polite"></p>
@@ -33,6 +34,7 @@
       <span hidden>Overture Maps · Foursquare · AllThePlaces · DBW</span>
     </footer>`;
   document.body.append(dialog);
+  const slot = dialog.querySelector(".street-selection");
   const form = dialog.querySelector("form");
   const input = form.querySelector("input");
   const submit = form.querySelector("button");
@@ -48,7 +50,8 @@
     <p class="street-summary" role="status" aria-live="polite"></p>
     <div><button class="gps-dialog-button street-route">Fastest Route</button>
     <button class="gps-dialog-button street-change">Change</button>
-    <button class="gps-dialog-button street-clear">Dismiss</button></div>`;
+    <button class="gps-dialog-button street-clear">Clear Destination</button>
+    <button class="gps-dialog-button street-dismiss">Dismiss</button></div>`;
   map.getContainer().append(card);
   L.DomEvent.disableClickPropagation(card);
   L.DomEvent.disableScrollPropagation(card);
@@ -117,17 +120,15 @@
     controls.attributionCtrl.addAttribution(routeCredit);
     const bounds = line.getBounds().extend([origin.lat, origin.lon]).extend(marker.getLatLng());
     const size = map.getSize();
-    const side = card.offsetLeft < 16 && card.offsetWidth < size.x / 2;
-    const top = side ? 55 : Math.min(size.y * 0.55, card.offsetTop + card.offsetHeight + 52);
     const panel = controls.gpsPanelCtrl.getContainer();
     const bottom = Math.min(size.y * 0.25, Math.max(38, panel.offsetHeight + 24));
     inspect(() => map.fitBounds(bounds, {animate:false, maxZoom:17,
-      paddingTopLeft:[side ? card.offsetWidth + 24 : 32, top], paddingBottomRight:[54, bottom]}));
+      paddingTopLeft:[32, 55], paddingBottomRight:[54, bottom]}));
   }
 
   routeButton.onclick = async () => {
     if (pending || line) { clearRoute(); return; }
-    if (!selection || !active() || dialog.open) return;
+    if (!selection || !active()) return;
     const now = Date.now();
     const age = now - Math.min(gpsLastFixAt, gpsLastFix?.timestamp ?? gpsLastFixAt);
     if (locationFailed || !gpsLocateActive || !gpsLastFix || !Number.isFinite(age) || age < 0 || age > GPS_FIX_STALE_MS) {
@@ -148,6 +149,7 @@
       if (pending !== current || !active()) return;
       showRoute(result, origin);
       pending = null;
+      dismiss();
     } catch (error) {
       if (pending !== current) return;
       clearRoute();
@@ -158,7 +160,9 @@
     }
   };
 
+  let searching = false;
   function reset() {
+    searching = false;
     generation++;
     client.cancel();
     results.replaceChildren();
@@ -166,22 +170,34 @@
     submit.disabled = !input.value.trim();
     message.textContent = "Try a place name, a street address or “boat ramp”.";
   }
-  function close() {
-    reset();
-    input.value = "";
+  // Keep completed results and their click handlers alive for this Street Map session.
+  function dismiss() {
+    if (pending) clearRoute();
+    if (searching) reset();
+    card.hidden = true;
     if (dialog.open) dialog.close();
+    map.getContainer().focus({preventScroll:true});
   }
   function open() {
     if (!active() || dialog.open) return;
     if (pending) clearRoute();
-    reset();
+    slot.hidden = !selection;
+    if (selection) {
+      // Share the same controls and estimates between the pin and the search dialog.
+      slot.append(card);
+      card.hidden = false;
+      card.querySelector(".street-change").hidden = true;
+    }
+    input.autofocus = !selection && !input.value;
     dialog.showModal();
-    input.focus();
+    dialog.scrollTop = 0;
+    if (input.autofocus) input.focus();
   }
   function clear() {
     const previous = marker;
     marker = null;
     selection = null;
+    slot.hidden = true;
     clearRoute();
     card.hidden = true;
     card.querySelector("strong").textContent = "";
@@ -196,8 +212,10 @@
   }
   function select(place) {
     if (!active()) return;
-    close();
+    dialog.close();
     clear();
+    map.getContainer().append(card);
+    card.querySelector(".street-change").hidden = false;
     selection = place;
     const {lat, lon} = place.position;
     marker = L.marker([lat, lon], {
@@ -246,6 +264,7 @@
     const point = map.getCenter().wrap();
     const bias = {lat: point.lat, lon: point.lng};
     note = "";
+    searching = true;
     submit.disabled = true;
     message.textContent = "Searching…";
     input.blur();
@@ -263,20 +282,30 @@
         /401|403/.test(error.message) ? "Search access is unavailable on this site." :
         "Search unavailable. Check your connection and try again.";
     } finally {
-      if (current === generation) submit.disabled = false;
+      if (current === generation) { searching = false; submit.disabled = false; }
     }
   };
   input.oninput = reset;
+  reset();
   launch.onclick = open;
   card.querySelector(".street-change").onclick = open;
   card.querySelector(".street-clear").onclick = clear;
-  card.querySelector(".street-place").onclick = centerPin;
-  dialog.querySelector("header button").onclick = close;
-  dialog.oncancel = event => { event.preventDefault(); close(); };
+  card.querySelector(".street-dismiss").onclick = dismiss;
+  card.querySelector(".street-place").onclick = () => {
+    if (dialog.open) dismiss();
+    centerPin();
+  };
+  dialog.querySelector("header button").onclick = dismiss;
+  dialog.oncancel = event => { event.preventDefault(); dismiss(); };
   dialog.onkeydown = event => event.stopPropagation();
   function sync() {
     launch.hidden = !active();
-    if (launch.hidden && (marker || dialog.open)) { close(); clear(); }
+    if (launch.hidden && (marker || dialog.open || input.value)) {
+      if (dialog.open) dialog.close();
+      input.value = "";
+      reset();
+      clear();
+    }
   }
   map.on("layeradd layerremove baselayerchange", sync);
   sync();

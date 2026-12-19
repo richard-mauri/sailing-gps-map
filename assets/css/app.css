@@ -1201,7 +1201,7 @@ th, td {
 .compact-info-popup.suite-ui #track-online-status:empty {display:none;}
 
 /* Street search uses the drawer, dialog and button theme in both appearances. */
-.map-control-drawer .street-search-toggle[hidden], .street-destination[hidden] { display:none; }
+.map-control-drawer .street-search-toggle[hidden], .street-destination[hidden], .street-destination button[hidden] { display:none; }
 dialog.street-search {
   box-sizing:border-box; width:min(31rem,calc(100vw - 24px)); padding:16px;
   max-height:calc(100dvh - 24px); overflow:auto; overscroll-behavior:contain;
@@ -1239,6 +1239,10 @@ dialog.street-search[open] { display:flex; flex-direction:column; gap:12px; }
   left:50%; transform:translateX(-50%); z-index:990; padding:7px;
   width:min(24rem,calc(100% - 24px)); max-height:38dvh; overflow:auto;
 }
+.street-selection { min-width:0; }
+.street-selection .street-destination.leaflet-control {
+  position:static; float:none; transform:none; width:100%; max-height:none; padding:0;
+}
 .street-destination .street-place { width:100%; padding:4px 8px; text-align:left; margin-bottom:6px; }
 .street-place strong,.street-place small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .street-destination > div { flex-wrap:wrap; gap:4px; }
@@ -1247,7 +1251,7 @@ dialog.street-search[open] { display:flex; flex-direction:column; gap:12px; }
   cursor:default; color:var(--suite-disabled-text); background:var(--suite-disabled-bg);
 }
 @media (max-height:480px) and (orientation:landscape) {
-  .street-destination.leaflet-control { left:8px; transform:none; width:42%; max-height:44dvh; }
+  #map .street-destination.leaflet-control { left:8px; transform:none; width:42%; max-height:44dvh; }
 }
 
 .street-destination .street-summary {
