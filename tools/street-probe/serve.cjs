@@ -3,17 +3,18 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const poi = require("../../assets/js/online-waypoints.js");
-const search = require("./hybrid.js");
+const search = require("../../assets/js/street-search.js");
+const center = {lat: 37.993, lon: -121.81};
 
 const allowed = new Set(["status", "categories", ...poi.KEYS.map(key =>
-  "bbox?" + search.area(search.center, key).query)]);
+  "bbox?" + search.area(center, key).query)]);
 
 function createServer(fetcher = fetch) {
   const assets = new Map([
     ["/", "index.html"],
     ["/probe.js", "probe.js"],
-    ["/stadia.js", "stadia.js"],
-    ["/hybrid.js", "hybrid.js"],
+    ["/stadia.js", "../../assets/js/stadia.js"],
+    ["/hybrid.js", "../../assets/js/street-search.js"],
     ["/waypoints.js", "../../assets/js/waypoints.js"],
     ["/online-waypoints.js", "../../assets/js/online-waypoints.js"],
     ["/street-directions.js", "../../assets/js/street-directions.js"]

@@ -88,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.7.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: ""
+  build: "12.19.26.1"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -1145,11 +1145,12 @@ function restoreTrackDraft() {
 
 // User dragging is intentional inspection; do not pull the chart back until
 // the next bullseye click. Programmatic panTo does not emit dragstart.
-map.on("dragstart", () => {
+function suspendGpsFollow() {
   gpsFollowSuspended = true;
   gpsRecenterOnNextFix = false;
   updateGpsBullseye();
-});
+}
+map.on("dragstart", suspendGpsFollow);
 map.on("locateactivate", () => {
   gpsLocateActive = true;
   gpsLastFix = null;
@@ -1213,7 +1214,7 @@ function restoreSavedMapView() {
 }
 
 map.on("moveend", () => {
-  if (!mapViewReady) return;
+  if (!mapViewReady || map.streetInspection) return;
   const center = map.getCenter();
   try {
     localStorage.setItem(MAP_VIEW_KEY, JSON.stringify({

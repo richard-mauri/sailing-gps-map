@@ -2,15 +2,13 @@
 
 ## Active work • Street Map destination and fastest driving route
 
-[Issue #74](https://github.com/richard-mauri/sailing-gps-map/issues/74) · [draft PR #75](https://github.com/richard-mauri/sailing-gps-map/pull/75) · [feature/issue-74](https://github.com/richard-mauri/sailing-gps-map/tree/feature/issue-74) targets gh-pages at e3c94c6ebb274491fd702d4b74139109a659eb17. Phase 1 authorized. See the PR for the latest head, CI and Cloudflare evidence. No production operation.
+[Issue #74](https://github.com/richard-mauri/sailing-gps-map/issues/74) · [draft PR #75](https://github.com/richard-mauri/sailing-gps-map/pull/75) · [feature/issue-74](https://github.com/richard-mauri/sailing-gps-map/tree/feature/issue-74) targets gh-pages at e3c94c6ebb274491fd702d4b74139109a659eb17. Phase 2 preview v2.7.0 build 12.19.26.1. See PR #75 for latest commit, CI and Pages evidence. No production operation.
 
-**Next check • hybrid search in Mac Safari.** Run the [local provider test](DEVELOPMENT.md#mac-safari-test-without-an-account). Search boat ramp, test both Antioch ramps and check the address and distant airport. Use the unchanged fixed Antioch point, no GPS, registration or key. Free time-optimized routing has no live traffic. Confirm that limitation before integration. No paid plan or domain registration authorized.
+Owner Mac Safari loopback testing confirmed Costco, Antioch Marina and successful driving routes. For “boat ramp” the Stadia-only result led to Alameda. Using the existing SailingGo public category API put both Antioch ramps in the first three. The Antioch Marina Launch Ramp route measured 2.65 mi, 8 min and 126 points, ending about 4 m from the pin. Neither public access nor live traffic was established.
 
-Owner Safari evidence from the first probe confirmed local Costco and Antioch Marina results and successful route responses. Generic boat ramp ranked Alameda first and included road names. Text matching alone missed local facilities. The new test combines the existing SailingGo category API with Stadia text search for whole category terms, labels sources, ranks by category relevance and distance, and collapses close same-name duplicates. Named destinations retain soft bias. The provisional radius is 10 mi and duplicate tolerance is 50 m. These are evaluation choices.
+**Next check • search on Mac and iPhone Safari.** Use the [preview](https://feature-issue-74.sailing-gps-map.pages.dev) and [test plan](DEVELOPMENT.md#issue-74--provider-evaluation). Verify the magnifier, keyboard, named and category results, pin replacement, dismissal, map switching and recording continuity. Phase 1 address, distant airport and exact hosted origins remain unverified. A category response alone cannot confirm Stadia access. Owner approval is required for domain registration. No keys, subscriptions, proxy or SailingGo changes.
 
-Node 24 passed 38 Street Map and online waypoint tests. Live public SailingGo data with a simulated browser and synthetic Stadia reply returned both Antioch launch ramps in the first three results. Combined live Safari behavior, road access, hosted origins and map rendering remain unverified. The loopback server reads fixed public POI resources only for testing. Stadia stays browser-direct. The separately proposed SailingGo backend extension remains outside scope. No app wiring, guide, build, storage, service-worker, SailingGo or production changes.
-
-Phase 1 remains open until live validation and origin checks. UI phases 2–3 require later authorization. Expected MINOR 2.8.0 at FINISH if the complete feature ships from 2.7.0.
+Phase 3 requires NEXT and confirmation of time-based routing without live traffic. Fastest Route remains disabled. Expected MINOR 2.8.0 at FINISH if the complete feature ships from 2.7.0.
 
 ## Source baseline and acceptance
 

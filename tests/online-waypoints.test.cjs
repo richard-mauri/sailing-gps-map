@@ -259,7 +259,7 @@ test("viewport guidance gives a conservative valid target without changing exact
  assert.equal(P.suggestedViewport(null),null);
 });
 
-const hybrid = require("../tools/street-probe/hybrid.js");
+const hybrid = require("../assets/js/street-search.js");
 const directions = require("../assets/js/street-directions.js");
 
 test("whole-category matching respects named and explicitly distant destinations", async () => {
@@ -272,7 +272,7 @@ test("whole-category matching respects named and explicitly distant destinations
     search: ({query}) => [{name: query, position: {lat: 45, lon: -122}, address: "example"}]
   }, () => { reads++; }, () => {}));
   for (const name of names) {
-    const [item] = await client.search(name, hybrid.center);
+    const [item] = await client.search(name, {lat: 37.993, lon: -121.81});
     assert.equal(item.name, name);
     assert.equal(item.source, "Stadia");
   }
@@ -280,7 +280,7 @@ test("whole-category matching respects named and explicitly distant destinations
 });
 
 test("local category matches come first, remove close duplicates and limit by actual miles", () => {
-  const bias = hybrid.center;
+  const bias = {lat: 37.993, lon: -121.81};
   const item = (name, distance) => ({name, position: {lat: bias.lat + distance / 69, lon: bias.lon}});
   const rows = hybrid.combine(bias,
     [item("Far", 9), item("Boat Ramp", 2), item("Corner", 11)],

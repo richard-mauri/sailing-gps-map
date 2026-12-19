@@ -1,13 +1,13 @@
 "use strict";
 if (location.hostname === "127.0.0.1" && location.protocol === "http:") {
-  const center = StreetSearch.center;
+  const center = {lat: 37.993, lon: -121.81};
   let note = "";
   function read(path, signal) {
     return GpsOnlineWaypoints.getJSON((url, init) => fetch(url, {
       ...init, cache: "no-store", headers: {"X-Street-Probe": "1"}
     }), location.origin, path, signal);
   }
-  const client = StreetDirections.create(StreetSearch.create(StadiaProbe, read, text => { note = text; }));
+  const client = StreetDirections.create(StreetSearch.create(StadiaMaps, read, text => { note = text; }));
   const form = document.querySelector("fieldset");
   const list = document.querySelector("ol");
   const status = document.querySelector("[role=status]");

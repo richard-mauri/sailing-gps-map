@@ -1,12 +1,11 @@
 // Keep category lookup independent of the Browse online waypoints controller.
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
-    module.exports = factory(require("../../assets/js/online-waypoints.js"),
-      require("../../assets/js/waypoints.js"));
+    module.exports = factory(require("./online-waypoints.js"),
+      require("./waypoints.js"));
   } else root.StreetSearch = factory(root.GpsOnlineWaypoints, root.GpsWaypoints);
 })(globalThis, function (poi, waypoints) {
   "use strict";
-  const center = Object.freeze({lat: 37.993, lon: -121.81});
   const radius = 10;
   const earthMiles = 3958.76;
   const rad = Math.PI / 180;
@@ -106,5 +105,5 @@
     }
     return {search, route: stadia.route};
   }
-  return {center, radius, category, miles, area, nearby, combine, create};
+  return {radius, category, miles, area, nearby, combine, create};
 });

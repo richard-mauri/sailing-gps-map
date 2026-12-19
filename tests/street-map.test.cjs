@@ -305,7 +305,7 @@ test("network and rate-limit errors do not trigger automatic retries", async () 
   }
 });
 
-const stadia = require("../tools/street-probe/stadia.js");
+const stadia = require("../assets/js/stadia.js");
 const probeServer = require("../tools/street-probe/serve.cjs");
 
 test("Stadia probe sends only the query, bias and explicit fastest car request", async t => {
@@ -365,7 +365,7 @@ test("Stadia probe rejects HTTP errors, excess data and broken geometry", async 
   }
 });
 
-test("probe serves only local test assets and never loads from app or precache", async t => {
+test("probe server stays separate from the app and precache", async t => {
   const server = probeServer();
   await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
@@ -380,7 +380,7 @@ test("probe serves only local test assets and never loads from app or precache",
   }
   assert.equal((await fetch(base + "/assets/js/app.js")).status, 404);
   assert.equal((await fetch(base, {method: "POST"})).status, 404);
-  assert.doesNotMatch(read("index.html") + read("service-worker.js"), /street-probe|street-directions|stadia\.js/);
+  assert.doesNotMatch(read("index.html") + read("service-worker.js"), /street-probe|probe\.js|serve\.cjs/);
 });
 
 test("loopback allows only fixed public POI reads without forwarding browser headers", async t => {
@@ -393,8 +393,8 @@ test("loopback allows only fixed public POI reads without forwarding browser hea
   t.after(() => server.close());
   const base = "http://127.0.0.1:" + server.address().port + "/api/poi/";
   const headers = {"X-Street-Probe": "1", Authorization: "fixture"};
-  const hybrid = require("../tools/street-probe/hybrid.js");
-  const query = "bbox?" + hybrid.area(hybrid.center, "boat_ramp").query;
+  const hybrid = require("../assets/js/street-search.js");
+  const query = "bbox?" + hybrid.area({lat: 37.993, lon: -121.81}, "boat_ramp").query;
   for (const path of ["status?extra", "bbox?url=other", query + "&limit=1", "../private"]) {
     assert.equal((await fetch(base + path, {headers})).status, 404);
   }
@@ -406,4 +406,96 @@ test("loopback allows only fixed public POI reads without forwarding browser hea
   assert.equal(calls[0].options.headers, undefined);
   assert.equal(calls[0].options.credentials, "omit");
   assert.equal(calls[0].options.redirect, "error");
+});
+
+function searchPage(search) {
+  function element() {
+    const parts = new Map();
+    return {value:"", children:[], setAttribute(){}, focus(){}, blur(){},
+      showModal(){this.open=true;}, close(){this.open=false;},
+      append(...items){this.children.push(...items);},
+      insertBefore(item){this.append(item);}, replaceChildren(){this.children=[];},
+      querySelector(key){if (!parts.has(key)) parts.set(key,element()); return parts.get(key);}};
+  }
+  const body=element(), panel=element(), container=element(), pins=new Set(), credits=new Set();
+  let active=false;
+  const map={getContainer:()=>container, on(_,fn){this.sync=fn;},
+    getCenter:()=>({wrap:()=>({lat:38,lng:-121})}), getZoom:()=>12,
+    setView(point,zoom,options){assert.equal(this.streetInspection,true);
+      assert.equal(options.animate,false); this.view=[...point,zoom];}};
+  const context={document:{body,createElement:element,getElementById:()=>panel},
+    L:{DomEvent:{disableClickPropagation(){},disableScrollPropagation(){}},divIcon:x=>x,
+      marker:point=>({getLatLng:()=>point,on(){},addTo(){pins.add(this);return this;},remove(){pins.delete(this);}})},
+    navigator:{onLine:true},map,streetMap:{active:()=>active},
+    controls:{attributionCtrl:{addAttribution:x=>credits.add(x),removeAttribution:x=>credits.delete(x)}},
+    gpsFollowSuspended:false,gpsRecenterOnNextFix:true,updateGpsBullseye(){},
+    GpsOnlineWaypoints:require("../assets/js/online-waypoints.js"),
+    StreetDirections:require("../assets/js/street-directions.js"),
+    StreetSearch:require("../assets/js/street-search.js"),StadiaMaps:{search}};
+  vm.runInNewContext(app.slice(app.indexOf("function suspendGpsFollow()"),app.indexOf('map.on("dragstart", suspendGpsFollow)')),context);
+  vm.runInNewContext(read("assets/js/street-search-ui.js"),context);
+  const [dialog]=body.children, [card]=container.children, [launch]=panel.children;
+  const form=dialog.querySelector("form"), input=form.querySelector("input");
+  const results=dialog.querySelector(".street-results");
+  assert.equal(launch.hidden,true);
+  active=true; map.sync(); assert.equal(launch.hidden,false); launch.onclick();
+  return {dialog,card,pins,credits,map,context,results,input,launch,
+    leave(){active=false; map.sync();}, type(text){input.value=text; input.oninput();},
+    submit:()=>form.onsubmit({preventDefault(){}}),status:()=>dialog.querySelector("[role=status]").textContent};
+}
+
+test("Street Map search submits explicitly, renders text and owns one temporary pin",async()=>{
+  const requests=[];
+  const page=searchPage(async request=>{
+    requests.push(request);
+    return [{name:"<img>",address:"Antioch",position:{lat:38,lon:-122}}];
+  });
+  page.type(" Costco ");
+  assert.equal(requests.length,0);
+  await page.submit();
+  assert.equal(requests[0].query,"Costco");
+  assert.deepEqual(requests[0].bias,{lat:38,lon:-121});
+  assert.match(page.status(),/map center/);
+  const [row]=page.results.children;
+  assert.equal(row.children[0].textContent,"<img>");
+  assert.equal(page.pins.size,0);
+  row.onclick();
+  assert.deepEqual(page.map.view,[38,-122,16]);
+  assert.equal(page.map.streetInspection,false);
+  assert.equal(page.context.gpsFollowSuspended,true);
+  assert.equal(page.context.gpsRecenterOnNextFix,false);
+  assert.match(page.card.innerHTML,/disabled[^>]*>Fastest Route/);
+  page.card.querySelector(".street-change").onclick();
+  page.type("Antioch Marina"); await page.submit(); page.results.children[0].onclick();
+  assert.equal(page.pins.size,1); assert.equal(page.credits.size,1);
+  page.leave();
+  assert.equal(page.pins.size+page.credits.size,0);
+  assert.ok(page.card.hidden && page.launch.hidden);
+});
+
+test("Edits and Escape invalidate pending responses and offline search sends nothing",async()=>{
+  let complete,signal,count=0;
+  const page=searchPage(request=>new Promise(resolve=>{count++; signal=request.signal; complete=resolve;}));
+  page.type("Antioch"); const first=page.submit();
+  page.type("Costco"); assert.ok(signal.aborted);
+  complete([]); await first;
+  assert.doesNotMatch(page.status(),/No matches/);
+  const second=page.submit(); page.dialog.oncancel({preventDefault(){}});
+  assert.ok(signal.aborted); complete([]); await second;
+  assert.equal(page.dialog.open,false);
+  page.launch.onclick(); page.context.navigator.onLine=false;
+  page.type("Marina"); await page.submit();
+  assert.match(page.status(),/Offline/); assert.equal(count,2);
+});
+
+test("Search dependencies load in order and ship in the offline shell",()=>{
+  let previous=0;
+  for(const asset of ["online-waypoints","street-directions","stadia","street-search","street-search-ui"]){
+    const file="assets/js/"+asset+".js";
+    const position=read("index.html").indexOf(file);
+    assert.ok(position>previous); previous=position;
+    assert.ok(read("service-worker.js").includes(file));
+  }
+  assert.match(app,/!mapViewReady \|\| map\.streetInspection/);
+  assert.match(read("assets/js/online-waypoints-ui.js"),/if\(!map\.streetInspection\)controller\.moving/);
 });

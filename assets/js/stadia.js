@@ -1,4 +1,4 @@
-// Phase 1 evaluation only. Standard, non-traffic car routing.
+// Stadia browser transport. Only the standalone probe invokes routing.
 (function (root) {
   "use strict";
 
@@ -104,5 +104,5 @@
   }
 
   if (typeof module === "object" && module.exports) module.exports = {search, route};
-  else root.StadiaProbe = {search, route};
+  else root.StadiaMaps = {search, route};
 })(globalThis);
