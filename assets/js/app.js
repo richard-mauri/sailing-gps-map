@@ -88,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.7.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "12.19.26.1"
+  build: "12.19.26.2"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -313,7 +313,7 @@ function receiveGpsFix(event) {
     globalThis.TrackingDiagnostics?.notify("filter","invalid location callback");return;
   }
   gpsLastFix = {latlng: {lat: event.latlng.lat, lng: event.latlng.lng},
-    speed: event.speed};
+    speed: event.speed, timestamp: event.timestamp};
   gpsLastFixAt = Date.now();
   recordGpsTrackFix(event);
   updateTrackOrientation(event);

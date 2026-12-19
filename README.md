@@ -89,7 +89,7 @@ Info → Waypoints → Show on chart opens a dedicated compact alphabetical cate
 
 ### Street Map destination search (preview #74)
 
-Open the right drawer on Street Map and select the magnifying glass. Submit an address, name or category. Distances are straight-line miles from the map center. Choose a result to pause GPS follow and inspect a temporary pin. Change or dismiss it without saving a waypoint. Recording continues. Fastest Route is disabled during search testing.
+Open the right drawer on Street Map and select the magnifying glass. Submit an address, name or category. Distances are straight-line miles from the map center. Choose a result to pause GPS follow and inspect a temporary pin. Change or dismiss it without saving a waypoint. Recording continues. With live GPS, Fastest Route sends the current position and destination directly to Stadia for one time-optimized drive. The blue line, miles, duration and ETA are temporary and exclude live traffic. Clear Route keeps the pin. Dismiss removes both. There is no automatic rerouting.
 
 Stadia Maps receives the submitted text and center. Supported whole categories such as “boat ramp” also use the existing SailingGo public waypoint API. Either source can return partial category results. Named searches need Stadia access for the exact hostname. See [provider evaluation](DEVELOPMENT.md#issue-74--provider-evaluation) for limits and origin checks.
 

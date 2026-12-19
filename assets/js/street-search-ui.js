@@ -45,7 +45,8 @@
   card.setAttribute("aria-label", "Selected destination");
   card.innerHTML = `
     <button class="street-place gps-dialog-button" title="Center destination"><strong></strong><small></small></button>
-    <div><button class="gps-dialog-button" disabled title="Routing is unavailable in this preview">Fastest Route</button>
+    <p class="street-summary" role="status" aria-live="polite"></p>
+    <div><button class="gps-dialog-button street-route">Fastest Route</button>
     <button class="gps-dialog-button street-change">Change</button>
     <button class="gps-dialog-button street-clear">Dismiss</button></div>`;
   map.getContainer().append(card);
@@ -71,6 +72,92 @@
   }
   const client = StreetDirections.create(StreetSearch.create(StadiaMaps, read, text => { note = text; }));
 
+  const routeButton = card.querySelector(".street-route");
+  const summary = card.querySelector(".street-summary");
+  const prompt = "Fastest Route sends your location and destination to Stadia Maps.";
+  const routeCredit = '<a href="https://stadiamaps.com/attribution/" target="_blank" rel="noopener noreferrer">© Stadia Maps and data sources</a>';
+  const routing = StreetDirections.create(StadiaMaps);
+  let locationFailed = false;
+  map.on("locationerror", () => { locationFailed = true; });
+  map.on("locationfound", () => { locationFailed = false; });
+  let selection = null, line = null, pending = null;
+
+  function clearRoute() {
+    pending = null;
+    routing.cancel();
+    const previous = line;
+    line = null;
+    if (previous) {
+      controls.attributionCtrl.removeAttribution(routeCredit);
+      previous.remove();
+    }
+    routeButton.textContent = "Fastest Route";
+    summary.textContent = prompt;
+  }
+
+  function inspect(move) {
+    suspendGpsFollow();
+    map.streetInspection = true;
+    try { move(); } finally { map.streetInspection = false; }
+  }
+
+  function showRoute(result, origin) {
+    const path = result.path.map(point => [point.lat, point.lon]);
+    const miles = result.meters / 1609.344;
+    const minutes = Math.max(1, Math.ceil(result.seconds / 60));
+    const duration = minutes < 60 ? minutes + " min" :
+      Math.floor(minutes / 60) + " hr " + minutes % 60 + " min";
+    const eta = new Date(result.arrivalMs).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+    const gap = StreetSearch.miles(selection.position, result.path[result.path.length - 1]);
+    summary.textContent = miles.toFixed(miles < 10 ? 2 : 1) + " mi · " + duration +
+      " · ETA " + eta + " · No live traffic" +
+      (gap >= 0.1 ? " · Route ends " + gap.toFixed(1) + " mi from pin" : "");
+    routeButton.textContent = "Clear Route";
+    line = L.polyline(path, {color:"#1261ea", weight:6, opacity:0.92, interactive:false}).addTo(map);
+    controls.attributionCtrl.addAttribution(routeCredit);
+    const bounds = line.getBounds().extend([origin.lat, origin.lon]).extend(marker.getLatLng());
+    const size = map.getSize();
+    const side = card.offsetLeft < 16 && card.offsetWidth < size.x / 2;
+    const top = side ? 55 : Math.min(size.y * 0.55, card.offsetTop + card.offsetHeight + 52);
+    const panel = controls.gpsPanelCtrl.getContainer();
+    const bottom = Math.min(size.y * 0.25, Math.max(38, panel.offsetHeight + 24));
+    inspect(() => map.fitBounds(bounds, {animate:false, maxZoom:17,
+      paddingTopLeft:[side ? card.offsetWidth + 24 : 32, top], paddingBottomRight:[54, bottom]}));
+  }
+
+  routeButton.onclick = async () => {
+    if (pending || line) { clearRoute(); return; }
+    if (!selection || !active() || dialog.open) return;
+    const now = Date.now();
+    const age = now - Math.min(gpsLastFixAt, gpsLastFix?.timestamp ?? gpsLastFixAt);
+    if (locationFailed || !gpsLocateActive || !gpsLastFix || !Number.isFinite(age) || age < 0 || age > GPS_FIX_STALE_MS) {
+      summary.textContent = "Allow location and tap the bullseye. Retry when GPS is live.";
+      return;
+    }
+    if (navigator.onLine === false) {
+      summary.textContent = "Offline. Reconnect and try again.";
+      return;
+    }
+    const origin = {lat:gpsLastFix.latlng.lat, lon:gpsLastFix.latlng.lng};
+    const current = {};
+    pending = current;
+    routeButton.textContent = "Cancel";
+    summary.textContent = "Finding a driving route…";
+    try {
+      const result = await routing.fastestRoute(origin, selection);
+      if (pending !== current || !active()) return;
+      showRoute(result, origin);
+      pending = null;
+    } catch (error) {
+      if (pending !== current) return;
+      clearRoute();
+      summary.textContent = /429|limited/.test(error.message) ? "Too many requests. Try again later." :
+        /401|403/.test(error.message) ? "Routing access is unavailable on this site." :
+        /no-route|HTTP 400|HTTP 442/.test(error.message) ? "No driving route found. Try another destination." :
+        "Could not load the route. Check your connection and retry.";
+    }
+  };
+
   function reset() {
     generation++;
     client.cancel();
@@ -86,6 +173,7 @@
   }
   function open() {
     if (!active() || dialog.open) return;
+    if (pending) clearRoute();
     reset();
     dialog.showModal();
     input.focus();
@@ -93,6 +181,8 @@
   function clear() {
     const previous = marker;
     marker = null;
+    selection = null;
+    clearRoute();
     card.hidden = true;
     card.querySelector("strong").textContent = "";
     card.querySelector("small").textContent = "";
@@ -102,19 +192,13 @@
   }
   function centerPin() {
     if (!marker || !active()) return;
-    suspendGpsFollow();
-    // Leaflet fires view events synchronously for this non-animated inspection.
-    map.streetInspection = true;
-    try {
-      map.setView(marker.getLatLng(), Math.max(16, map.getZoom()), {animate: false});
-    } finally {
-      map.streetInspection = false;
-    }
+    inspect(() => map.setView(marker.getLatLng(), Math.max(16, map.getZoom()), {animate:false}));
   }
   function select(place) {
     if (!active()) return;
     close();
     clear();
+    selection = place;
     const {lat, lon} = place.position;
     marker = L.marker([lat, lon], {
       title: place.name, alt: place.name, zIndexOffset: 1200, autoPanOnFocus: false,
@@ -128,7 +212,7 @@
     card.hidden = false;
     attribution = place.source === "SailingGo" ?
       '<a href="https://weather.themauris.org/api/poi/attribution" target="_blank" rel="noopener noreferrer">Overture Maps · Foursquare · AllThePlaces · DBW</a>' :
-      '<a href="https://stadiamaps.com/attribution/" target="_blank" rel="noopener noreferrer">© Stadia Maps and data sources</a>';
+      routeCredit;
     controls.attributionCtrl.addAttribution(attribution);
     centerPin();
     card.querySelector(".street-place").focus({preventScroll: true});

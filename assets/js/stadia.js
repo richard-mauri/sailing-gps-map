@@ -1,4 +1,4 @@
-// Stadia browser transport. Only the standalone probe invokes routing.
+// Stadia browser transport. Search and explicit single-destination routing.
 (function (root) {
   "use strict";
 

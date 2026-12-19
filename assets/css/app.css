@@ -1249,3 +1249,9 @@ dialog.street-search[open] { display:flex; flex-direction:column; gap:12px; }
 @media (max-height:480px) and (orientation:landscape) {
   .street-destination.leaflet-control { left:8px; transform:none; width:42%; max-height:44dvh; }
 }
+
+.street-destination .street-summary {
+  font:600 13px/1.4 var(--suite-font); color:var(--suite-text);
+  margin:1px 4px 8px; text-align:center; overflow-wrap:anywhere;
+}
+.street-destination .street-route {color:var(--suite-accent);}

@@ -2,13 +2,15 @@
 
 ## Active work • Street Map destination and fastest driving route
 
-[Issue #74](https://github.com/richard-mauri/sailing-gps-map/issues/74) · [draft PR #75](https://github.com/richard-mauri/sailing-gps-map/pull/75) · [feature/issue-74](https://github.com/richard-mauri/sailing-gps-map/tree/feature/issue-74) targets gh-pages at e3c94c6ebb274491fd702d4b74139109a659eb17. Phase 2 preview v2.7.0 build 12.19.26.1. See PR #75 for latest commit, CI and Pages evidence. No production operation.
+[Issue #74](https://github.com/richard-mauri/sailing-gps-map/issues/74) · [draft PR #75](https://github.com/richard-mauri/sailing-gps-map/pull/75) · [feature/issue-74](https://github.com/richard-mauri/sailing-gps-map/tree/feature/issue-74) targets gh-pages at e3c94c6ebb274491fd702d4b74139109a659eb17. Phase 3 preview v2.7.0 build 12.19.26.2. See PR #75 for latest commit, CI and Pages evidence. No production operation.
 
 Owner Mac Safari loopback testing confirmed Costco, Antioch Marina and successful driving routes. For “boat ramp” the Stadia-only result led to Alameda. Using the existing SailingGo public category API put both Antioch ramps in the first three. The Antioch Marina Launch Ramp route measured 2.65 mi, 8 min and 126 points, ending about 4 m from the pin. Neither public access nor live traffic was established.
 
-**Next check • search on Mac and iPhone Safari.** Use the [preview](https://feature-issue-74.sailing-gps-map.pages.dev) and [test plan](DEVELOPMENT.md#issue-74--provider-evaluation). Verify the magnifier, keyboard, named and category results, pin replacement, dismissal, map switching and recording continuity. Phase 1 address, distant airport and exact hosted origins remain unverified. A category response alone cannot confirm Stadia access. Owner approval is required for domain registration. No keys, subscriptions, proxy or SailingGo changes.
+Owner Mac Safari on the Phase 2 Pages preview showed the Del Valle Boat Ramp pin, address, Stadia credit and GPS live. Phase 3 adds explicit time-optimized driving routes without live traffic. No provider configuration, subscriptions, backend or credential changes.
 
-Phase 3 requires NEXT and confirmation of time-based routing without live traffic. Fastest Route remains disabled. Expected MINOR 2.8.0 at FINISH if the complete feature ships from 2.7.0.
+**Next check • Mac and iPhone Safari.** Follow the [preview](https://feature-issue-74.sailing-gps-map.pages.dev) [test plan](DEVELOPMENT.md#issue-74--provider-evaluation). Confirm hosted routing, keyboard, address and distant airport, GPS off and live, recording continuity, fit, estimates, clearing, replacement, source changes and Browse markers. Verify production provider access separately before promotion. Domain registration requires owner approval.
+
+Expected MINOR 2.8.0 at FINISH if the complete feature ships from 2.7.0.
 
 ## Source baseline and acceptance
 

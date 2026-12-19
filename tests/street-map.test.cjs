@@ -408,10 +408,10 @@ test("loopback allows only fixed public POI reads without forwarding browser hea
   assert.equal(calls[0].options.redirect, "error");
 });
 
-function searchPage(search) {
+function searchPage(search,route) {
   function element() {
     const parts = new Map();
-    return {value:"", children:[], setAttribute(){}, focus(){}, blur(){},
+    return {offsetLeft:100,offsetTop:40,offsetHeight:140,offsetWidth:340,value:"", children:[], setAttribute(){}, focus(){}, blur(){},
       showModal(){this.open=true;}, close(){this.open=false;},
       append(...items){this.children.push(...items);},
       insertBefore(item){this.append(item);}, replaceChildren(){this.children=[];},
@@ -419,19 +419,24 @@ function searchPage(search) {
   }
   const body=element(), panel=element(), container=element(), pins=new Set(), credits=new Set();
   let active=false;
-  const map={getContainer:()=>container, on(_,fn){this.sync=fn;},
+  const map={getContainer:()=>container, on(name,fn){if(name.includes("layeradd")) this.sync=fn; else this[name]=fn;},
+    getSize:()=>({x:900,y:700}),
+    fitBounds(bounds,options){assert.equal(this.streetInspection,true);this.fit={bounds,options};},
     getCenter:()=>({wrap:()=>({lat:38,lng:-121})}), getZoom:()=>12,
     setView(point,zoom,options){assert.equal(this.streetInspection,true);
       assert.equal(options.animate,false); this.view=[...point,zoom];}};
   const context={document:{body,createElement:element,getElementById:()=>panel},
     L:{DomEvent:{disableClickPropagation(){},disableScrollPropagation(){}},divIcon:x=>x,
+      polyline:(path,options)=>({addTo(){map.line={path,options};return this;},remove(){map.line=null;},
+        getBounds(){return {ends:[],extend(point){this.ends.push(point);return this;}};}}),
       marker:point=>({getLatLng:()=>point,on(){},addTo(){pins.add(this);return this;},remove(){pins.delete(this);}})},
     navigator:{onLine:true},map,streetMap:{active:()=>active},
-    controls:{attributionCtrl:{addAttribution:x=>credits.add(x),removeAttribution:x=>credits.delete(x)}},
+    gpsLastFix:null,gpsLastFixAt:0,gpsLocateActive:false,GPS_FIX_STALE_MS:60000,
+    controls:{gpsPanelCtrl:{getContainer:()=>element()},attributionCtrl:{addAttribution:x=>credits.add(x),removeAttribution:x=>credits.delete(x)}},
     gpsFollowSuspended:false,gpsRecenterOnNextFix:true,updateGpsBullseye(){},
     GpsOnlineWaypoints:require("../assets/js/online-waypoints.js"),
     StreetDirections:require("../assets/js/street-directions.js"),
-    StreetSearch:require("../assets/js/street-search.js"),StadiaMaps:{search}};
+    StreetSearch:require("../assets/js/street-search.js"),StadiaMaps:{search,route}};
   vm.runInNewContext(app.slice(app.indexOf("function suspendGpsFollow()"),app.indexOf('map.on("dragstart", suspendGpsFollow)')),context);
   vm.runInNewContext(read("assets/js/street-search-ui.js"),context);
   const [dialog]=body.children, [card]=container.children, [launch]=panel.children;
@@ -464,7 +469,7 @@ test("Street Map search submits explicitly, renders text and owns one temporary 
   assert.equal(page.map.streetInspection,false);
   assert.equal(page.context.gpsFollowSuspended,true);
   assert.equal(page.context.gpsRecenterOnNextFix,false);
-  assert.match(page.card.innerHTML,/disabled[^>]*>Fastest Route/);
+  assert.match(page.card.innerHTML,/street-route">Fastest Route/);
   page.card.querySelector(".street-change").onclick();
   page.type("Antioch Marina"); await page.submit(); page.results.children[0].onclick();
   assert.equal(page.pins.size,1); assert.equal(page.credits.size,1);
@@ -498,4 +503,68 @@ test("Search dependencies load in order and ship in the offline shell",()=>{
   }
   assert.match(app,/!mapViewReady \|\| map\.streetInspection/);
   assert.match(read("assets/js/online-waypoints-ui.js"),/if\(!map\.streetInspection\)controller\.moving/);
+});
+
+async function routePage(route) {
+  const page=searchPage(async()=>[{name:"Launch",address:"CA",position:pin}],route);
+  page.type("Launch"); await page.submit(); page.results.children[0].onclick();
+  page.button=page.card.querySelector(".street-route");
+  page.summary=page.card.querySelector(".street-summary");
+  page.live=()=>Object.assign(page.context,{gpsLocateActive:true,gpsLastFixAt:Date.now(),
+    gpsLastFix:{latlng:{lat:start.lat,lng:start.lon},timestamp:Date.now()}});
+  return page;
+}
+
+function drive() {
+  return {path:[start,pin],meters:4265,seconds:476,optimization:"fastest",traffic:"unavailable"};
+}
+
+test("Routing needs explicit action, active fresh GPS and connectivity",async()=>{
+  const calls=[];
+  const p=await routePage(async request=>{calls.push(request);return drive();});
+  await p.button.onclick(); assert.match(p.summary.textContent,/bullseye/);
+  p.live(); p.map.locationerror(); await p.button.onclick();
+  assert.match(p.summary.textContent,/bullseye/); p.map.locationfound();
+  p.live(); p.context.gpsLastFix.timestamp-=61000;
+  await p.button.onclick(); assert.match(p.summary.textContent,/GPS/);
+  p.live(); p.context.gpsLastFixAt-=61000; await p.button.onclick();
+  p.live(); p.context.navigator.onLine=false; await p.button.onclick();
+  assert.equal(calls.length,0); assert.equal(p.pins.size,1);
+  p.context.navigator.onLine=true; await p.button.onclick();
+  assert.equal(calls.length,1); assert.deepEqual(calls[0].origin,start);
+  assert.deepEqual(calls[0].destination,pin);
+  assert.match(p.summary.textContent,/2.65 mi · 8 min · ETA .*No live traffic/);
+  assert.equal(p.map.line.options.interactive,false);
+  assert.equal(p.map.line.path.length,2);
+  assert.equal(p.map.fit.bounds.ends.length,2);
+  assert.equal(p.map.fit.options.animate,false);
+  assert.equal(p.map.streetInspection,false);
+  assert.equal(p.button.textContent,"Clear Route");
+  await p.button.onclick();
+  assert.equal(p.map.line,null); assert.equal(p.pins.size,1);
+  assert.doesNotMatch(p.summary.textContent,/ETA/);
+  await p.button.onclick(); p.leave();
+  assert.equal(p.map.line,null); assert.equal(p.pins.size+p.credits.size,0);
+});
+
+test("Cancel, Change, Dismiss and source changes invalidate delayed routes",async()=>{
+  for(const action of ["route","change","clear","leave"]){
+    let finish,signal;
+    const p=await routePage(request=>new Promise(resolve=>{finish=resolve;signal=request.signal;}));
+    p.live(); const pending=p.button.onclick();
+    assert.equal(p.button.textContent,"Cancel");
+    if(action==="leave") p.leave();
+    else p.card.querySelector(".street-"+action).onclick();
+    assert.ok(signal.aborted); finish(drive()); await pending;
+    assert.ok(!p.map.line); assert.doesNotMatch(p.summary.textContent,/ETA/);
+  }
+});
+
+test("Route failures keep the destination and allow retry",async()=>{
+  for(const [error,pattern] of [[null,/No driving route/],["rate-limited",/Too many/],["HTTP 403",/access/],["timeout",/retry/]]){
+    const p=await routePage(async()=>{if(error) throw new Error(error); return null;});
+    p.live(); await p.button.onclick();
+    assert.match(p.summary.textContent,pattern); assert.equal(p.pins.size,1);
+    assert.equal(p.button.textContent,"Fastest Route");
+  }
 });
