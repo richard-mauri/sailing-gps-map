@@ -1,7 +1,13 @@
 "use strict";
 if (location.hostname === "127.0.0.1" && location.protocol === "http:") {
-  const client = StreetDirections.create(StadiaProbe);
-  const center = {lat: 37.993, lon: -121.81};
+  const center = StreetSearch.center;
+  let note = "";
+  function read(path, signal) {
+    return GpsOnlineWaypoints.getJSON((url, init) => fetch(url, {
+      ...init, cache: "no-store", headers: {"X-Street-Probe": "1"}
+    }), location.origin, path, signal);
+  }
+  const client = StreetDirections.create(StreetSearch.create(StadiaProbe, read, text => { note = text; }));
   const form = document.querySelector("fieldset");
   const list = document.querySelector("ol");
   const status = document.querySelector("[role=status]");
@@ -44,10 +50,14 @@ if (location.hostname === "127.0.0.1" && location.protocol === "http:") {
       const button = document.createElement("button");
       button.textContent = "Test route";
       button.onclick = () => showRoute(place);
-      item.append(place.address || place.name, " ", button);
+      const distance = StreetSearch.miles(center, place.position).toFixed(2);
+      const label = place.source === "SailingGo" ? place.name + " · " + place.address :
+        (place.address || place.name);
+      item.append(label + " · " + distance + " mi · " + place.source + " ", button);
       list.append(item);
     }
-    return places.length + " matches";
+    return [places.length + " shown • straight-line miles from the Antioch test point", note]
+      .filter(Boolean).join(" • ");
   });
   reset();
   form.disabled = false;

@@ -4,7 +4,7 @@ Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://g
 
 ## Issue #74 — provider evaluation
 
-The public app does not load [street-directions.js](assets/js/street-directions.js). Run `node --check assets/js/street-directions.js` and `node --test tests/street-map.test.cjs` from the repo root. The existing CI suite runs these fixtures without keys. They exercise the interface, the Stadia adapter with synthetic responses and the loopback server. No preview build label until there is an app candidate to test.
+The public app does not load [street-directions.js](assets/js/street-directions.js). Run `node --check assets/js/street-directions.js` and `node --test tests/street-map.test.cjs tests/online-waypoints.test.cjs` from the repo root. The existing CI suite runs these fixtures without keys. They exercise the interface, the adapters with synthetic responses, ranking and the loopback server. No preview build label until there is an app candidate to test.
 
 ### Candidate review (19 December 2026)
 
@@ -20,9 +20,12 @@ The public app does not load [street-directions.js](assets/js/street-directions.
 
 #### Mac Safari test without an account
 
-From a checkout of this branch, run `node tools/street-probe/serve.cjs` and open the printed loopback URL in Safari. The [server](tools/street-probe/serve.cjs) serves only the probe and scripts on a temporary port. It does not proxy requests. No scripts in the live app load the [candidate adapter](tools/street-probe/stadia.js). The standalone test stays disabled on hosted pages.
+Run `node tools/street-probe/serve.cjs` from this branch and open the printed loopback URL in Safari. The [local test server](tools/street-probe/serve.cjs) serves the isolated page on a temporary port. The app does not load the probe. It stays disabled on hosted pages. No GPS permission, token, app storage or account required.
 
-Select each public example and press Search once. Each sends its text and a fixed Antioch bias, with no location permission. Inspect the first few results, including whether “boat ramp” finds facilities and whether the distant airport survives the bias. Press Test route on a suitable local match. Only the fixed start and destination coordinates go into the driving request. Check miles, minutes, ETA, point count and endpoint gap. A small gap alone cannot establish road access. Report relevance, approximate numbers or errors without personal data. Stop on 429. Close the tab and press Ctrl-C in Terminal. This exercise does not verify the production or preview origin, a real GPS fix, live traffic or map rendering.
+- Search **boat ramp** first. A whole supported category or alias initiates two independent lookups. [Stadia](tools/street-probe/stadia.js) receives the text and fixed Antioch bias directly from the browser. SailingGo receives only public POI status, category metadata and a single bounded category/area query. Safari on localhost lacks the deployed app's CORS permission, so the Node test server reads only these fixed, allowlisted resources. No browser credentials, arbitrary coordinates, arbitrary URLs or Stadia requests go through it. A future integration uses the existing browser POI client directly on approved HTTPS origins. No SailingGo change.
+- The [hybrid test](tools/street-probe/hybrid.js) uses a provisional 10-mile radius around the fixed center. A bounding rectangle is filtered to the circle locally. Category records precede keyword hits, each sorted by straight-line distance. Up to ten results are shown. Equal normalized names within 50 m collapse to the first match. Distinct names and distant branches remain separate. Provider truncation or failure is reported. Check labels, source, distance and nearby ramp results. Category membership does not guarantee public access.
+- Test both Antioch launch ramps using **Test route**. Only the fixed starting coordinates and the selected coordinates go to Stadia for routing. Check miles, minutes, ETA, point count and distance from the last point to the pin. A small gap alone cannot establish car access. The free profile has no live traffic.
+- Recheck **Antioch Marina**, **Costco**, the street address and distant airport. These retain Stadia's name matching and soft bias without the category radius. Report relevance and redacted summaries only. Stop on 429. Close the tab and press Ctrl-C. This does not establish hosted origin access, map rendering or device GPS acceptance.
 
 ### Interface and remaining live checks
 

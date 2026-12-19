@@ -370,7 +370,7 @@ test("probe serves only local test assets and never loads from app or precache",
   await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
   const base = "http://127.0.0.1:" + server.address().port;
-  for (const file of ["/", "/probe.js", "/street-directions.js", "/stadia.js"]) {
+  for (const file of ["/", "/probe.js", "/street-directions.js", "/stadia.js", "/waypoints.js", "/online-waypoints.js", "/hybrid.js"]) {
     const response = await fetch(base + file);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "no-store");
@@ -381,4 +381,29 @@ test("probe serves only local test assets and never loads from app or precache",
   assert.equal((await fetch(base + "/assets/js/app.js")).status, 404);
   assert.equal((await fetch(base, {method: "POST"})).status, 404);
   assert.doesNotMatch(read("index.html") + read("service-worker.js"), /street-probe|street-directions|stadia\.js/);
+});
+
+test("loopback allows only fixed public POI reads without forwarding browser headers", async t => {
+  const calls = [];
+  const server = probeServer(async (url, options) => {
+    calls.push({url, options});
+    return Response.json({example: true});
+  });
+  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const base = "http://127.0.0.1:" + server.address().port + "/api/poi/";
+  const headers = {"X-Street-Probe": "1", Authorization: "fixture"};
+  const hybrid = require("../tools/street-probe/hybrid.js");
+  const query = "bbox?" + hybrid.area(hybrid.center, "boat_ramp").query;
+  for (const path of ["status?extra", "bbox?url=other", query + "&limit=1", "../private"]) {
+    assert.equal((await fetch(base + path, {headers})).status, 404);
+  }
+  assert.equal((await fetch(base + "status")).status, 404);
+  assert.equal((await fetch(base + "status", {headers: {...headers, Origin: "https://example.org"}})).status, 404);
+  assert.equal(calls.length, 0);
+  assert.deepEqual(await (await fetch(base + query, {headers})).json(), {example: true});
+  assert.equal(calls[0].url, "https://weather.themauris.org/api/poi/" + query);
+  assert.equal(calls[0].options.headers, undefined);
+  assert.equal(calls[0].options.credentials, "omit");
+  assert.equal(calls[0].options.redirect, "error");
 });

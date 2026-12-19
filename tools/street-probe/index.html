@@ -1,21 +1,33 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<title>GPS Map • Street Map provider test</title>
-<h1>Street Map provider test</h1>
+<title>GPS Map • Street Map hybrid test</title>
+<h1>Street Map hybrid test</h1>
 <p>Each search sends the selected public example and a fixed Antioch map center to Stadia Maps.
+For category searches, the local server also requests public SailingGo waypoints near that center.
+Distances beside matches are straight-line miles. Category labels do not guarantee public access.
 Choosing a result sends that point and the fixed starting point for one driving route.
 No GPS access or live traffic. Results stay in this tab.</p>
 <p><a href="https://stadiamaps.com/terms-of-service/">Terms</a> ·
 <a href="https://stadiamaps.com/attribution/">© Stadia Maps and data sources</a> ·
-<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></p>
+<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> ·
+<a href="https://weather.themauris.org/api/poi/attribution">Overture Maps · Foursquare · AllThePlaces · DBW · SailingGo sources and licenses</a></p>
 <fieldset disabled>
 <legend>Search a public example</legend>
 <select aria-label="Sample query">
+<option selected>boat ramp</option>
 <option>200 H Street, Antioch, CA 94509</option>
 <option>Antioch Marina</option>
 <option>Costco</option>
-<option>boat ramp</option>
+<option>marina</option>
+<option>marine fuel</option>
+<option>coffee</option>
+<option>restaurant</option>
+<option>gas station</option>
+<option>grocery store</option>
+<option>EV charging</option>
+<option>parking</option>
+<option>lodging</option>
 <option>Portland International Airport, Oregon</option>
 </select>
 <button>Search</button>
@@ -24,5 +36,8 @@ No GPS access or live traffic. Results stay in this tab.</p>
 <p role="status">Run the local probe server to enable this test.</p>
 <script src="street-directions.js"></script>
 <script src="stadia.js"></script>
+<script src="waypoints.js"></script>
+<script src="online-waypoints.js"></script>
+<script src="hybrid.js"></script>
 <script src="probe.js"></script>
 </html>

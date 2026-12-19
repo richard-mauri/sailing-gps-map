@@ -16,7 +16,9 @@
   function place(value) {
     const {name, address = "", position, accessPoint} = value || {};
     requireValue(typeof name === "string" && name.trim() && typeof address === "string");
-    return {name: name.trim(), address: address.trim(), position: point(position),
+    const source = value.source;
+    requireValue(source === undefined || (typeof source === "string" && source.length <= 64));
+    return {...(source ? {source} : {}), name: name.trim(), address: address.trim(), position: point(position),
       accessPoint: accessPoint == null ? null : point(accessPoint)};
   }
 
