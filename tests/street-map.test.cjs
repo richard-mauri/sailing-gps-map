@@ -304,3 +304,81 @@ test("network and rate-limit errors do not trigger automatic retries", async () 
     assert.equal(count, 1);
   }
 });
+
+const stadia = require("../tools/street-probe/stadia.js");
+const probeServer = require("../tools/street-probe/serve.cjs");
+
+test("Stadia probe sends only the query, bias and explicit fastest car request", async t => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    calls.push({url, init});
+    return Response.json(init.method === "POST" ? {trip: {
+      status: 0, units: "kilometers", summary: {length: 1.25, time: 75},
+      legs: [{shape: "_p~iF~ps|U_ulLnnqC_mqNvxq" + String.fromCharCode(96) + "@"}]
+    }} : {features: [{geometry: {type: "Point", coordinates: [pin.lon, pin.lat]},
+      properties: {name: "Test", label: "Test, CA"}}]});
+  });
+  const client = directions.create(stadia);
+  const [place] = await client.search("A & B", start);
+  assert.deepEqual(place.position, pin);
+  assert.equal(place.address, "Test, CA");
+  assert.equal(calls.length, 1);
+  const url = new URL(calls[0].url);
+  assert.equal(url.origin + url.pathname, "https://api.stadiamaps.com/geocoding/v1/search");
+  assert.deepEqual(Object.fromEntries(url.searchParams), {text: "A & B", size: "10",
+    "focus.point.lat": "38", "focus.point.lon": "-121.8"});
+  const result = await client.fastestRoute(start, place);
+  assert.equal(calls[1].url, "https://api.stadiamaps.com/route/v1");
+  const body = JSON.parse(calls[1].init.body);
+  assert.deepEqual(body.locations, [start, pin]);
+  assert.equal(body.costing, "auto");
+  assert.equal(body.costing_options.auto.use_distance, 0);
+  assert.equal(body.date_time.type, 0);
+  assert.equal(body.shape_format, "polyline6");
+  assert.equal(result.meters, 1250);
+  assert.equal(result.seconds, 75);
+  assert.equal(result.traffic, "unavailable");
+  assert.deepEqual(result.path, [{lat: 3.85, lon: -12.02}, {lat: 4.07, lon: -12.095},
+    {lat: 4.3252, lon: -12.6453}]);
+  for (const {init} of calls) {
+    assert.equal(init.credentials, "omit");
+    assert.equal(init.redirect, "error");
+    assert.equal(init.cache, "no-store");
+    assert.equal(init.referrerPolicy, "strict-origin");
+  }
+});
+
+test("Stadia probe rejects HTTP errors, excess data and broken geometry", async t => {
+  let reply;
+  t.mock.method(globalThis, "fetch", async () => reply);
+  const client = directions.create(stadia);
+  for (const status of [401, 403, 429]) {
+    reply = new Response(null, {status});
+    await assert.rejects(client.search("test"), {message: status === 429 ? "rate-limited" : "HTTP " + status});
+  }
+  reply = Response.json({features: [], junk: "x".repeat(524288)});
+  await assert.rejects(client.search("test"), /response-too-large/);
+  for (const shape of ["?", "??__", "________", "!!!!"]) {
+    reply = Response.json({trip: {status: 0, units: "kilometers",
+      summary: {length: 1, time: 1}, legs: [{shape}]}});
+    await assert.rejects(client.fastestRoute(start, {position: pin}), /invalid-response/);
+  }
+});
+
+test("probe serves only local test assets and never loads from app or precache", async t => {
+  const server = probeServer();
+  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const base = "http://127.0.0.1:" + server.address().port;
+  for (const file of ["/", "/probe.js", "/street-directions.js", "/stadia.js"]) {
+    const response = await fetch(base + file);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const content = await response.text();
+    if (file.endsWith(".js")) new vm.Script(content);
+    else assert.match(content, /<fieldset disabled>/);
+  }
+  assert.equal((await fetch(base + "/assets/js/app.js")).status, 404);
+  assert.equal((await fetch(base, {method: "POST"})).status, 404);
+  assert.doesNotMatch(read("index.html") + read("service-worker.js"), /street-probe|street-directions|stadia\.js/);
+});
