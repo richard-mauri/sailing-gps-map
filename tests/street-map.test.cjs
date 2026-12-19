@@ -209,3 +209,98 @@ test("street is opt-in, removal stays archive-only and service worker does not c
   assert.doesNotMatch(sw,/api\/maps\/street|registerRoute|runtimeCaching/);
   assert.doesNotMatch(source,/localStorage|indexedDB|localforage|fetch\(|credentials:|crossOrigin:|cache:|prefetch\(/);
 });
+
+const directions = require("../assets/js/street-directions.js");
+const start = {lat: 38, lon: -121.8};
+const pin = {lat: 38.01, lon: -121.81};
+const entry = {lat: 38.011, lon: -121.812};
+const trip = {optimization: "fastest", path: [start, entry], meters: 2100,
+  seconds: 240, traffic: "historical"};
+
+test("single submitted search, optional soft bias, no GPS or implicit routing", async () => {
+  const calls = [];
+  const client = directions.create({search(request) {
+    calls.push(request);
+    return [{name: request.query, address: " Test ", position: pin, raw: "discard"}];
+  }});
+  for (const query of ["100 Example St, Antioch, CA", "Antioch Marina", "Costco",
+    "boat ramp", "Portland, Oregon"]) {
+    const [match] = await client.search(" " + query + " ", {...start, token: "private"});
+    assert.deepEqual(match, {name: query, address: "Test", position: pin, accessPoint: null});
+    const {signal, ...params} = calls.at(-1);
+    assert.deepEqual(params, {query, bias: start, limit: 10});
+  }
+  await client.search("Costco");
+  assert.equal(calls.at(-1).bias, null);
+  await assert.rejects(client.search(" "), /invalid-query/);
+  assert.equal(calls.length, 6);
+});
+
+test("fastest car request prefers access point, strips unrelated fields and reports ETA", async () => {
+  for (const traffic of ["live", "historical", "unavailable"]) {
+    let sent;
+    const client = directions.create({route(request) {
+      sent = request;
+      return {...trip, traffic};
+    }});
+    const result = await client.fastestRoute({...start, notes: "private"},
+      {position: pin, accessPoint: entry, name: "private"});
+    const {signal, departureMs, ...params} = sent;
+    assert.deepEqual(params, {origin: start, destination: entry, mode: "car",
+      optimization: "fastest", traffic: "live"});
+    assert.deepEqual(result, {path: [start, entry], meters: 2100, seconds: 240,
+      arrivalMs: departureMs + 240000, traffic});
+  }
+});
+
+test("reject missing GPS, malformed results, wrong optimization and unknown traffic", async () => {
+  let response = null;
+  const client = directions.create({route({destination}) {
+    assert.deepEqual(destination, pin);
+    return response;
+  }, search: () => response});
+  const request = () => client.fastestRoute(start, {position: pin});
+  await assert.rejects(client.fastestRoute(null, {position: pin}), /gps-unavailable/);
+  await assert.rejects(request(), /no-route/);
+  for (const optimization of ["balanced", "shortest", undefined]) {
+    response = {...trip, optimization};
+    await assert.rejects(request(), /unsupported-optimization/);
+  }
+  for (const bad of [{path: [pin]}, {path: [pin, {lat: 91, lon: 1}]},
+    {meters: -1}, {seconds: Infinity}, {traffic: undefined}]) {
+    response = {...trip, ...bad};
+    await assert.rejects(request(), /invalid-response/);
+  }
+  response = [{name: "a", position: {lat: 1, lon: NaN}}];
+  await assert.rejects(client.search("a"), /invalid-response/);
+  response = [];
+  assert.deepEqual(await client.search("none"), []);
+});
+
+test("late results and failures cannot replace a new intent, even if abort is ignored", async () => {
+  let finish, fail, routeSignal;
+  const client = directions.create({
+    route({signal}) {
+      routeSignal = signal;
+      return new Promise(resolve => { finish = resolve; });
+    },
+    search: () => new Promise((resolve, reject) => { fail = reject; })
+  });
+  const first = client.fastestRoute(start, {position: pin});
+  const second = client.search("replacement");
+  assert.ok(routeSignal.aborted);
+  finish(trip);
+  await assert.rejects(first, {name: "AbortError"});
+  client.cancel();
+  fail(new Error("offline"));
+  await assert.rejects(second, {name: "AbortError"});
+});
+
+test("network and rate-limit errors do not trigger automatic retries", async () => {
+  for (const message of ["offline", "rate-limited"]) {
+    let count = 0;
+    const client = directions.create({search() { count++; throw new Error(message); }});
+    await assert.rejects(client.search("marina"), {message});
+    assert.equal(count, 1);
+  }
+});
