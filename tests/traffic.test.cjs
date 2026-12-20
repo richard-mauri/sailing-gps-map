@@ -34,3 +34,31 @@ test("inspection includes overlapping directions, nearest first", () => {
   const points = [22,5,0,0,21].map(x=>({x,pos:{distanceTo:y=>Math.abs(x-y)}}));
   assert.deepEqual(nearby(points,0).map(p=>p.x),[0,0,5,21]);
 });
+
+test("clear dots and tap targets at zoom start, redraw once after settling, preserve pans", () => {
+  const {pointEvents} = require("../assets/js/traffic.js");
+  let children = ["path","hit"], draws = 0;
+  const events = pointEvents({replaceChildren(...nodes) { children = nodes; }}, () => {
+    draws++;
+    children = ["path","hit"];
+  });
+  const fire = name => events[name]?.();
+  for (const sequence of [["zoom","zoomend","moveend","viewreset"], ["zoom","zoom","moveend"]]) {
+    draws = 0;
+    fire("zoomstart");
+    assert.deepEqual(children,[]);
+    let settled = false;
+    for (const event of sequence) {
+      if (event === "moveend") settled = true;
+      fire(event);
+      assert.deepEqual(children, settled ? ["path","hit"] : []);
+    }
+    assert.equal(draws,1);
+    assert.deepEqual(children,["path","hit"]);
+  }
+  fire("movestart");
+  fire("move");
+  assert.deepEqual(children,["path","hit"]);
+  fire("moveend");
+  assert.equal(draws,2);
+});

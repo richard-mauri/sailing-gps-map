@@ -24,8 +24,14 @@
     return points.filter(p => p.pos.distanceTo(target) <= 21)
       .sort((a,b) => a.pos.distanceTo(target) - b.pos.distanceTo(target));
   }
+  // Pinch zoom starts before Leaflet applies its animation CSS. Remove both
+  // paths and hit areas immediately. Leaflet ends pans and zooms with moveend,
+  // including a pinch that settles back at its original scale.
+  function pointEvents(svg, draw) {
+    return {zoomstart: () => svg.replaceChildren(), moveend: draw};
+  }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = {reading, select, nearby};
+    module.exports = {reading, select, nearby, pointEvents};
     return;
   }
 
@@ -108,7 +114,7 @@
       draw();
     },
     onRemove() { svg.remove(); svg.replaceChildren(); },
-    getEvents() { return {zoomend:draw, viewreset:draw, moveend:draw}; }
+    getEvents() { return pointEvents(svg, draw); }
   });
   const layer = new Points();
   const options = () => [clock.selectedIndex, checks.map(box => box.checked), direction.value];

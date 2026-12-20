@@ -2,9 +2,9 @@
 
 ## Archived detector view · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76)
 
-[Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77) targets gh-pages a485bd8 from feature/issue-76. Phase 2 candidate v2.8.0 Build 12.20.26.1. Owner reproduced the [Phase 1 survey](tools/traffic-survey/README.md) on Mac. The Street Map drawer now offers three December 17 historical samples, quality and direction filters, archive badge, nearby details and removal. Routing, Worker, credentials, GPS and browser storage unchanged.
+[Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77) targets gh-pages a485bd8 from feature/issue-76. Phase 2 candidate v2.8.0 Build 12.20.26.2. Owner confirmed the initial overlay worked but reported lingering points during zoom. Animation CSS alone missed gesture frames. Clear points and hit areas on zoomstart and reproject once on moveend. Owner reproduced the [Phase 1 survey](tools/traffic-survey/README.md) on Mac. The Street Map drawer now offers three December 17 historical samples, quality and direction filters, archive badge, nearby details and removal. Routing, Worker, credentials, GPS and browser storage unchanged.
 
-251 local Node tests passed including three detector tests and five survey tests. Local Chromium wrapper lacked its executable. See PR for latest CI and preview evidence. Owner Safari acceptance pending per DEVELOPMENT.md. Rolling files differ from documented archives. Older rolling URLs returned 404. Compare saved column fingerprints after both December 20 archives appear. Confirm semantics and terms before live operation. No live overlay, road geometry, merge or direct deployment authorized.
+252 local Node tests passed including four detector tests and five survey tests. Local Chromium wrapper lacked its executable. See PR for latest CI and preview evidence. Owner Safari acceptance pending per DEVELOPMENT.md. Rolling files differ from documented archives. Older rolling URLs returned 404. Compare saved column fingerprints after both December 20 archives appear. Confirm semantics and terms before live operation. No live overlay, road geometry, merge or direct deployment authorized.
 
 ## Integrated 2.8.0 baseline
 

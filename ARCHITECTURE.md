@@ -127,7 +127,7 @@ Guest UI: private navigation Browse saved and Save are disabled without a sessio
 
 ## Archived detector layer (#76)
 
-[Traffic UI](assets/js/traffic.js) loads a bounded, same-origin [Caltrans PeMS](https://pems.dot.ca.gov/) snapshot on first inspection. Workbox precaches these versioned historical assets. There is no live feed, polling, GPS request, routing dependency or persistent traffic preference. A single Leaflet layer projects 371 possible station points into the rotating overlay pane below route geometry. Nearby readings share an inspection dialog. The existing source badge carries the archive time. Map changes abort outstanding work and discard display state. See [development verification](DEVELOPMENT.md) for regeneration and live limitations.
+[Traffic UI](assets/js/traffic.js) loads a bounded, same-origin [Caltrans PeMS](https://pems.dot.ca.gov/) snapshot on first inspection. Workbox precaches these versioned historical assets. There is no live feed, polling, GPS request, routing dependency or persistent traffic preference. A single Leaflet layer projects 371 possible station points into the rotating overlay pane below route geometry. Zoom start clears the SVG paths and hit areas immediately. The final moveend projects the selected points once for both zooms and pans. Nearby readings share an inspection dialog. The existing source badge carries the archive time. Map changes abort outstanding work and discard display state. See [development verification](DEVELOPMENT.md) for regeneration and live limitations.
 
 ## Street Map search (#74)
 
