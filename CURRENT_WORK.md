@@ -1,8 +1,12 @@
 # CURRENT_WORK — Sailing GPS Map
 
-## Source baseline and acceptance
+## Traffic feasibility · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76)
 
-Version 2.8.0 adds Street Map destination search and fastest driving routes to 2.7.0. [Issue #74](https://github.com/richard-mauri/sailing-gps-map/issues/74) and [PR #75](https://github.com/richard-mauri/sailing-gps-map/pull/75) track the integration against gh-pages e3c94c6, CI, deployment and acceptance evidence. The owner issued FINISH following build 12.19.26.3 (20999b6). This authorizes promotion. Separate Mac and iPhone retest results for the correction were not reported. Release app.build is empty. The app and guide precache revision is 12.19.26.4. Search UI and CSS remain at 12.19.26.3.
+Base gh-pages a485bd8 (merged #75), branch feature/issue-76. Phase 1 only. Investigate Caltrans archives and rolling snapshots with the existing Node.js tooling. No compiler installation, browser changes, Worker or deployment. The rolling 11-field layout differs from the station archive. Verify the evidence before interpreting speed. Survey and tests in progress. No promotion authorized.
+
+## Integrated 2.8.0 baseline
+
+Separate Mac and iPhone retest results for the correction were not reported. Release app.build is empty. The app and guide precache revision is 12.19.26.4. Search UI and CSS remain at 12.19.26.3.
 
 Stadia handles submitted text and time-optimized driving routes without live traffic. Category searches also use public SailingGo records because Stadia alone ranked Alameda first for “boat ramp” near Antioch. The owner confirmed a route to Del Valle Launch Ramp on iPhone but found Dismiss removed the line. The correction hides controls after success and preserves the pin, line and estimates on Dismiss. The magnifying glass restores the search without another request. Clear Route retains the destination. Clear Destination removes both. Switching maps resets this temporary state. No turn-by-turn instructions, automatic rerouting or saved routes.
 
