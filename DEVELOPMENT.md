@@ -6,6 +6,12 @@ Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://g
 
 The [development-only traffic survey](tools/traffic-survey/README.md) uses Node built-ins. Run `node --test tools/traffic-survey/survey.test.mjs` offline. The separate manual collection requires network access. Raw downloads stay outside the Pages tree. No runtime traffic layer is enabled.
 
+### Archived traffic preview
+
+Run `node --test tests/traffic.test.cjs`. Regenerate from a survey directory containing both December 17 gzip files with `node tools/traffic-survey/snapshot.mjs "$INPUT_DIR" "$INPUT_DIR/check.json"` using a new output name. Compare with `cmp "$INPUT_DIR/check.json" assets/js/traffic-archive.json`. No runtime archive download from Caltrans. Keep raw files outside the repository.
+
+On Mac and iPhone Safari verify the guide and Info build. On Street Map near Antioch along SR-4 at zoom 13, open the car control as a guest. Check 17:00 initially shows 160 fully observed stations across the pilot. Add the other filters for 371 total. Inspect overlapping directions, time changes, the persistent archive date, drawer scrolling, portrait/landscape, pan, zoom and rotation. Confirm a canceled edit leaves the original selection. Verify Hide traffic preserves a route and destination. Repeat during GPS recording. Switch to an offline map with traffic active, check removal, then return and check it stays off. Verify dark/light readability and offline reload after precaching. No live-speed validation is implied.
+
 ## Issue #74 — provider evaluation
 
 Street Map uses the shared adapters for search and explicit driving routes. From the repository root run `for file in assets/js/{street-directions,stadia,street-search,street-search-ui}.js; do node --check "$file" || break; done` and `node --test tests/*.test.cjs tests/*.test.mjs`. Fixtures exercise the adapters, UI handlers, cancellation, ranking and loopback server without live keys.

@@ -829,7 +829,7 @@ th, td {
 /* Instrument visibility is independent of GPS activation. Preserve the
    existing drawer and scale node rather than removing any Leaflet control. */
 .gps-status-panel[hidden] { display: none !important; }
-.map-control-drawer .street-search-toggle,
+.map-control-drawer :is(.street-search-toggle,.traffic-toggle),
 .map-control-drawer .gps-instrument-toggle {
   appearance:none;box-sizing:border-box;flex:0 0 56px;width:56px;height:56px;
   padding:0;display:grid;place-items:center;border-radius:50%;
@@ -837,17 +837,17 @@ th, td {
   border:1px solid var(--suite-line);box-shadow:0 2px 6px rgba(0,0,0,.28);
   cursor:pointer;touch-action:manipulation;
 }
-.map-control-drawer .gps-instrument-toggle[aria-pressed="true"] {
+.map-control-drawer .gps-instrument-toggle[aria-pressed="true"], .map-control-drawer .traffic-toggle[aria-pressed="true"] {
   color:var(--suite-accent);border-color:var(--suite-accent);
 }
 @media(hover:hover){
-  .map-control-drawer .street-search-toggle:hover,
+  .map-control-drawer :is(.street-search-toggle,.traffic-toggle):hover,
 .map-control-drawer .gps-instrument-toggle:hover {
     color:var(--suite-accent);border-color:var(--suite-accent);
     box-shadow:0 0 0 2px color-mix(in srgb,var(--suite-accent) 22%,transparent);
   }
 }
-.map-control-drawer .street-search-toggle:focus-visible,
+.map-control-drawer :is(.street-search-toggle,.traffic-toggle):focus-visible,
 .map-control-drawer .gps-instrument-toggle:focus-visible {
   outline:2px solid var(--suite-accent);outline-offset:2px;
 }
@@ -1201,7 +1201,7 @@ th, td {
 .compact-info-popup.suite-ui #track-online-status:empty {display:none;}
 
 /* Street search uses the drawer, dialog and button theme in both appearances. */
-.map-control-drawer .street-search-toggle[hidden], .street-destination[hidden], .street-destination button[hidden] { display:none; }
+.map-control-drawer :is(.street-search-toggle,.traffic-toggle)[hidden], .street-destination[hidden], .street-destination button[hidden] { display:none; }
 dialog.street-search {
   box-sizing:border-box; width:min(31rem,calc(100vw - 24px)); padding:16px;
   max-height:calc(100dvh - 24px); overflow:auto; overscroll-behavior:contain;
@@ -1259,3 +1259,38 @@ dialog.street-search[open] { display:flex; flex-direction:column; gap:12px; }
   margin:1px 4px 8px; text-align:center; overflow-wrap:anywhere;
 }
 .street-destination .street-route {color:var(--suite-accent);}
+
+/* Archive badge is independent of the online tile status text. */
+.map-source-badge[data-archive]::after {
+  content:attr(data-archive); display:block; font-size:11px; font-weight:750;
+}
+#map .traffic-points {
+  position:absolute; left:0; top:0; width:1px; height:1px; overflow:visible; pointer-events:none;
+}
+.traffic-points circle { pointer-events:all; cursor:pointer; }
+.traffic-points path {
+  pointer-events:visiblePainted; cursor:pointer; stroke:white; stroke-width:2;
+  filter:drop-shadow(0 1px 2px #001c30aa);
+}
+.traffic-dialog section:not([hidden]),.traffic-details:not([hidden]) {display:grid;gap:12px;}
+.traffic-dialog > * { flex:none; }
+.traffic-dialog .traffic-fields,.traffic-actions,.traffic-key { display:flex; gap:10px; flex-wrap:wrap; }
+.traffic-fields label,.traffic-actions button { flex:1 1 auto; }
+.traffic-fields select {
+  display:block; margin-top:4px; width:100%; min-height:44px; padding:0 8px; font:inherit;
+  font-size:16px; color:var(--suite-text); background:var(--suite-surface);
+  border:1px solid var(--suite-line); border-radius:9px;
+}
+.traffic-dialog .traffic-quality label {
+  display:flex; align-items:center; gap:10px; min-height:46px; border-bottom:1px solid var(--suite-line);
+  cursor:pointer;
+}
+.traffic-dialog .traffic-quality input {
+  flex:none; width:20px; height:20px; margin:0; padding:0; accent-color:var(--suite-accent);
+}
+.traffic-quality small {margin-left:auto; font-variant-numeric:tabular-nums;}
+.traffic-key {font-size:13px; justify-content:space-between;}
+.traffic-key i {display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;}
+.traffic-actions button[hidden] {display:none;}
+.traffic-details article {border-bottom:1px solid var(--suite-line);padding-bottom:10px;}
+.traffic-dialog .traffic-details p {margin-top:4px;}

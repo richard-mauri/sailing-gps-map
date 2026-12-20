@@ -125,6 +125,10 @@ Public maps are browse/load accessible without a token; only the owner publishes
 
 Guest UI: private navigation Browse saved and Save are disabled without a session token; Save also and Save by default are unavailable. The saved default preference is retained on sign-out. Local actions, public maps and public online POIs remain available. A token entered is not proof of authentication; the Worker verifies every private request.
 
+## Archived detector layer (#76)
+
+[Traffic UI](assets/js/traffic.js) loads a bounded, same-origin [Caltrans PeMS](https://pems.dot.ca.gov/) snapshot on first inspection. Workbox precaches these versioned historical assets. There is no live feed, polling, GPS request, routing dependency or persistent traffic preference. A single Leaflet layer projects 371 possible station points into the rotating overlay pane below route geometry. Nearby readings share an inspection dialog. The existing source badge carries the archive time. Map changes abort outstanding work and discard display state. See [development verification](DEVELOPMENT.md) for regeneration and live limitations.
+
 ## Street Map search (#74)
 
 [Street search UI](assets/js/street-search-ui.js) binds the drawer to the active Street Map layer. A form submission passes the query and wrapped map center through [StreetDirections](assets/js/street-directions.js) to the [hybrid adapter](assets/js/street-search.js). [Stadia](assets/js/stadia.js) receives a direct browser request. Whole category aliases additionally reuse the public POI client with independent request state. Within ten miles, rank category records first and text hits second, sort each by distance and collapse same-name results within 50 m. Named queries retain soft bias. Truncated sets can omit closer facilities.

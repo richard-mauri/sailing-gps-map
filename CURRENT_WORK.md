@@ -1,10 +1,10 @@
 # CURRENT_WORK — Sailing GPS Map
 
-## Traffic feasibility · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76)
+## Archived detector view · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76)
 
-[Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77) targets gh-pages a485bd8 from feature/issue-76. Phase 1 only. [Survey and reproduction](tools/traffic-survey/README.md) use built-in Node modules. Five offline tests passed locally and are included in CI. Two downloads reproduced the same 371-point GeoJSON. See PR for exact-head CI. No browser, routing, Worker, credential, service worker or version changes.
+[Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77) targets gh-pages a485bd8 from feature/issue-76. Phase 2 candidate v2.8.0 Build 12.20.26.1. Owner reproduced the [Phase 1 survey](tools/traffic-survey/README.md) on Mac. The Street Map drawer now offers three December 17 historical samples, quality and direction filters, archive badge, nearby details and removal. Routing, Worker, credentials, GPS and browser storage unchanged.
 
-Rolling files differ from documented archives. Historical rolling URLs returned 404. December 20 daily archives were unavailable at capture. Compare saved column fingerprints once both archives appear, confirm semantics and reuse terms before a live overlay. SR-4 supports archived points, SR-160 bridge readings were imputed. No UI implementation, promotion or direct deployment authorized.
+251 local Node tests passed including three detector tests and five survey tests. Local Chromium wrapper lacked its executable. See PR for latest CI and preview evidence. Owner Safari acceptance pending per DEVELOPMENT.md. Rolling files differ from documented archives. Older rolling URLs returned 404. Compare saved column fingerprints after both December 20 archives appear. Confirm semantics and terms before live operation. No live overlay, road geometry, merge or direct deployment authorized.
 
 ## Integrated 2.8.0 baseline
 
