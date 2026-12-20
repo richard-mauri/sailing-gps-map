@@ -1,0 +1,50 @@
+# Freeway detector coverage · Phase 1
+
+**Use SR-4 for an archived point demonstration. Hold live speed colors.** The December 17–18, 2026 archives show 29 fully observed stations per sampled interval across both directions of SR-4. Some are separated by more than three miles. SR-24 has the best spacing for a future short-segment trial. No corridor warrants a continuous line across the entire pilot. Omit SR-160 at the Antioch Bridge.
+
+[View the 371 station points](pilot.geojson) · [Sample console output](sample.txt) · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76)
+
+## What was measured
+
+Caltrans [PeMS](https://pems.dot.ca.gov/) station data, Districts [4](https://pems.dot.ca.gov/feeds/clhouse/d04/2026/12/text/station_5min/) and [10](https://pems.dot.ca.gov/feeds/clhouse/d10/2026/12/text/station_5min/). Two weekdays, 576 five-minute intervals, 3,147,264 district rows. Join station ID to the [December 20 VDS configuration](https://pems.dot.ca.gov/feeds/vds_config.xml), checking district, route, direction and ML (mainline). Approximate postmile limits are in survey.mjs. I-580 extends from Airway Boulevard toward Tracy with I-205 counted separately. SR-160 covers the approach and bridge area. NAD83 coordinates are used directly for visual inspection only. Overlapping directions can obscure one another.
+
+Green points had full observations in every interval over both days, amber in some, gray in none. These colors measure data availability, never congestion. A fully observed speed requires a numeric 0–120 mph, positive sample count and 100% observed. Partial means some lane points were imputed. Imputed means 0% observed. PeMS can publish a plausible speed even when the entire reading is imputed.
+
+| Direction | Mapped | Fully observed per interval | Fully imputed % | Largest mapped gap (mi) | Largest fully observed gap (mi) |
+|---|---:|---:|---:|---:|---:|
+| SR-4 E | 38 | 14 | 47.4 | 1.16 | 3.12 |
+| SR-4 W | 37 | 15 | 48.6 | 1.26 | 2.76 |
+| SR-24 E | 27 | 14 | 35.2 | 1.33 | 1.77 |
+| SR-24 W | 32 | 23 | 12.5 | 1.11 | 1.71 |
+| SR-160 N | 1 | 0 | 100 | — | — |
+| SR-160 S | 1 | 0 | 100 | — | — |
+| I-205 E | 15 | 9 | 26.7 | 2.38 | 6.42 |
+| I-205 W | 15 | 10–11 | 26.7 | 2.38 | 3.00 |
+| I-580 E | 23 | 11 | 34.8 | 4.40 | 4.90 |
+| I-580 W | 24 | 12 | 37.5 | 4.52 | 7.37 |
+| I-680 N | 78 | 29–30 | 45.5 | 1.10 | 7.18 |
+| I-680 S | 80 | 21–22 | 48.8 | 0.93 | 7.16 |
+
+Windows are 07–09, 12–14 and 16–18 Pacific local time, end exclusive. Missing and invalid speeds were both 0% within each window. See sample output for all three sets of counts and rates in that order. I-205 west lost one fully observed site in some evening intervals. Gaps are internal absolute postmile differences between neighboring stations, excluding uncovered ends. A dash means fewer than two points. Two days cannot establish long-term reliability.
+
+## Rolling data decision
+
+All 371 pilot IDs were present at 06:20, 06:30 and 06:40 on December 20. The [D4](https://pems.dot.ca.gov/feeds/D4/Data/5min/) and [D10](https://pems.dot.ca.gov/feeds/D10/Data/5min/) files each have one timestamp followed by 3,905 and 1,559 rows respectively. HTTP Last-Modified minus assumed interval end was 520 seconds in D4 and 460 seconds in D10 in all three captures. This estimates publication delay, excluding polling and delivery. The assumption of Pacific interval-start timestamps agrees with directory times and HTTP dates. Confirm it for rolling files before release. A five-minute refresh can add nearly another five minutes. As an initial trial hide data older than 15 minutes from interval end and show the measurement time. Start with points. Later test a one-mile maximum between validated neighbors on the same carriageway, without bridging gaps or interchanges. I-205, I-580 and I-680 should stay point-only until geometry is checked.
+
+The portal documents the 52-column archive. It does not describe the observed 11-column rolling layout. Candidate rolling fields 2, 3, 4, 10, 11 correspond to archive flow, occupancy, mph, samples and observed percentage (10, 11, 12, 8, 9 respectively, one-based). **Unverified.** The older rolling files returned 404 and the daily archive ended December 19. Date-matched comparisons remain pending. The utility never uses rolling values to classify speed. It records per-column checksums across sorted pilot IDs with numeric normalization and distinct blanks. Require repeated agreement and confirm semantics with PeMS before enabling live colors. A changed station set or later data correction can also cause mismatches.
+
+The PeMS site describes general state information as public domain with exceptions for third-party content. Credit Caltrans PeMS and retain observation times. No feed-specific polling or shared cache terms were established. Verify before operating a proxy. No live service, user location, credentials or navigation records are involved.
+
+## Repeat from the project root
+
+Use Node 22+, Bash and curl. No package install. The default survey downloads about 86 MB into a new private temporary directory and prints its location. Named rolling files rotate quickly. Rerun if one expires. Daily files and the station configuration may change. Use complete 288-interval days outside daylight-saving transitions.
+
+```bash
+cd ~/projects/sailing-gps-map
+node --test tools/traffic-survey/survey.test.mjs
+bash tools/traffic-survey/collect.sh
+```
+
+For the pending comparison, once **both** December 20 archives appear, run `bash tools/traffic-survey/collect.sh 2026_12_20`. Look for matching rolling columns 2,3,4,10,11 on all six saved references. New captures without matching archive dates remain pending. Preserve the output alongside the reference when investigating failures.
+
+To replay locally, use `node tools/traffic-survey/survey.mjs INPUT_DIR NEW_OUTPUT.geojson`. Preserve file modification times with curl -R, use the filenames from collect.sh, and include reference.json for historical comparisons. The output .geojson.json sidecar contains new and prior fingerprints. Keep raw downloads outside the repository.

@@ -2,7 +2,9 @@
 
 ## Traffic feasibility · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76)
 
-Base gh-pages a485bd8 (merged #75), branch feature/issue-76. Phase 1 only. Investigate Caltrans archives and rolling snapshots with the existing Node.js tooling. No compiler installation, browser changes, Worker or deployment. The rolling 11-field layout differs from the station archive. Verify the evidence before interpreting speed. Survey and tests in progress. No promotion authorized.
+[Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77) targets gh-pages a485bd8 from feature/issue-76. Phase 1 only. [Survey and reproduction](tools/traffic-survey/README.md) use built-in Node modules. Five offline tests passed locally and are included in CI. Two downloads reproduced the same 371-point GeoJSON. See PR for exact-head CI. No browser, routing, Worker, credential, service worker or version changes.
+
+Rolling files differ from documented archives. Historical rolling URLs returned 404. December 20 daily archives were unavailable at capture. Compare saved column fingerprints once both archives appear, confirm semantics and reuse terms before a live overlay. SR-4 supports archived points, SR-160 bridge readings were imputed. No UI implementation, promotion or direct deployment authorized.
 
 ## Integrated 2.8.0 baseline
 

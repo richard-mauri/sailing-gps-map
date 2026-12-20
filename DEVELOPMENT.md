@@ -2,6 +2,10 @@
 
 Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://github.com/richard-mauri/homepage/blob/main/SUITE_DEVELOPMENT_POLICY.md) via [AGENTS.md](AGENTS.md). Current source version 2.8.0. See CURRENT_WORK.md and the active PR for exact-head verification. This document defines current app-specific procedures; earlier GPX, obsolete branch deployments, and historical releases are in Git/PR history.
 
+## Issue #76 — traffic feasibility
+
+The [development-only traffic survey](tools/traffic-survey/README.md) uses Node built-ins. Run `node --test tools/traffic-survey/survey.test.mjs` offline. The separate manual collection requires network access. Raw downloads stay outside the Pages tree. No runtime traffic layer is enabled.
+
 ## Issue #74 — provider evaluation
 
 Street Map uses the shared adapters for search and explicit driving routes. From the repository root run `for file in assets/js/{street-directions,stadia,street-search,street-search-ui}.js; do node --check "$file" || break; done` and `node --test tests/*.test.cjs tests/*.test.mjs`. Fixtures exercise the adapters, UI handlers, cancellation, ranking and loopback server without live keys.
