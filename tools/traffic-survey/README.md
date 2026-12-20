@@ -73,4 +73,4 @@ curl --fail --silent --show-error --max-time 30 \
   node tools/traffic-survey/closures.mjs
 ```
 
-The regression uses synthetic free-flow speeds. Partition by direction and closure boundaries before interpolation and clip outer caps at each boundary. Production work still needs a confirmed-clearance policy, feed health and age indicators, handling of ambiguous or conflicting reports, and a separate closure symbol and line. Require fresh reliable speeds following clearance. Never present the archived sample as current.
+The regression uses synthetic free-flow speeds. Partition by direction and closure boundaries before interpolation and clip outer caps at each boundary. The historical preview draws a separate closure symbol and line. Production work still needs a confirmed-clearance policy, feed health and age indicators, and handling of ambiguous or conflicting reports. Require fresh reliable speeds following clearance. Never present the archived sample as current.

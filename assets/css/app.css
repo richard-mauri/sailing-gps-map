@@ -1244,6 +1244,10 @@ dialog.street-search[open] { display:flex; flex-direction:column; gap:12px; }
   position:absolute; left:0; top:0; width:1px; height:1px; overflow:visible; pointer-events:none;
 }
 .traffic-lines path {fill:none;stroke-width:5;stroke-linejoin:round;stroke-linecap:round;}
+.traffic-lines .closure-base {stroke:#141519;stroke-width:7;}
+.traffic-lines .closure-stripes {stroke:#ff3842;stroke-width:6;stroke-linecap:butt;stroke-dasharray:9 6;}
+.traffic-lines .closure-sign {pointer-events:all;cursor:pointer;}
+.traffic-key .closure-key {background:repeating-linear-gradient(90deg,#141519 0 4px,#ff3842 4px 8px);}
 .traffic-lines .traffic-hit {stroke:transparent;stroke-width:24;pointer-events:stroke;cursor:pointer;}
 .traffic-dialog > * { flex:none; }
 .traffic-dialog .traffic-settings:not([hidden]),.traffic-details:not([hidden]) { display:grid; gap:12px; }

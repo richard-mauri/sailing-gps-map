@@ -35,30 +35,47 @@
     const t = (m-a.meters)/(b.meters-a.meters);
     return {speed:a.speed+t*(b.speed-a.speed),baseline:a.baseline+t*(b.baseline-a.baseline)};
   }
-  function segments(roads,stations) {
+  // Historical D4 LCS T4TA, projected on the same SR-4 geometry as the detectors.
+  const sampleClosure = Object.freeze({
+    state:"closed",dir:"W",start:12220.714242408798,stop:14273.004944103583,
+    from:"Loveridge Road",to:"Railroad Avenue",place:"Pittsburg",
+    reason:"Collision · CHP investigation",since:"2026-12-20T08:49:44-08:00"
+  });
+  function segments(roads,stations,events=[]) {
     const result = [];
     for (const dir of ["E","W"]) {
       const road = measure(roads[dir]);
       const end = road.at(-1).meters;
+      const blocks = events.filter(e=>e.state==="closed" && e.dir===dir)
+        .sort((a,b)=>a.start-b.start);
       const sorted = stations.filter(p => p.dir === dir && classify(p) &&
+        !blocks.some(e=>p.meters>=e.start && p.meters<=e.stop) &&
         Number.isFinite(p.meters) && p.meters >= 0 && p.meters <= end)
         .sort((a,b)=>a.meters-b.meters || b.observed-a.observed);
       const points = sorted.filter((p,i)=>!i || p.meters !== sorted[i-1].meters);
-      function add(a,b,start,stop) {
+      function add(a,b,start,stop,closure) {
         if (stop <= start) return;
         const vertices = [position(road,start), ...road.filter(v=>v.meters>start && v.meters<stop),
           position(road,stop)];
         const path = vertices.map(v=>[v.lat,v.lon]);
         const meters = [start,...vertices.slice(1,-1).map(v=>v.meters),stop];
+        if (closure) {
+          result.push({dir,closure,path,meters,start,stop});
+          return;
+        }
         const sample = interpolate(a,b,(start+stop)/2);
         result.push({dir,a,b,path,meters,start,stop,...band(sample)});
       }
+      for (const block of blocks) add(null,null,block.start,block.stop,block);
       points.forEach((a,i) => {
         const prev = points[i-1], b = points[i+1];
-        if (!prev || a.meters-prev.meters > 3*mile)
-          add(a,a,Math.max(0,a.meters-mile/4),a.meters);
-        if (!b || b.meters-a.meters > 3*mile) {
-          add(a,a,a.meters,Math.min(end,a.meters+mile/4));
+        // A barrier also cuts off detector influence on either side of the closure.
+        const left = blocks.reduce((m,e)=>e.stop<a.meters ? Math.max(m,e.stop) : m,0);
+        const right = blocks.find(e=>e.start>a.meters)?.start ?? end;
+        if (!prev || prev.meters<left || a.meters-prev.meters > 3*mile)
+          add(a,a,Math.max(left,a.meters-mile/4),a.meters);
+        if (!b || b.meters>right || b.meters-a.meters > 3*mile) {
+          add(a,a,a.meters,Math.min(right,a.meters+mile/4));
           return;
         }
         // Both speed and free flow vary linearly along this carriageway.
@@ -72,7 +89,7 @@
         for (let j=1;j<cuts.length;j++) add(a,b,cuts[j-1],cuts[j]);
       });
     }
-    return result;
+    return result.sort((a,b)=>a.dir.localeCompare(b.dir) || a.start-b.start);
   }
   function layerEvents(svg,draw) {
     return {zoomstart:()=>svg.replaceChildren(),moveend:draw};
@@ -124,6 +141,7 @@
   }
   function inspectLine(p,q) {
     const {d,i,t} = nearest(p.xy,q);
+    if (p.closure) return {dir:p.dir,d,closure:p.closure};
     const m = p.meters[i-1]+t*(p.meters[i]-p.meters[i-1]);
     const value = interpolate(p.a,p.b,m);
     const source = value.id ? "Station "+value.id+" · "+value.observed+"% observed"+
@@ -185,7 +203,7 @@
     };
   }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = {monitor,classify,segments,layerEvents,projectPath,offset,nearest,inspectLine,projectLines};
+    module.exports = {sampleClosure,monitor,classify,segments,layerEvents,projectPath,offset,nearest,inspectLine,projectLines};
     return;
   }
   const panel = document.getElementById("map-control-panel");
@@ -208,11 +226,13 @@
       <label><input type="checkbox">Show Traffic</label>
       <button class="gps-dialog-button">View SR-4</button>
       <div class="traffic-key">${bands.map(([,color,label]) =>
-        '<span><i style="background:'+color+'"></i>'+label+'</span>').join("")}</div>
+        '<span><i style="background:'+color+'"></i>'+label+'</span>').join("")}
+        ${live ? "" : '<span><i class="closure-key"></i>Road closed</span>'}</div>
       <p>Antioch to Concord · Speeds between detectors are estimated up to three miles apart. Tap a line to inspect both directions where available.</p>
     </section>
     <div class="traffic-details" hidden></div>
     <footer><a href="https://pems.dot.ca.gov/" target="_blank" rel="noopener noreferrer">Caltrans PeMS</a>
+      ${live ? "" : '· <a href="https://cwwp2.dot.ca.gov/lane-closure.html" target="_blank" rel="noopener noreferrer">Caltrans LCS</a>'}
       · Five-minute averages · Route and ETA unchanged</footer>`;
   document.body.append(dialog);
   const find = selector => dialog.querySelector(selector);
@@ -233,16 +253,16 @@
         "Traffic unavailable · Retrying automatically";
       return;
     }
-    const hours = Math.floor((Date.now()-Date.parse(stamp))/3600000);
-    const age = hours >= 48 ? Math.floor(hours/24)+" days old" : hours+" hours old";
     const time = new Date(stamp).toLocaleString("en-US",{timeZone:"America/Los_Angeles",
-      month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
-    status.textContent = "Sample only · "+time+" PT · "+age;
+      month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+    status.textContent = "Historical demo · Speeds "+time+" PT · Closure Dec 20, 2026";
   }
-  function inspect(event) {
+  function inspect(event,selected) {
     if (dialog.open || !active()) return;
     const q = map.mouseEventToLayerPoint(event);
-    const near = drawn.map(p=>inspectLine(p,q)).filter(p=>p.d<=22).sort((a,b)=>a.d-b.d);
+    const near = drawn.map(p=>inspectLine(p,q)).filter(p=>p.d<=22)
+      .sort((a,b)=>Number(!!b.closure)-Number(!!a.closure) || a.d-b.d);
+    if (selected) near.unshift({dir:selected.dir,closure:selected});
     if (!near.length) return;
     const seen = new Set();
     details.replaceChildren();
@@ -251,8 +271,17 @@
       seen.add(p.dir);
       const article = document.createElement("article");
       const title = document.createElement("strong"), value = document.createElement("p");
-      title.textContent = (p.dir === "E" ? "Eastbound" : "Westbound")+" · "+p.speed+" mph · "+p.label;
-      value.textContent = p.source+" · Estimated free flow "+p.baseline+" mph";
+      const direction = p.dir === "E" ? "Eastbound" : "Westbound";
+      if (p.closure) {
+        const c = p.closure;
+        const since = new Date(c.since).toLocaleString("en-US",{timeZone:"America/Los_Angeles",
+          month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
+        title.textContent = direction+" · All lanes closed";
+        value.textContent = c.from+" to "+c.to+", "+c.place+" · "+c.reason+" · Confirmed "+since+" PT";
+      } else {
+        title.textContent = direction+" · "+p.speed+" mph · "+p.label;
+        value.textContent = p.source+" · Estimated free flow "+p.baseline+" mph";
+      }
       article.append(title,value);
       details.append(article);
     }
@@ -262,8 +291,23 @@
     describe();
     dialog.showModal();
   }
+  function closureSign(p) {
+    const m = (p.start+p.stop)/2;
+    const i = p.meters.findIndex(v=>v>=m);
+    const t = (m-p.meters[i-1])/(p.meters[i]-p.meters[i-1]);
+    const a = p.xy[i-1], b = p.xy[i];
+    const sign = L.SVG.create("g");
+    sign.setAttribute("class","closure-sign");
+    sign.setAttribute("transform","translate("+(a.x+t*(b.x-a.x))+" "+(a.y+t*(b.y-a.y))+")");
+    sign.innerHTML = '<circle r="22" fill="transparent"/><circle r="13" fill="#15171c"/>'+
+      '<circle r="11" fill="#d71925" stroke="white" stroke-width="2"/>'+
+      '<rect x="-7" y="-2" width="14" height="4" rx="1" fill="white"/>';
+    sign.onclick = event=>inspect(event,p.closure);
+    return sign;
+  }
   function draw() {
     const fragment = document.createDocumentFragment();
+    const signs = [];
     const bounds = map.getBounds().pad(.3);
     const shift = Math.min(4,Math.max(0,16-map.getZoom()));
     drawn = [];
@@ -272,17 +316,24 @@
       const xy = p.xy;
       const path = L.SVG.create("path");
       path.setAttribute("d","M"+xy.map(v=>v.x+","+v.y).join("L"));
-      path.setAttribute("stroke",p.color);
+      if (p.closure) {
+        const base = path.cloneNode();
+        base.setAttribute("class","closure-base");
+        path.setAttribute("class","closure-stripes");
+        fragment.append(base);
+        signs.push(closureSign(p));
+      } else path.setAttribute("stroke",p.color);
       const hit = path.cloneNode();
       hit.setAttribute("class","traffic-hit");
-      hit.onclick = path.onclick = inspect;
+      hit.onclick = path.onclick = event=>inspect(event,p.closure);
       fragment.append(path,hit);
       drawn.push(p);
     }
+    for (const sign of signs) fragment.append(sign);
     svg.replaceChildren(fragment);
   }
   const Traffic = L.Layer.extend({
-    getAttribution() { return '<a href="https://pems.dot.ca.gov/" target="_blank" rel="noopener noreferrer">PeMS · '+(live ? 'Recent' : 'Sample')+'</a>'; },
+    getAttribution() { return '<a href="https://pems.dot.ca.gov/" target="_blank" rel="noopener noreferrer">PeMS · '+(live ? 'Recent' : 'Historical demo')+'</a>'; },
     onAdd() {
       map.getPane("overlayPane").prepend(svg);
       draw();
@@ -350,7 +401,7 @@
         geometry = roads;
         if (live) lines = [];
         else {
-          const result = segments(roads,sample.stations);
+          const result = segments(roads,sample.stations,[sampleClosure]);
           if (!result.length || !Number.isFinite(Date.parse(sample.start))) throw Error();
           lines = result;
           stamp = sample.start;

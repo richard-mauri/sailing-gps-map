@@ -113,3 +113,29 @@ test("closely spaced road vertices preserve a stable right-of-travel offset",()=
   assert.deepEqual(offset(points,4).map(p=>p.y),[4,4,4,4]);
   assert.equal(points[1].x,.125);
 });
+
+test("the historical westbound closure follows SR-4 and replaces speed hits only there",()=>{
+  const {sampleClosure:c} = require("../assets/js/traffic.js");
+  const original = segments(roads,archive.stations);
+  const demo = segments(roads,archive.stations,[c]);
+  const east = lines=>lines.filter(p=>p.dir==="E");
+  assert.deepEqual(east(demo),east(original));
+  const projected = projectLines(mapStub,demo,3);
+  const blocks = projected.filter(p=>p.closure);
+  assert.equal(blocks.length,1);
+  const [block] = blocks;
+  assert.ok(block.path.length>4);
+  assert.equal(block.dir,"W");
+  assert.equal(block.start,c.start);
+  assert.equal(block.stop,c.stop);
+  const hit = inspectLine(block,block.xy[2]);
+  assert.equal(hit.closure.to,"Railroad Avenue");
+  assert.equal(hit.d,0);
+  assert.equal(hit.speed,undefined);
+  for (const p of demo.filter(p=>p.dir==="W" && !p.closure)) {
+    assert.ok(p.stop<=c.start || p.start>=c.stop);
+    assert.ok(p.b.meters<c.start || p.a.meters>c.stop);
+  }
+  assert.deepEqual(segments(roads,archive.stations,[{...c,state:"ended"}]),original);
+  assert.equal(segments(roads,[],[c]).length,1);
+});

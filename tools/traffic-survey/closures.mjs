@@ -37,26 +37,11 @@ export function survey(feed,asOf) {
     r.location.begin.beginRoute==='SR-4').map(r=>classify(r,asOf));
 }
 
-// Diagnostic distance ranges only. Partition BEFORE interpolation, then clip
-// the normal quarter-mile caps to the boundaries of each open interval.
+// Use the same directional barriers and cap clipping as the browser.
 export function speedRanges(stations,events) {
   if (events.some(e=>['unknown','unresolved'].includes(e.state))) throw Error('Review closure data');
-  const result = [];
-  for (const dir of ['E','W']) {
-    let lower = -Infinity;
-    const blocks = events.filter(e=>e.state==='closed' && e.dir===dir).sort((a,b)=>a.start-b.start);
-    for (const {start,stop} of [...blocks,{start:Infinity,stop:Infinity}]) {
-      if (lower<start) {
-        const sites = stations.filter(s=>s.dir===dir && s.meters>lower && s.meters<start);
-        for (const p of traffic.segments(roads,sites)) {
-          result.push({dir,start:Math.max(lower,p.start),stop:Math.min(start,p.stop),
-            a:p.a.id,b:p.b.id,label:p.label});
-        }
-      }
-      lower = Math.max(lower,stop);
-    }
-  }
-  return result;
+  return traffic.segments(roads,stations,events).filter(p=>!p.closure)
+    .map(({dir,start,stop,a,b,label})=>({dir,start,stop,a:a.id,b:b.id,label}));
 }
 
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
