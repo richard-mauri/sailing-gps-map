@@ -258,3 +258,66 @@ test("viewport guidance gives a conservative valid target without changing exact
  assert.equal(P.suggestedViewport({west:179,south:37,east:181,north:38}),null);
  assert.equal(P.suggestedViewport(null),null);
 });
+
+const hybrid = require("../assets/js/street-search.js");
+const directions = require("../assets/js/street-directions.js");
+
+test("whole-category matching respects named and explicitly distant destinations", async () => {
+  for (const key of P.KEYS) assert.equal(hybrid.category(W.categories[key].label), key);
+  assert.equal(hybrid.category(" Boat-launch "), "boat_ramp");
+  assert.equal(hybrid.category("boat ramps"), "boat_ramp");
+  const names = ["Antioch Marina", "Costco", "200 H Street, Antioch", "Portland International Airport, Oregon"];
+  let reads = 0;
+  const client = directions.create(hybrid.create({
+    search: ({query}) => [{name: query, position: {lat: 45, lon: -122}, address: "example"}]
+  }, () => { reads++; }, () => {}));
+  for (const name of names) {
+    const [item] = await client.search(name, {lat: 37.993, lon: -121.81});
+    assert.equal(item.name, name);
+    assert.equal(item.source, "Stadia");
+  }
+  assert.equal(reads, 0);
+});
+
+test("local category matches come first, remove close duplicates and limit by actual miles", () => {
+  const bias = {lat: 37.993, lon: -121.81};
+  const item = (name, distance) => ({name, position: {lat: bias.lat + distance / 69, lon: bias.lon}});
+  const rows = hybrid.combine(bias,
+    [item("Far", 9), item("Boat Ramp", 2), item("Corner", 11)],
+    [item("boat-ramp", 2.01), item("Boat Ramp", 3), item("Text", 1), item("Remote", 40)], 10);
+  assert.deepEqual(rows.map(r => r.name), ["Boat Ramp", "Far", "Text", "Boat Ramp"]);
+  assert.equal(hybrid.combine(bias, rows, [], 2).length, 2);
+  assert.equal(hybrid.miles(bias, bias), 0);
+  assert.equal(hybrid.area(bias, "boat_ramp").categories[0], "boat_ramp");
+});
+
+test("hybrid search validates provider envelopes and discloses partial results", async () => {
+  const reads = [];
+  let note, failLocal = false, failText = false;
+  const read = async path => {
+    reads.push(path);
+    if (failLocal) throw new Error("limited");
+    if (path === "status") return s;
+    if (path === "categories") return c;
+    return {...envelope, truncated: true};
+  };
+  const client = directions.create(hybrid.create({search: async () => {
+    if (failText) throw new Error("offline");
+    return [{name: "Other", address: "", position: {lat: w.lat, lon: w.lon}}];
+  }}, read, text => { note = text; }));
+  const run = () => client.search("coffee", {lat: w.lat, lon: w.lon});
+  const rows = await run();
+  assert.deepEqual(rows.map(row => row.source), ["SailingGo", "Stadia"]);
+  assert.equal(rows[0].notes, undefined);
+  assert.match(note, /Partial category/);
+  assert.equal(reads.length, 3);
+  assert.match(reads[2], /category=coffee&limit=200$/);
+  failText = true;
+  assert.equal((await run())[0].source, "SailingGo");
+  assert.match(note, /Stadia unavailable/);
+  failLocal = true;
+  await assert.rejects(run(), /SailingGo unavailable.*Stadia unavailable/);
+  failText = false;
+  assert.equal((await run())[0].source, "Stadia");
+  assert.match(note, /SailingGo unavailable/);
+});

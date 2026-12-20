@@ -145,8 +145,8 @@
     document.getElementById("online-waypoint-stop").onclick=()=>controller.stop();
     sync(controller.snapshot());
   }
-  map.on("movestart zoomstart",()=>controller.moving());
-  map.on("moveend zoomend resize",()=>{controller.moved(bounds());drawPicker(controller.snapshot());});
+  map.on("movestart zoomstart",()=>{if(!map.streetInspection)controller.moving();});
+  map.on("moveend zoomend resize",()=>{if(map.streetInspection){sync(controller.snapshot());return;}controller.moved(bounds());drawPicker(controller.snapshot());});
   map.on("rotate",()=>drawPicker(controller.snapshot()));
   window.addEventListener("offline",()=>controller.offline());
   window.addEventListener("online",()=>controller.reconnected());

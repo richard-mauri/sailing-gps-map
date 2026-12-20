@@ -829,6 +829,7 @@ th, td {
 /* Instrument visibility is independent of GPS activation. Preserve the
    existing drawer and scale node rather than removing any Leaflet control. */
 .gps-status-panel[hidden] { display: none !important; }
+.map-control-drawer .street-search-toggle,
 .map-control-drawer .gps-instrument-toggle {
   appearance:none;box-sizing:border-box;flex:0 0 56px;width:56px;height:56px;
   padding:0;display:grid;place-items:center;border-radius:50%;
@@ -840,15 +841,17 @@ th, td {
   color:var(--suite-accent);border-color:var(--suite-accent);
 }
 @media(hover:hover){
-  .map-control-drawer .gps-instrument-toggle:hover {
+  .map-control-drawer .street-search-toggle:hover,
+.map-control-drawer .gps-instrument-toggle:hover {
     color:var(--suite-accent);border-color:var(--suite-accent);
     box-shadow:0 0 0 2px color-mix(in srgb,var(--suite-accent) 22%,transparent);
   }
 }
+.map-control-drawer .street-search-toggle:focus-visible,
 .map-control-drawer .gps-instrument-toggle:focus-visible {
   outline:2px solid var(--suite-accent);outline-offset:2px;
 }
-/* Allow all five controls to be reached by scrolling on short screens. */
+/* Allow all controls to be reached by scrolling on short screens. */
 .map-control-panel { box-sizing:border-box; max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 .map-control-panel > * { flex-shrink:0; }
 
@@ -1196,3 +1199,63 @@ th, td {
 .compact-info-popup.suite-ui .track-online-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;}
 .compact-info-popup.suite-ui .track-online-heading .info-pane-help {position:static;width:44px;min-width:44px;min-height:44px;flex:none;}
 .compact-info-popup.suite-ui #track-online-status:empty {display:none;}
+
+/* Street search uses the drawer, dialog and button theme in both appearances. */
+.map-control-drawer .street-search-toggle[hidden], .street-destination[hidden], .street-destination button[hidden] { display:none; }
+dialog.street-search {
+  box-sizing:border-box; width:min(31rem,calc(100vw - 24px)); padding:16px;
+  max-height:calc(100dvh - 24px); overflow:auto; overscroll-behavior:contain;
+}
+dialog.street-search[open] { display:flex; flex-direction:column; gap:12px; }
+.street-search::backdrop { background:rgba(3,15,21,.56); }
+.street-search header,.street-search form,.street-destination > div {
+  display:flex; align-items:center; gap:8px; justify-content:space-between;
+}
+.street-search h2 { margin:0; font:700 20px/1.2 var(--suite-font); }
+.street-search header button { width:44px; padding:0; font-size:24px; }
+.street-search input {
+  box-sizing:border-box; min-width:0; flex:1; height:46px; padding:8px 10px;
+  border:1px solid var(--suite-line); border-radius:9px; color:var(--suite-text);
+  background:var(--suite-surface); font:400 16px/1.35 var(--suite-font);
+}
+.street-search input:focus { outline:2px solid var(--suite-accent); outline-offset:1px; }
+.street-search p,.street-search footer { color:var(--suite-muted); margin:0; font:400 13px/1.4 var(--suite-font); }
+.street-search footer { border-top:1px solid var(--suite-line); padding-top:10px; font-size:12px; }
+.street-search a,.street-results span { color:var(--suite-accent); }
+.street-results { min-height:0; overflow:auto; overscroll-behavior:contain; }
+.street-results:empty { display:none; }
+.street-results:not(:empty) { min-height:68px; max-height:52dvh; }
+.street-results .gps-dialog-button {
+  width:100%; text-align:left; display:grid; gap:3px 10px;
+  grid-template-columns:minmax(0,1fr) auto; overflow-wrap:anywhere;
+}
+.street-results button + button { margin-top:6px; }
+.street-results small,.street-destination small {
+  display:block; grid-column:1/-1; font:400 13px/1.35 var(--suite-font); color:var(--suite-muted);
+}
+.street-pin svg { display:block; filter:drop-shadow(0 2px 3px #0006); }
+.street-destination.leaflet-control {
+  box-sizing:border-box; position:absolute; top:calc(env(safe-area-inset-top,0px) + 40px);
+  left:50%; transform:translateX(-50%); z-index:990; padding:7px;
+  width:min(24rem,calc(100% - 24px)); max-height:38dvh; overflow:auto;
+}
+.street-selection { min-width:0; }
+.street-selection .street-destination.leaflet-control {
+  position:static; float:none; transform:none; width:100%; max-height:none; padding:0;
+}
+.street-destination .street-place { width:100%; padding:4px 8px; text-align:left; margin-bottom:6px; }
+.street-place strong,.street-place small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.street-destination > div { flex-wrap:wrap; gap:4px; }
+.street-destination > div .gps-dialog-button { flex:1 0 auto; padding:6px; font-size:13px; }
+.street-destination button:disabled,.street-search button:disabled {
+  cursor:default; color:var(--suite-disabled-text); background:var(--suite-disabled-bg);
+}
+@media (max-height:480px) and (orientation:landscape) {
+  #map .street-destination.leaflet-control { left:8px; transform:none; width:42%; max-height:44dvh; }
+}
+
+.street-destination .street-summary {
+  font:600 13px/1.4 var(--suite-font); color:var(--suite-text);
+  margin:1px 4px 8px; text-align:center; overflow-wrap:anywhere;
+}
+.street-destination .street-route {color:var(--suite-accent);}
