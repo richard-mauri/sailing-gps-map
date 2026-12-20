@@ -86,9 +86,9 @@ function formatChartViewportRange(b,roundDown=false){
 }
 
 const app = {
-  version: "2.7.0",
+  version: "2.8.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: "12.19.26.3"
+  build: ""
 }
 
 function appBuildSuffix(build=app.build) {

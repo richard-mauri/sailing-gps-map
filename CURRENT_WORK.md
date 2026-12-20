@@ -1,28 +1,14 @@
 # CURRENT_WORK — Sailing GPS Map
 
-## Active work • Street Map destination and fastest driving route
-
-[Issue #74](https://github.com/richard-mauri/sailing-gps-map/issues/74) · [draft PR #75](https://github.com/richard-mauri/sailing-gps-map/pull/75) · [feature/issue-74](https://github.com/richard-mauri/sailing-gps-map/tree/feature/issue-74) targets gh-pages at e3c94c6ebb274491fd702d4b74139109a659eb17. Phase 3 preview v2.7.0 build 12.19.26.3. See PR #75 for latest commit, CI and Pages evidence. No production operation.
-
-Owner Mac Safari loopback testing confirmed Costco, Antioch Marina and successful driving routes. For “boat ramp” the Stadia-only result led to Alameda. Using the existing SailingGo public category API put both Antioch ramps in the first three. The Antioch Marina Launch Ramp route measured 2.65 mi, 8 min and 126 points, ending about 4 m from the pin. Neither public access nor live traffic was established.
-
-Owner Mac Safari on the Phase 2 Pages preview showed the Del Valle Boat Ramp pin, address, Stadia credit and GPS live. Phase 3 adds explicit time-optimized driving routes without live traffic. No provider configuration, subscriptions, backend or credential changes.
-
-**iPhone Safari correction awaiting acceptance.** On build 12.19.26.2 (579a847), the owner selected “Del Valle Launch Ramp” with GPS live. Fastest Route worked but the controls covered the map and Dismiss deleted the route. Dismiss called destination cleanup, and opening or closing search reset the query and results.
-
-Build 12.19.26.3 separates visibility from session data. Successful routing fits the line and closes the controls. Dismiss hides controls while keeping a completed route and pin. The magnifying glass restores the previous query, results, destination and estimates without another request. Clear Route keeps the pin. Clear Destination removes both. Leaving Street Map resets the search. Turn-by-turn instructions remain deferred.
-
-The owner authorized this correction with NEXT. Local Node 24 tests passed (243), including repeated reopen, cancellation and explicit clearing. Check PR #75 for the current commit, CI and preview status. Repeat the iPhone test and verify Mac Safari before acceptance. Owner checkout and divergence remain uninspected. Keep the PR in draft pending acceptance and FINISH.
-
-**Next check • Mac and iPhone Safari.** Follow the [preview](https://feature-issue-74.sailing-gps-map.pages.dev) [test plan](DEVELOPMENT.md#issue-74--provider-evaluation). Confirm hosted routing, keyboard, address and distant airport, GPS off and live, recording continuity, fit, estimates, clearing, replacement, source changes and Browse markers. Verify production provider access separately before promotion. Domain registration requires owner approval.
-
-Expected MINOR 2.8.0 at FINISH if the complete feature ships from 2.7.0.
-
 ## Source baseline and acceptance
 
-2.7.0 (MINOR from 2.6.0) adds a double-tap orientation toggle and an immediate North-up / Track-up label in the Detail instrument. Inspect / Edit shows average mph for Loaded and Saved Tracks from observed miles and full elapsed time. The owner confirmed acceptance on preview build 12.01.26.2, head f99e606a8df268cd665add58cba19a6dd55a8963. [Issue #72](https://github.com/richard-mauri/sailing-gps-map/issues/72) and [PR #73](https://github.com/richard-mauri/sailing-gps-map/pull/73) record acceptance and exact-head CI. Release app.build is empty, app and guide precache revision is 12.01.26.3, and CSS remains at 12.01.26.2.
+Version 2.8.0 adds Street Map destination search and fastest driving routes to 2.7.0. [Issue #74](https://github.com/richard-mauri/sailing-gps-map/issues/74) and [PR #75](https://github.com/richard-mauri/sailing-gps-map/pull/75) track the integration against gh-pages e3c94c6, CI, deployment and acceptance evidence. The owner issued FINISH following build 12.19.26.3 (20999b6). This authorizes promotion. Separate Mac and iPhone retest results for the correction were not reported. Release app.build is empty. The app and guide precache revision is 12.19.26.4. Search UI and CSS remain at 12.19.26.3.
 
-Passkey enrollment and sign-in remain available on the production hostname. The owner deployed the 2.6.0 Worker and reported catalog HTTP 200 and passkey status available. Token recovery and offline access remain available. No Worker changes are part of 2.7.0.
+Stadia handles submitted text and time-optimized driving routes without live traffic. Category searches also use public SailingGo records because Stadia alone ranked Alameda first for “boat ramp” near Antioch. The owner confirmed a route to Del Valle Launch Ramp on iPhone but found Dismiss removed the line. The correction hides controls after success and preserves the pin, line and estimates on Dismiss. The magnifying glass restores the search without another request. Clear Route retains the destination. Clear Destination removes both. Switching maps resets this temporary state. No turn-by-turn instructions, automatic rerouting or saved routes.
+
+Check the [host verification procedure](DEVELOPMENT.md#issue-74--provider-evaluation) separately for each hostname. A category match alone cannot establish Stadia access. See PR #75 for the latest evidence. Domain registration, revocation and subscription changes require separate owner approval.
+
+Passkey enrollment and sign-in remain available on the production hostname. The owner deployed the 2.6.0 Worker and reported catalog HTTP 200 and passkey status available. Token recovery and offline access remain available. No Worker changes are part of 2.8.0.
 
 ## Tracking diagnostics and Manage Tracks
 
@@ -53,4 +39,4 @@ Online Street Map and loaded offline NOAA/USGS coexist; public map catalog and s
 
 ## Integrated baseline acceptance and outstanding operations
 
-Production hostname https://gps.themauris.org; verify normal refresh shows 2.7.0 after automatic Pages publication and perform normal production smoke without clearing localStorage, IndexedDB or service-worker cache. Owner checkout ~/projects/sailing-gps-map; inspect the checkout and divergence before any switch. Preserve the active #74 branch. Retain historical branch/origin and any local unmerged work. No browser compilation required; Node/Go CI checks apply. Mac/iPhone device details, actual Worker dashboard version/config and live authenticated isolation not independently observed by agent; owner acceptance reported. Previous provider owner HTTPS status 199940 combined records and bounded marina query passed; canonical preview CORS bounded EV query passed after SailingGo PR #58. Provider running binary and combined latency/RSS not independently verified; street tile 429 and broader viewport evaluation separate. Pumpout and multiple tracks #56 deferred. No SailingGo restart, provider/data change, private data mutation, DNS/tunnel configuration, tag or release authorized.
+Production hostname https://gps.themauris.org; verify normal refresh shows 2.8.0 after automatic Pages publication and perform normal production smoke without clearing localStorage, IndexedDB or service-worker cache. Owner checkout ~/projects/sailing-gps-map; inspect the checkout and divergence before any switch. Retain historical branch/origin and any local unmerged work. No browser compilation required; Node/Go CI checks apply. Mac/iPhone device details, actual Worker dashboard version/config and live authenticated isolation not independently observed by agent. Previous provider owner HTTPS status 199940 combined records and bounded marina query passed; canonical preview CORS bounded EV query passed after SailingGo PR #58. Provider running binary and combined latency/RSS not independently verified; street tile 429 and broader viewport evaluation separate. Pumpout and multiple tracks #56 deferred. No SailingGo restart, provider/data change, private data mutation, DNS/tunnel configuration, tag or release authorized.
