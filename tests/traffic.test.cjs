@@ -69,3 +69,14 @@ test("clear lines and tap targets at zoom start, redraw once after settling, pre
   fire("moveend");
   assert.equal(draws,2);
 });
+
+test("closely spaced road vertices preserve a stable right-of-travel offset",()=>{
+  const {projectPath} = require("../assets/js/traffic.js");
+  const map = {
+    getPixelOrigin:()=>({x:300,y:20}),
+    project:([lat,lon])=>({subtract:o=>({x:lon-o.x,y:lat-o.y})})
+  };
+  const points = projectPath(map,[[20,300],[20,300.125],[20,300.25],[20,301]]);
+  assert.deepEqual(offset(points,4).map(p=>p.y),[4,4,4,4]);
+  assert.equal(points[1].x,.125);
+});

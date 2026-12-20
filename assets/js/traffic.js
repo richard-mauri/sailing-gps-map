@@ -49,6 +49,12 @@
     return {zoomstart:()=>svg.replaceChildren(),moveend:draw};
   }
   // Offset to the right of travel while divided lanes are too close to resolve.
+  // Leaflet's latLngToLayerPoint rounds each vertex. Preserve subpixel
+  // coordinates until SVG painting so close vertices retain their direction.
+  function projectPath(map,path) {
+    const origin = map.getPixelOrigin();
+    return path.map(ll => map.project(ll).subtract(origin));
+  }
   function offset(points,pixels) {
     return points.map((point,i) => {
       const a = points[i-1] || point, b = points[i+1] || point;
@@ -66,7 +72,7 @@
     return best;
   }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = {classify,segments,layerEvents,offset,distance};
+    module.exports = {classify,segments,layerEvents,projectPath,offset,distance};
     return;
   }
   const panel = document.getElementById("map-control-panel");
@@ -143,7 +149,7 @@
     drawn = [];
     for (const p of lines) {
       if (!bounds.intersects(L.latLngBounds(p.path))) continue;
-      const xy = offset(p.path.map(ll=>map.latLngToLayerPoint(ll)),shift);
+      const xy = offset(projectPath(map,p.path),shift);
       const path = L.SVG.create("path");
       path.setAttribute("d","M"+xy.map(v=>v.x+","+v.y).join("L"));
       path.setAttribute("stroke",p.color);
