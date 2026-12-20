@@ -6,11 +6,22 @@ Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://g
 
 The [development-only traffic survey](tools/traffic-survey/README.md) uses Node built-ins. Run `node --test tools/traffic-survey/survey.test.mjs` offline. The separate manual collection requires network access. Raw downloads stay outside the Pages tree. No runtime traffic layer is enabled.
 
-### Archived traffic preview
+### SR-4 traffic preview
 
-Run `node --test tests/traffic.test.cjs`. Regenerate from a survey directory containing both December 17 gzip files with `node tools/traffic-survey/snapshot.mjs "$INPUT_DIR" "$INPUT_DIR/check.json"` using a new output name. Compare with `cmp "$INPUT_DIR/check.json" assets/js/traffic-archive.json`. No runtime archive download from Caltrans. Keep raw files outside the repository.
+Run `node --test tests/traffic.test.cjs tests/street-map.test.cjs`. Rebuild offline with `node tools/traffic-survey/snapshot.mjs "$INPUT_DIR/d04_text_station_5min_2026_12_19.txt.gz" "$EMPTY_DIR" "$INPUT_DIR"/area*.osm`. Use an existing empty output directory. Compare both JSON files to assets/js. Inputs are the [D4 daily archive](https://pems.dot.ca.gov/feeds/clhouse/d04/2026/12/text/station_5min/) and six local OSM XML clips from December 20. Keep source exports outside the repo. Current OSM edits may change results.
 
-On Mac and iPhone Safari verify the guide and Info build. On Street Map near Antioch along SR-4 at zoom 13, open the car control as a guest. Check 17:00 initially shows 160 fully observed stations across the pilot. Add the other filters for 371 total. Inspect overlapping directions, time changes, the persistent archive date, drawer scrolling, portrait/landscape, pan, zoom and rotation. Confirm a canceled edit leaves the original selection. Verify Hide traffic preserves a route and destination. Repeat during GPS recording. Switch to an offline map with traffic active, check removal, then return and check it stays off. During a slow pinch in or out, verify all dots disappear immediately and return at the settled scale, including after reversing a pinch. Repeat with the zoom controls. Ordinary panning should keep points visible. Verify dark/light readability and offline reload after precaching. No live-speed validation is implied.
+The [directional road extract](assets/js/traffic-roads.json) is © OpenStreetMap contributors under [ODbL 1.0](https://www.openstreetmap.org/copyright). Bounding boxes (west, south, east, north) for reproduction from an OSM extract:
+
+- -122.038, 38.005, -121.988, 38.023
+- -121.990, 38.012, -121.938, 38.029
+- -121.940, 38.012, -121.888, 38.026
+- -121.890, 38.001, -121.838, 38.020
+- -121.840, 37.993, -121.795, 38.011
+- -121.798, 37.980, -121.746, 38.002
+
+Join 118 one-way CA 4 motorway ways by node ID. Exclude links, ramps and other routes. Project each mainline site to the matching direction within 75 m and check ordering against absolute postmile. All 75 pilot sites fell within 27 m. At 17:00 Pacific use 29 fully observed and 10 partly estimated readings with at least 50% observed and 144 qualifying daily intervals. The provisional free-flow proxy is the station's 85th percentile that day. Color by speed ratio at 80/60/40/20 percent. Adjacent readings up to one mile apart split at the midpoint. Cap outer coverage at a quarter mile across larger gaps. These lengths are display estimates. No live traffic or routing claim.
+
+Test as guest on Mac and iPhone Safari. Verify Info and guide build, tile status in Maps, no top banner, Show Traffic without recentering and View SR-4 from world view. Compare directions near Port Chicago Highway and Hillcrest. Verify gaps, quality, timestamps, orientation, zoom start clearing, pans, and removal without disturbing search, route, recording or offline maps. Confirm the sample credit disappears with the layer. Test dark and light modes, offline reload and map switching.
 
 ## Issue #74 — provider evaluation
 

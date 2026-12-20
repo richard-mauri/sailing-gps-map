@@ -947,27 +947,6 @@ th, td {
 .gps-waypoint-moving span {outline:3px dashed var(--suite-accent);cursor:grab;}
 .gps-suite-dialog .waypoint-editor .save-view-online input {width:20px;height:20px;min-height:20px;padding:0;}
 
-/* Source identity remains visible with the GPS instrument hidden. */
-.map-source-badge {
-  position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1000;
-  max-width: 86%;
-  padding: 4px 9px;
-  border-radius: 7px;
-  background: #fff;
-  color: #182633;
-  border: 1px solid #a9bac5;
-  font: 600 12px/1.35 system-ui, sans-serif;
-  text-align: center;
-  overflow-wrap: anywhere;
-  pointer-events: none;
-}
-@media (prefers-color-scheme: dark) {
-  .map-source-badge { background: #17232b; color: #e7f0f5; border-color: #506674; }
-}
 .compact-info-popup.suite-ui #info-map-source-status {
   color: var(--suite-muted);
   font: 400 13px/1.4 var(--suite-font);
@@ -1260,37 +1239,22 @@ dialog.street-search[open] { display:flex; flex-direction:column; gap:12px; }
 }
 .street-destination .street-route {color:var(--suite-accent);}
 
-/* Archive badge is independent of the online tile status text. */
-.map-source-badge[data-archive]::after {
-  content:attr(data-archive); display:block; font-size:11px; font-weight:750;
-}
-#map .traffic-points {
+/* A screen-width stroke follows the rotating overlay pane beneath the route. */
+#map .traffic-lines {
   position:absolute; left:0; top:0; width:1px; height:1px; overflow:visible; pointer-events:none;
 }
-.traffic-points circle { pointer-events:all; cursor:pointer; }
-.traffic-points path {
-  pointer-events:visiblePainted; cursor:pointer; stroke:white; stroke-width:2;
-  filter:drop-shadow(0 1px 2px #001c30aa);
-}
-.traffic-dialog section:not([hidden]),.traffic-details:not([hidden]) {display:grid;gap:12px;}
+.traffic-lines path {fill:none;stroke-width:5;stroke-linejoin:round;stroke-linecap:round;}
+.traffic-lines .traffic-hit {stroke:transparent;stroke-width:24;pointer-events:stroke;cursor:pointer;}
 .traffic-dialog > * { flex:none; }
-.traffic-dialog .traffic-fields,.traffic-actions,.traffic-key { display:flex; gap:10px; flex-wrap:wrap; }
-.traffic-fields label,.traffic-actions button { flex:1 1 auto; }
-.traffic-fields select {
-  display:block; margin-top:4px; width:100%; min-height:44px; padding:0 8px; font:inherit;
-  font-size:16px; color:var(--suite-text); background:var(--suite-surface);
-  border:1px solid var(--suite-line); border-radius:9px;
+.traffic-dialog .traffic-settings:not([hidden]),.traffic-details:not([hidden]) { display:grid; gap:12px; }
+.traffic-settings label {
+  display:flex; align-items:center; justify-content:space-between; min-height:48px;
+  cursor:pointer; font-weight:650; border-bottom:1px solid var(--suite-line);
 }
-.traffic-dialog .traffic-quality label {
-  display:flex; align-items:center; gap:10px; min-height:46px; border-bottom:1px solid var(--suite-line);
-  cursor:pointer;
+.traffic-dialog .traffic-settings input {
+  order:1; flex:none; width:23px; height:23px; padding:0; margin:0; accent-color:var(--suite-accent);
 }
-.traffic-dialog .traffic-quality input {
-  flex:none; width:20px; height:20px; margin:0; padding:0; accent-color:var(--suite-accent);
-}
-.traffic-quality small {margin-left:auto; font-variant-numeric:tabular-nums;}
-.traffic-key {font-size:13px; justify-content:space-between;}
-.traffic-key i {display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;}
-.traffic-actions button[hidden] {display:none;}
+.traffic-key {display:flex;gap:8px 14px;flex-wrap:wrap;font-size:13px;}
+.traffic-key i {display:inline-block;width:19px;height:6px;border-radius:4px;margin:0 5px 2px 0;}
 .traffic-details article {border-bottom:1px solid var(--suite-line);padding-bottom:10px;}
 .traffic-dialog .traffic-details p {margin-top:4px;}

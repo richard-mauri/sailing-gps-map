@@ -125,9 +125,11 @@ Public maps are browse/load accessible without a token; only the owner publishes
 
 Guest UI: private navigation Browse saved and Save are disabled without a session token; Save also and Save by default are unavailable. The saved default preference is retained on sign-out. Local actions, public maps and public online POIs remain available. A token entered is not proof of authentication; the Worker verifies every private request.
 
-## Archived detector layer (#76)
+## SR-4 traffic sample (#76)
 
-[Traffic UI](assets/js/traffic.js) loads a bounded, same-origin [Caltrans PeMS](https://pems.dot.ca.gov/) snapshot on first inspection. Workbox precaches these versioned historical assets. There is no live feed, polling, GPS request, routing dependency or persistent traffic preference. A single Leaflet layer projects 371 possible station points into the rotating overlay pane below route geometry. Zoom start clears the SVG paths and hit areas immediately. The final moveend projects the selected points once for both zooms and pans. Nearby readings share an inspection dialog. The existing source badge carries the archive time. Map changes abort outstanding work and discard display state. See [development verification](DEVELOPMENT.md) for regeneration and live limitations.
+[Traffic UI](assets/js/traffic.js) loads [OSM geometry](assets/js/traffic-roads.json) and a separate [Caltrans sample](assets/js/traffic-archive.json) from the same origin. Workbox precaches both static files. This is a visual pilot with no live transport, history selector, polling, GPS request or stored preference. The bottom attribution identifies the sample. Map source and retry status live in Info → Maps. Closing or switching aborts pending work. Switching maps clears traffic.
+
+A single Leaflet layer below route geometry draws viewport-adjacent SVG lines on separate directional paths. At lower zoom levels a small right-of-travel offset distinguishes directions. A tap compares the nearest segment in each direction within 22 pixels. Zoom start clears strokes and tap targets. Move end reprojects once. Show Traffic leaves the view intact. View SR-4 and destination inspection share temporary camera movement and follow suspension. See [reproduction and limits](DEVELOPMENT.md) before changing the sample or enabling live data.
 
 ## Street Map search (#74)
 

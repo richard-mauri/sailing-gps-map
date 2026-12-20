@@ -182,14 +182,14 @@ test("first-use map chooser accurately represents no selection and activates str
 });
 
 test("Retry street tiles is available only for an active failed street layer", () => {
-  const retry={hidden:false,disabled:false},info={textContent:""},badge={textContent:""};
+  const retry={hidden:false,disabled:false},info={textContent:""};
   let active=true,failed=false;
   const ctx={streetMap:{active:()=>active,hasFailures:()=>failed,status:()=>failed?"Some street tiles unavailable":"Street tiles loaded"},
-    savedMapDetails:new Map(),layers:{},map:{hasLayer:()=>false},mapSourceBadge:badge,
+    savedMapDetails:new Map(),layers:{},map:{hasLayer:()=>false},
     navigator:{onLine:true},document:{getElementById:id=>id==="info-street-retry"?retry:info}};
   vm.runInNewContext(app.slice(app.indexOf("function renderMapSourceStatus()"),app.indexOf("function switchBaseLayer(name)"))+";globalThis.render=renderMapSourceStatus;",ctx);
   ctx.render();assert.equal(retry.hidden,true);
-  failed=true;ctx.render();assert.equal(retry.hidden,false);assert.equal(retry.disabled,false);
+  failed=true;ctx.render();assert.match(info.textContent,/Some street tiles unavailable/);assert.equal(retry.hidden,false);assert.equal(retry.disabled,false);
   ctx.navigator.onLine=false;ctx.render();assert.equal(retry.disabled,true);
   active=false;ctx.render();assert.equal(retry.hidden,true);
 });
@@ -202,7 +202,7 @@ test("street is opt-in, removal stays archive-only and service worker does not c
   assert.doesNotMatch(app,/Loaded map actions|Remove selected map|Internet required for download only/);
   assert.match(app,/if \(selected === GpsStreetMap\.KEY\)/);
   assert.match(app,/attributionCtrl: L\.control\.attribution/);
-  assert.match(app,/map-source-badge/);
+  assert.doesNotMatch(app,/map-source-badge|mapSourceBadge/);
   const index=read("index.html"),sw=read("service-worker.js");
   assert.ok(index.indexOf('assets/js/street-map.js')<index.indexOf('assets/js/app.js'));
   assert.match(sw,/url: 'assets\/js\/street-map\.js'/);

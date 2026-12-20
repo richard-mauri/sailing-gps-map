@@ -1,44 +1,51 @@
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
-const {reading,select,nearby} = require("../assets/js/traffic.js");
+const {segments,classify,offset,distance} = require("../assets/js/traffic.js");
+const {roads} = require("../assets/js/traffic-roads.json");
 const archive = require("../assets/js/traffic-archive.json");
 
-test("historical sample is complete, directional and quality-filtered", () => {
-  assert.deepEqual(archive.hours,["08:00","12:00","17:00"]);
-  assert.equal(new Set(archive.sites.map(s=>s.id)).size,371);
-  for (let slot = 0; slot < 3; slot++) {
-    const full = select(archive,slot,[true,false,false],"");
-    assert.equal(full.length,160);
-    assert.ok(full.every(p=>p.percent === 100 && p.route !== "160"));
-    assert.equal(select(archive,slot,[false,true,false],"").length,60);
-    assert.equal(select(archive,slot,[false,false,true],"").length,151);
-    assert.equal(select(archive,slot,[true,true,true],"").length,371);
-    assert.equal(select(archive,slot,[true,false,false],"E").filter(s=>s.route==="4").length,14);
-    assert.equal(select(archive,slot,[true,false,false],"W").filter(s=>s.route==="4").length,15);
+test("SR-4 mainlines run in opposite directions and each reading follows its own road", () => {
+  const result = segments(roads,archive.stations);
+  for (const dir of ["E","W"]) {
+    const side = result.filter(p=>p.dir===dir);
+    assert.equal(side.length,dir==="E"?20:19);
+    assert.ok(side.some(s=>s.path.length>4));
+    side.forEach((s,i) => {
+      assert.ok(s.start < s.meters && s.stop > s.meters);
+      assert.ok(!i || s.start >= side[i-1].stop);
+      assert.equal(s.path[0][1]<s.path.at(-1)[1],dir==="E");
+    });
   }
-  assert.notDeepEqual(select(archive,0,[true],"W"),select(archive,2,[true],"W"));
+  assert.ok(result.some(s=>s.label==="Heavy"));
+  assert.ok(result.some(s=>s.label==="Free flowing"));
 });
 
-test("zero mph survives, invalid and missing readings stay hidden", () => {
-  for (const value of [null,[],[null,100],[1,101],[-1,80],[12,NaN],[Infinity,0]]) {
-    assert.equal(reading(value),null);
-  }
-  assert.equal(reading([0,100]).mph,0);
-  assert.equal(reading([0,0]).quality,2);
-  assert.notEqual(reading([29.9,100]).color,reading([30,100]).color);
-  assert.notEqual(reading([49.9,100]).color,reading([50,100]).color);
-  assert.equal(select(archive,3,[true,true,true],"").length,0);
+test("bands respect threshold boundaries, measured zero and missing quality",()=>{
+  const sample = {observed:50,baseline:100,speed:0};
+  for (const [speed,label] of [[0,"Severe"],[20,"Heavy"],[40,"Slow"],[60,"Moderate"],[80,"Free flowing"]])
+    assert.equal(classify({...sample,speed}).label,label);
+  for (const fields of [{speed:null},{observed:49},{observed:101},{baseline:0},{speed:NaN}])
+    assert.equal(classify({...sample,...fields}),null);
 });
 
-test("inspection includes overlapping directions, nearest first", () => {
-  const points = [22,5,0,0,21].map(x=>({x,pos:{distanceTo:y=>Math.abs(x-y)}}));
-  assert.deepEqual(nearby(points,0).map(p=>p.x),[0,0,5,21]);
+test("large gaps remain bare and nearby segments meet without overlap",()=>{
+  const site = {dir:"E",speed:30,observed:100,baseline:65};
+  const [a,b,c] = segments(roads,[4000,1000,2000].map(meters=>({...site,meters})));
+  assert.equal(a.stop,b.start);
+  assert.ok(c.start-b.stop>1100);
 });
 
-test("clear dots and tap targets at zoom start, redraw once after settling, preserve pans", () => {
-  const {pointEvents} = require("../assets/js/traffic.js");
+test("display offsets separate opposite traffic and identify the nearest stroke",()=>{
+  const points = [{x:0,y:0},{x:20,y:0}];
+  const east = offset(points,4), west = offset(points.reverse(),4);
+  assert.equal(distance(east,{x:5,y:4}),0);
+  assert.equal(distance(west,{x:5,y:4}),8);
+  assert.equal(distance(east,{x:23,y:8}),5);
+});
+test("clear lines and tap targets at zoom start, redraw once after settling, preserve pans", () => {
+  const {layerEvents} = require("../assets/js/traffic.js");
   let children = ["path","hit"], draws = 0;
-  const events = pointEvents({replaceChildren(...nodes) { children = nodes; }}, () => {
+  const events = layerEvents({replaceChildren(...nodes) { children = nodes; }}, () => {
     draws++;
     children = ["path","hit"];
   });
