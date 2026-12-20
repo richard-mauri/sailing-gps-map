@@ -89,7 +89,7 @@ Info → Waypoints → Show on chart opens a dedicated compact alphabetical cate
 
 ### SR-4 traffic preview
 
-On Street Map, select the car icon in the right drawer. Show Traffic keeps your view. View SR-4 turns on the lines and frames the Antioch–Concord corridor, pausing GPS follow without stopping recording. This preview uses a single December 19, 2026 sample at 5 PM Pacific. Green, yellow, orange, red and dark red indicate increasing congestion relative to estimated free flow. Gaps mean insufficient data. Tap a line for direction, speed, time and measurement quality. Turn off Show Traffic or switch maps to remove it. Check tile status under Info → Maps. Driving routes and ETA exclude live traffic. Data from [Caltrans PeMS](https://pems.dot.ca.gov/) and [OpenStreetMap](https://www.openstreetmap.org/copyright).
+On Street Map, select the car icon in the right drawer. Show Traffic keeps your view. View SR-4 turns on the lines and frames the Antioch–Concord corridor, pausing GPS follow without stopping recording. This preview uses a single December 19, 2026 sample at 5 PM Pacific. Green, yellow, orange, red and dark red indicate increasing congestion relative to estimated free flow. Between same-direction stations up to three miles apart, the map estimates speed along the freeway. Wider gaps stay uncolored. Tap a line for direction, speed, time and measurement quality. Turn off Show Traffic or switch maps to remove it. Check tile status under Info → Maps. Driving routes and ETA exclude live traffic. Data from [Caltrans PeMS](https://pems.dot.ca.gov/) and [OpenStreetMap](https://www.openstreetmap.org/copyright).
 
 ### Street Map destination search (v2.8.0)
 

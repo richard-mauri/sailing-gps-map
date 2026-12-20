@@ -8,6 +8,9 @@
   function classify({speed,observed,baseline}) {
     if (![speed,observed,baseline].every(Number.isFinite) || speed < 0 || speed > 120 ||
         baseline <= 0 || baseline > 120 || observed < 50 || observed > 100) return null;
+    return band({speed,baseline});
+  }
+  function band({speed,baseline}) {
     const [,color,label] = bands.find(([limit]) => speed/baseline >= limit);
     return {color,label};
   }
@@ -25,22 +28,48 @@
     const a = road[i-1], b = road[i], t = (m-a.meters)/(b.meters-a.meters);
     return {lat:a.lat+t*(b.lat-a.lat),lon:a.lon+t*(b.lon-a.lon)};
   }
-  // Share the midpoint for nearby readings. Stop after a quarter mile at
-  // coverage edges or where the next same-direction sensor is over a mile away.
-  function reach(gap) { return gap <= 1609.344 ? gap/2 : 402.336; }
+  const mile = 1609.344;
+  function interpolate(a,b,m) {
+    if (m <= a.meters || a === b) return a;
+    if (m >= b.meters) return b;
+    const t = (m-a.meters)/(b.meters-a.meters);
+    return {speed:a.speed+t*(b.speed-a.speed),baseline:a.baseline+t*(b.baseline-a.baseline)};
+  }
   function segments(roads,stations) {
     const result = [];
     for (const dir of ["E","W"]) {
       const road = measure(roads[dir]);
       const end = road.at(-1).meters;
-      const points = stations.filter(p => p.dir === dir && classify(p) &&
-        Number.isFinite(p.meters) && p.meters >= 0 && p.meters <= end).sort((a,b)=>a.meters-b.meters);
-      points.forEach((p,i) => {
-        const start = Math.max(0,p.meters-reach(p.meters-points[i-1]?.meters));
-        const stop = Math.min(end,p.meters+reach(points[i+1]?.meters-p.meters));
-        const path = [position(road,start), ...road.filter(v=>v.meters>start && v.meters<stop),
-          position(road,stop)].map(v=>[v.lat,v.lon]);
-        result.push({...p,...classify(p),path,start,stop});
+      const sorted = stations.filter(p => p.dir === dir && classify(p) &&
+        Number.isFinite(p.meters) && p.meters >= 0 && p.meters <= end)
+        .sort((a,b)=>a.meters-b.meters || b.observed-a.observed);
+      const points = sorted.filter((p,i)=>!i || p.meters !== sorted[i-1].meters);
+      function add(a,b,start,stop) {
+        if (stop <= start) return;
+        const vertices = [position(road,start), ...road.filter(v=>v.meters>start && v.meters<stop),
+          position(road,stop)];
+        const path = vertices.map(v=>[v.lat,v.lon]);
+        const meters = [start,...vertices.slice(1,-1).map(v=>v.meters),stop];
+        const sample = interpolate(a,b,(start+stop)/2);
+        result.push({dir,a,b,path,meters,start,stop,...band(sample)});
+      }
+      points.forEach((a,i) => {
+        const prev = points[i-1], b = points[i+1];
+        if (!prev || a.meters-prev.meters > 3*mile)
+          add(a,a,Math.max(0,a.meters-mile/4),a.meters);
+        if (!b || b.meters-a.meters > 3*mile) {
+          add(a,a,a.meters,Math.min(end,a.meters+mile/4));
+          return;
+        }
+        // Both speed and free flow vary linearly along this carriageway.
+        // Split exactly where speed - threshold * free flow changes sign.
+        const cuts = [a.meters,b.meters];
+        for (const [limit] of bands) {
+          const left = a.speed-limit*a.baseline, right = b.speed-limit*b.baseline;
+          if (left*right < 0) cuts.push(a.meters+(b.meters-a.meters)*left/(left-right));
+        }
+        cuts.sort((x,y)=>x-y);
+        for (let j=1;j<cuts.length;j++) add(a,b,cuts[j-1],cuts[j]);
       });
     }
     return result;
@@ -62,17 +91,50 @@
       return {x:point.x-pixels*dy/length,y:point.y+pixels*dx/length};
     });
   }
-  function distance(points,q) {
-    let best = Infinity;
+  // Project each continuous run once so both sides of every color boundary
+  // use exactly the same screen coordinate, including on a bend.
+  function projectLines(map,lines,shift) {
+    const result = [];
+    for (let i=0;i<lines.length;) {
+      const path = [...lines[i].path];
+      let j = i+1;
+      while (j<lines.length && lines[j].dir===lines[i].dir && lines[j].start===lines[j-1].stop) {
+        path.push(...lines[j].path.slice(1));
+        j++;
+      }
+      const xy = offset(projectPath(map,path),shift);
+      let start = 0;
+      for (;i<j;i++) {
+        const p = lines[i];
+        result.push({...p,xy:xy.slice(start,start+p.path.length)});
+        start += p.path.length-1;
+      }
+    }
+    return result;
+  }
+  function nearest(points,q) {
+    let best = {d:Infinity};
     for (let i=1; i<points.length; i++) {
       const a = points[i-1], b = points[i], dx = b.x-a.x, dy = b.y-a.y;
       const t = Math.min(1,Math.max(0,((q.x-a.x)*dx+(q.y-a.y)*dy)/(dx*dx+dy*dy || 1)));
-      best = Math.min(best,Math.hypot(q.x-a.x-t*dx,q.y-a.y-t*dy));
+      const d = Math.hypot(q.x-a.x-t*dx,q.y-a.y-t*dy);
+      if (d < best.d) best = {d,i,t};
     }
     return best;
   }
+  function inspectLine(p,q) {
+    const {d,i,t} = nearest(p.xy,q);
+    const m = p.meters[i-1]+t*(p.meters[i]-p.meters[i-1]);
+    const value = interpolate(p.a,p.b,m);
+    const source = value.id ? "Station "+value.id+" · "+value.observed+"% observed"+
+      (value.observed < 100 ? " (partly estimated)" : "") :
+      "Estimated between stations "+p.a.id+" and "+p.b.id+
+      " · "+p.a.observed+"% and "+p.b.observed+"% observed";
+    return {dir:p.dir,d,source,speed:value.speed.toFixed(1),baseline:value.baseline.toFixed(1),
+      label:band(value).label};
+  }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = {classify,segments,layerEvents,projectPath,offset,distance};
+    module.exports = {classify,segments,layerEvents,projectPath,offset,nearest,inspectLine,projectLines};
     return;
   }
   const panel = document.getElementById("map-control-panel");
@@ -96,7 +158,7 @@
       <button class="gps-dialog-button">View SR-4</button>
       <div class="traffic-key">${bands.map(([,color,label]) =>
         '<span><i style="background:'+color+'"></i>'+label+'</span>').join("")}</div>
-      <p>Antioch to Concord · Gaps indicate insufficient data. Tap a line to inspect both directions where available.</p>
+      <p>Antioch to Concord · Speeds between detectors are estimated up to three miles apart. Tap a line to inspect both directions where available.</p>
     </section>
     <div class="traffic-details" hidden></div>
     <footer><a href="https://pems.dot.ca.gov/" target="_blank" rel="noopener noreferrer">Caltrans PeMS</a>
@@ -121,7 +183,7 @@
   function inspect(event) {
     if (dialog.open || !active()) return;
     const q = map.mouseEventToLayerPoint(event);
-    const near = drawn.map(p=>({...p,d:distance(p.xy,q)})).filter(p=>p.d<=22).sort((a,b)=>a.d-b.d);
+    const near = drawn.map(p=>inspectLine(p,q)).filter(p=>p.d<=22).sort((a,b)=>a.d-b.d);
     if (!near.length) return;
     const seen = new Set();
     details.replaceChildren();
@@ -131,8 +193,7 @@
       const article = document.createElement("article");
       const title = document.createElement("strong"), value = document.createElement("p");
       title.textContent = (p.dir === "E" ? "Eastbound" : "Westbound")+" · "+p.speed+" mph · "+p.label;
-      value.textContent = "Estimated free flow "+p.baseline+" mph · "+p.observed+"% observed"+
-        (p.observed < 100 ? " (partly estimated)" : "")+" · Station "+p.id;
+      value.textContent = p.source+" · Estimated free flow "+p.baseline+" mph";
       article.append(title,value);
       details.append(article);
     }
@@ -147,9 +208,9 @@
     const bounds = map.getBounds().pad(.3);
     const shift = Math.min(4,Math.max(0,16-map.getZoom()));
     drawn = [];
-    for (const p of lines) {
+    for (const p of projectLines(map,lines,shift)) {
       if (!bounds.intersects(L.latLngBounds(p.path))) continue;
-      const xy = offset(projectPath(map,p.path),shift);
+      const xy = p.xy;
       const path = L.SVG.create("path");
       path.setAttribute("d","M"+xy.map(v=>v.x+","+v.y).join("L"));
       path.setAttribute("stroke",p.color);
@@ -157,7 +218,7 @@
       hit.setAttribute("class","traffic-hit");
       hit.onclick = path.onclick = inspect;
       fragment.append(path,hit);
-      drawn.push({...p,xy});
+      drawn.push(p);
     }
     svg.replaceChildren(fragment);
   }

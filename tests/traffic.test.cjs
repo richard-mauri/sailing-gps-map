@@ -1,19 +1,27 @@
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
-const {segments,classify,offset,distance} = require("../assets/js/traffic.js");
+const {segments,classify,offset,nearest,projectLines,inspectLine} = require("../assets/js/traffic.js");
 const {roads} = require("../assets/js/traffic-roads.json");
 const archive = require("../assets/js/traffic-archive.json");
+const mapStub = {getPixelOrigin:()=>({x:0,y:0}),
+  project:([lat,lon])=>({subtract:()=>({x:lon*87832,y:-lat*111000})})};
 
-test("SR-4 mainlines run in opposite directions and each reading follows its own road", () => {
+test("all eight former gaps close, including around Railroad Avenue in Pittsburg", () => {
   const result = segments(roads,archive.stations);
+  const projected = projectLines(mapStub,result,4);
   for (const dir of ["E","W"]) {
-    const side = result.filter(p=>p.dir===dir);
-    assert.equal(side.length,dir==="E"?20:19);
+    const side = projected.filter(p=>p.dir===dir);
+    const ids = new Set(side.flatMap(p=>[p.a.id,p.b.id]));
+    assert.equal(ids.size,dir==="E"?20:19);
     assert.ok(side.some(s=>s.path.length>4));
     side.forEach((s,i) => {
-      assert.ok(s.start < s.meters && s.stop > s.meters);
-      assert.ok(!i || s.start >= side[i-1].stop);
+      assert.equal(s.a.dir,dir);
+      assert.equal(s.b.dir,dir);
       assert.equal(s.path[0][1]<s.path.at(-1)[1],dir==="E");
+      if (i) {
+        assert.equal(side[i-1].stop,s.start);
+        assert.deepEqual(side[i-1].xy.at(-1),s.xy[0]);
+      }
     });
   }
   assert.ok(result.some(s=>s.label==="Heavy"));
@@ -28,19 +36,44 @@ test("bands respect threshold boundaries, measured zero and missing quality",()=
     assert.equal(classify({...sample,...fields}),null);
 });
 
-test("large gaps remain bare and nearby segments meet without overlap",()=>{
-  const site = {dir:"E",speed:30,observed:100,baseline:65};
-  const [a,b,c] = segments(roads,[4000,1000,2000].map(meters=>({...site,meters})));
-  assert.equal(a.stop,b.start);
-  assert.ok(c.start-b.stop>1100);
+const site = {dir:"E",speed:30,observed:100,baseline:65};
+test("three miles is inclusive, larger gaps stay open even with unreliable readings",()=>{
+  const limit = 3*1609.344;
+  const at = meters=>({...site,meters});
+  const side = gap=>segments(roads,[at(gap),at(0),{...at(2000),observed:0},{...at(0),observed:55}]);
+  assert.equal(side(limit)[0].stop,limit);
+  const [a,b] = side(limit+.01);
+  assert.ok(b.start-a.stop > 4000);
+  assert.equal(a.stop,402.336);
+  assert.equal(a.a.observed,100);
+});
+
+test("changing baselines split the line exactly at speed-ratio crossings",()=>{
+  const pair=[{...site,meters:1000,speed:0,baseline:50},{...site,meters:4000,speed:75,baseline:75}];
+  const spans=segments(roads,pair).filter(p=>p.a!==p.b);
+  assert.deepEqual(spans.map(p=>p.label),["Severe","Heavy","Slow","Moderate","Free flowing"]);
+  spans.slice(0,-1).forEach((p,i)=>{
+    const t=(p.stop-1000)/3000;
+    assert.ok(Math.abs(75*t/(50+25*t)-(i+1)*.2)<1e-10);
+  });
+});
+
+test("taps use road distance along bends and identify estimated speeds and their sources",()=>{
+  const a={...site,id:"A",meters:1000,speed:55},b={...site,id:"B",meters:4000,speed:70};
+  const line={a,b,dir:"E",meters:[1000,2000,4000],xy:[{x:0,y:0},{x:10,y:0},{x:10,y:20}]};
+  const tap=inspectLine(line,{x:10,y:5});
+  assert.equal(tap.speed,"62.5");
+  assert.match(tap.source,/Estimated between stations A and B/);
+  assert.match(inspectLine(line,{x:0,y:0}).source,/Station A/);
+  assert.equal(tap.label,"Free flowing");
 });
 
 test("display offsets separate opposite traffic and identify the nearest stroke",()=>{
   const points = [{x:0,y:0},{x:20,y:0}];
   const east = offset(points,4), west = offset(points.reverse(),4);
-  assert.equal(distance(east,{x:5,y:4}),0);
-  assert.equal(distance(west,{x:5,y:4}),8);
-  assert.equal(distance(east,{x:23,y:8}),5);
+  assert.equal(nearest(east,{x:5,y:4}).d,0);
+  assert.equal(nearest(west,{x:5,y:4}).d,8);
+  assert.equal(nearest(east,{x:23,y:8}).d,5);
 });
 test("clear lines and tap targets at zoom start, redraw once after settling, preserve pans", () => {
   const {layerEvents} = require("../assets/js/traffic.js");
