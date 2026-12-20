@@ -38,3 +38,29 @@ test('select only mainline stations in the pilot and measure internal gaps', () 
   assert.equal(gap([{pm:3}]),null);
   assert.equal(gap([{pm:8},{pm:1},{pm:3}]),5);
 });
+
+import { gzipSync } from 'node:zlib';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { survey } from './survey.mjs';
+
+test('join a complete paired day and reject truncated archives', async t => {
+  const dir = mkdtempSync(join(tmpdir(),'traffic-test-'));
+  t.after(() => rmSync(dir,{recursive:true,force:true}));
+  const out = join(dir,'points.geojson');
+  writeFileSync(join(dir,'vds_config.xml'),'<pems>'+['4','10'].map(d =>
+    '<district id="'+d+'"><vds id="'+d+'" type="ML" freeway_id="4" freeway_dir="W" abs_pm="20" latitude="38" longitude="-122"/></district>').join('')+'</pems>');
+  for (const d of ['4','10']) {
+    const rows = Array.from({length:288},(_,i) => {
+      const time = new Date(i*300000).toISOString().slice(11,19);
+      return fixture.with(0,'12/17/2026 '+time).with(1,d).with(2,d).join(',');
+    });
+    writeFileSync(join(dir,'d'+d.padStart(2,'0')+'_text_station_5min_2026_12_17.txt.gz'),
+      gzipSync(rows.join('\n')));
+  }
+  await survey(dir,out);
+  assert.deepEqual(JSON.parse(readFileSync(out)).features.map(f => f.properties.fullPercent),[100,100]);
+  writeFileSync(join(dir,'d04_text_station_5min_2026_12_17.txt.gz'),gzipSync(fixture.join(',')));
+  await assert.rejects(survey(dir,out+'2'),/complete non-DST day/);
+});

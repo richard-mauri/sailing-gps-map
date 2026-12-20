@@ -36,6 +36,9 @@ jobs:
       - name: Test isolated POI preview harness
         run: go test -race tools/poi-preview/main.go tools/poi-preview/main_test.go
 
+      - name: Test traffic survey with synthetic data
+        run: node --test tools/traffic-survey/survey.test.mjs
+
       - name: Check application JavaScript syntax
         run: |
           node --check assets/js/navigation-library.js
