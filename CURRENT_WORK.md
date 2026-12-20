@@ -2,9 +2,9 @@
 
 ## Traffic overlay · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
 
-**Phase 4 implementation checkpoint · live activation pending.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.20.26.6 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays a fixed **December 19, 2026, 5 PM Pacific sample** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
+**Phase 5 feed investigation complete · live activation pending.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.20.26.6 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays a fixed **December 19, 2026, 5 PM Pacific sample** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
 
-The disabled SR-4 Worker and browser integration passed 44 local survey, traffic and Street Map tests with controlled inputs. The D4 latest file parsed structurally (13:25 Pacific, 3,905 rows). Both daily archives still returned 404. Resume with the comparison below. See the PR for CI. Worker deployment, live configuration and promotion remain separate owner decisions. Keep the issue and PR open.
+The disabled SR-4 Worker and browser integration passed 44 local survey, traffic and Street Map tests with controlled inputs. The D4 latest file parsed structurally (13:25 Pacific, 3,905 rows). Both daily archives still returned 404. Retry the Phase 4 comparison when both archives are available. The next independent step is a controlled closure rendering test, subject to NEXT. See the PR for CI. Worker deployment, live configuration and promotion remain separate owner decisions. Keep the issue and PR open.
 
 ### Phase 3 checkpoint
 
@@ -31,9 +31,11 @@ The disabled SR-4 Worker and browser integration passed 44 local survey, traffic
 
 ### Phase 5 — Incidents and closures
 
-Evaluate Caltrans, CHP and 511 for direction, affected extent, publication time, clearance, access and rate limits. Show accident and construction markers. **A confirmed closure overrides speed colors** on the affected direction and stretch. Use a distinctive closure line and symbol. Never interpolate through a closure. On clearance, restore colors only from fresh, reliable observations.
+The [incident survey](tools/traffic-survey/README.md) recommends Caltrans LCS for directional closure extents and construction. CHP supplied corroborating text with no usable coordinates for this alert. Bay Area 511 needs a token and further evaluation for crash markers. The development utility and tests run outside the browser. All 47 local tests in the traffic, survey and Street Map suites passed. No runtime or build change.
 
-**Regression case — December 20, 2026.** At 1:33 PM Pacific, [Caltrans Highway 4 conditions](https://roads.dot.ca.gov/?roadnumber=4) reported westbound SR-4 closed at Railroad Avenue in Pittsburg after a collision. The previous day's sample showed free-flowing traffic there. Reproduce this with a fixture and verify the westbound closure wins even when speeds look normal. Leave eastbound traffic independent. The linked page updates continuously.
+Next, test the closure line and symbol with controlled data separately from live activation. Handle unknown or missing status without assuming clearance. Verify actual clearance transitions, freshness and conflicting reports before live use. Keep accident and construction markers separate from confirmed road closures. **A confirmed closure overrides speed colors** on the affected direction and stretch. Use a distinctive closure line and symbol. Never interpolate through a closure. On clearance, restore colors only from fresh, reliable observations.
+
+**Regression case — December 20, 2026.** At 1:33 PM Pacific, [Caltrans Highway 4 conditions](https://roads.dot.ca.gov/?roadnumber=4) reported westbound SR-4 closed at Railroad Avenue in Pittsburg after a collision. The previous day's sample showed free-flowing traffic there. The 13:43 D4 report placed the closure from Loveridge Road to Railroad Avenue. The offline regression blocks green speed estimates and caps over 2,052 m westbound and preserves all eastbound ranges. The linked page updates continuously.
 
 ### Phase 6 — Expand coverage
 

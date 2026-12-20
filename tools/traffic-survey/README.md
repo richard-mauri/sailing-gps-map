@@ -50,3 +50,27 @@ Run `node tools/traffic-survey/verify.mjs` for the December 20 comparison. It us
 Exit 0 requires matches for all five candidate columns at all six timestamps with complete pilot station coverage. Exit 2 means a daily file returned HTTP 404 and no comparison failed. Exit 1 indicates an error or mismatch, including when the other district is pending. Review differing columns for corrections, station changes or schema changes. Matching samples alone do not confirm future feed stability, distribution terms or the timestamp convention. This check does not activate live traffic.
 
 To replay locally, use `node tools/traffic-survey/survey.mjs INPUT_DIR NEW_OUTPUT.geojson`. Preserve file modification times with curl -R, use the filenames from collect.sh, and include reference.json for historical comparisons. The output .geojson.json sidecar contains new and prior fingerprints. Keep raw downloads outside the repository.
+
+## Phase 5 incident survey · December 20, 2026
+
+Use [Caltrans LCS](https://cwwp2.dot.ca.gov/lane-closure.html) first for mapped closures and construction. The free district feeds update every five minutes and include planned work. The test request used no key. No separate request quota was verified. Cache centrally at the publication cadence if approved.
+
+The [D4 JSON](https://cwwp2.dot.ca.gov/data/d4/lcs/lcsStatusD04.json) snapshot modified at 13:48:17 Pacific had 416 entries. Of four SR-4 records, three were unstarted eastbound work (one lane and two ramps). The fourth, T4TA log 1, recorded at 13:43:01, reported a full westbound mainline closure for a CHP investigation from Loveridge Road to Railroad Avenue in Pittsburg. The start flag was timestamped 08:49:44 with no end or cancellation and an indefinite end. [Highway conditions](https://roads.dot.ca.gov/?roadnumber=4) at 13:42 also reported a westbound collision closure at Railroad. These links change over time.
+
+The incident endpoints projected to 12,221 and 14,273 m along the westbound OSM path, with errors of 0.28 and 3.94 m. The eastbound path was also within 39 m. Require explicit direction. Read [status fields](https://cwwp2.dot.ca.gov/documentation/lcs/lcs-field-description.htm) 1097 (started), 1098 (ended) and 1022 (cancelled). A planned time, ramp closure or partial lane restriction alone cannot establish a full mainline closure. The development tool flags records aged 15 minutes or more for review. This trial threshold needs operational validation. An absent report, an empty feed or a missed refresh cannot establish clearance.
+
+| Additional source | Evidence and limits | Recommendation |
+|---|---|---|
+| [CHP incidents](https://media.chp.ca.gov/) and [XML](https://media.chp.ca.gov/sa_xml/sa.xml) | Public XML fetched without a key, modified 13:48:41 Pacific. Some logs have coordinates, but the 07:14 westbound Loveridge alert was free text in a media log with 0:0 coordinates. The page refreshes every minute. XML quota, reuse conditions, completeness and clearance semantics remain unverified. | Use for corroboration. Avoid drawing an extent from text or a single point. |
+| [Bay Area 511](https://511.org/open-data/traffic) and [specification](https://511.org/media/6444/show) | Active and planned events, closure geometry, direction and update fields. WZDx can map both directions to undefined. Requires token, default 60 calls per hour. One region-wide request every five minutes costs 12 per hour before pagination and retries. No authenticated request or clearance transition tested. | Evaluate next for crash markers. Keep credentials on the server and enforce a shared quota across edge locations. |
+
+Run the offline fixture and optional public snapshot check from the project root. Snapshot results vary. The tool prints SR-4 classifications and distances only. It never writes to the app.
+
+```bash
+node --test tools/traffic-survey/closures.test.mjs
+curl --fail --silent --show-error --max-time 30 \
+  https://cwwp2.dot.ca.gov/data/d4/lcs/lcsStatusD04.json |
+  node tools/traffic-survey/closures.mjs
+```
+
+The regression uses synthetic free-flow speeds. Partition by direction and closure boundaries before interpolation and clip outer caps at each boundary. Production work still needs a confirmed-clearance policy, feed health and age indicators, handling of ambiguous or conflicting reports, and a separate closure symbol and line. Require fresh reliable speeds following clearance. Never present the archived sample as current.

@@ -6,6 +6,8 @@ import {createGunzip} from 'node:zlib';
 import {createInterface} from 'node:readline';
 import {archiveRow,classify} from './survey.mjs';
 
+import {locate} from './locate.mjs';
+
 const [file,out,...extracts] = process.argv.slice(2);
 const sites = JSON.parse(readFileSync(new URL('pilot.geojson',import.meta.url))).features
   .filter(f=>f.properties.route === '4' && f.properties.district === '4')
@@ -44,22 +46,6 @@ for (const first of [...byStart.keys()].filter(id=>!ends.has(id))) {
 }
 if (byStart.size || !roads.E || !roads.W) throw Error('Incomplete mainlines');
 
-// Local equirectangular metric at 38 N. Return the nearest point on a segment.
-function delta(a,b) { return [(b[0]-a[0])*87832,(b[1]-a[1])*111000]; }
-function locate(point,road) {
-  let best = {error:Infinity}, meters = 0;
-  for (let i=1; i<road.length; ++i) {
-    const [x,y] = delta(road[i-1],road[i]);
-    const [u,v] = delta(road[i-1],point);
-    const len = Math.hypot(x,y);
-    if (!len) continue;
-    const f = Math.max(0,Math.min(1,(u*x+v*y)/(len*len)));
-    const error = Math.hypot(u-f*x,v-f*y);
-    if (error < best.error) best = {error,meters:meters+f*len,index:i-1+f};
-    meters += len;
-  }
-  return best;
-}
 const byID = new Map(sites.map(s=>[s.id,s]));
 const stamp = '12/19/2026 17:00:00';
 await pipeline(createReadStream(file),createGunzip(),async function(input) {
