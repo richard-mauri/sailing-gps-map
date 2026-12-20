@@ -64,7 +64,7 @@ The incident endpoints projected to 12,221 and 14,273 m along the westbound OSM 
 | [CHP incidents](https://media.chp.ca.gov/) and [XML](https://media.chp.ca.gov/sa_xml/sa.xml) | Public XML fetched without a key, modified 13:48:41 Pacific. Some logs have coordinates, but the 07:14 westbound Loveridge alert was free text in a media log with 0:0 coordinates. The page refreshes every minute. XML quota, reuse conditions, completeness and clearance semantics remain unverified. | Use for corroboration. Avoid drawing an extent from text or a single point. |
 | [Bay Area 511](https://511.org/open-data/traffic) and [specification](https://511.org/media/6444/show) | Active and planned events, closure geometry, direction and update fields. WZDx can map both directions to undefined. Requires token, default 60 calls per hour. One region-wide request every five minutes costs 12 per hour before pagination and retries. No authenticated request or clearance transition tested. | Evaluate next for crash markers. Keep credentials on the server and enforce a shared quota across edge locations. |
 
-Run the offline fixture and optional public snapshot check from the project root. Snapshot results vary. The tool prints SR-4 classifications and distances only. It never writes to the app.
+Run the offline fixture and optional public snapshot check from the project root. Snapshot results vary. The default command prints SR-4 classifications, times and distances. It never writes to the app.
 
 ```bash
 node --test tools/traffic-survey/closures.test.mjs
@@ -73,4 +73,18 @@ curl --fail --silent --show-error --max-time 30 \
   node tools/traffic-survey/closures.mjs
 ```
 
-The regression uses synthetic free-flow speeds. The offline followClosure helper compares one confirmed event with the next surveyed snapshot. Match the event index, direction and endpoints. Require a fresh ended report with a 1098 timestamp after the previous confirmation and no later than publication. Missing, cancelled, ambiguous or stale evidence keeps the speed barrier with unknown status. This conservative test policy still needs verification against a real transition. The single-snapshot command does not track state. Partition by direction and closure boundaries before interpolation and clip outer caps at each boundary. The historical preview draws a separate closure symbol and line. Production work still needs a confirmed-clearance policy, feed health and age indicators, and handling of ambiguous or conflicting reports. Require fresh reliable speeds following clearance. Never present the archived sample as current.
+### Check for an explicit end
+
+The [normalized reference](closure-reference.json) captures T4TA as reported at 13:43:01 Pacific on December 20, 2026. The 14:48:02 report matched the same westbound closure with the same 08:49:44 start. Among 416 D4 records, 25 had a 1098 end timestamp between their confirmed start and publication, including older events. An end field exists in practice. We have yet to observe an end for this particular closure.
+
+From the project root, compare a later publication without saving raw feeds.
+
+```bash
+curl --fail --silent --show-error --max-time 30 \
+  https://cwwp2.dot.ca.gov/data/d4/lcs/lcsStatusD04.json |
+  node tools/traffic-survey/closures.mjs --compare
+```
+
+Output times are UTC. Exit 0 reports either closed or ended for this event only. Check the state and publication time. An unchanged timestamp is a repeat. Exit 2 means unknown, including missing, stale or conflicting evidence. Invalid input or a failed read exits 1. An ended event cannot establish that every lane is open or supply fresh speeds. No browser, Worker or scheduled process runs this check.
+
+The regression uses synthetic free-flow speeds. The offline followClosure helper compares one confirmed event with the next surveyed snapshot. Match the event index, confirmed start, direction and endpoint names. For an end, also match the full mainline classification and projected distances. Require a fresh ended report with a 1098 timestamp after the previous confirmation and no later than publication. Missing, cancelled, ambiguous or stale evidence keeps the speed barrier with unknown status. This conservative test policy still needs verification against a real transition. The single-snapshot command does not track state. Partition by direction and closure boundaries before interpolation and clip outer caps at each boundary. The historical preview draws a separate closure symbol and line. Production work still needs a confirmed-clearance policy, feed health and age indicators, and handling of ambiguous or conflicting reports. Require fresh reliable speeds following clearance. Never present the archived sample as current.

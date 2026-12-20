@@ -8,7 +8,7 @@ The [development-only traffic survey](tools/traffic-survey/README.md) uses Node 
 
 ### Phase 5 incident survey
 
-Run `node --test tools/traffic-survey/closures.test.mjs`. The [survey guide](tools/traffic-survey/README.md) describes the optional D4 query, comparison with CHP and 511 and limits of the offline closure test. Five offline tests cover direction, geometry, data quality and synthetic status transitions. A real end report remains unverified. The diagnostic uses the same segment projection as snapshot generation and shares the browser’s speed segmentation. Its network request is manual. Only the historical fixture is included in the preview.
+Run `node --test tools/traffic-survey/closures.test.mjs`. The [survey guide](tools/traffic-survey/README.md) describes the optional D4 query, comparison with CHP and 511 and limits of the offline closure test. Seven tests cover direction, geometry, data quality, the saved SR-4 reference and synthetic status transitions. Follow the [repeatable comparison](tools/traffic-survey/README.md#check-for-an-explicit-end) to test a fresh D4 publication. Other D4 records include 1098 end times. A real T4TA end report remains unverified. The diagnostic uses the same segment projection as snapshot generation and shares the browser’s speed segmentation. Its network request is manual. Only the historical fixture is included in the preview.
 
 ### Phase 4 validation
 

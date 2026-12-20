@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {survey,speedRanges,followClosure} from './closures.mjs';
+import {survey,speedRanges,followClosure,compareSnapshot} from './closures.mjs';
 
 // Minimal reconstruction of the D4 report. All speeds are synthetic.
 const asOf = Date.parse('2026-12-20T13:48:17-08:00');
@@ -12,7 +12,7 @@ function fixture() {
     end:{endDistrict:'4',endRoute:'SR-4',endLocationName:'Railroad Ave',
       endLongitude:'-121.889449',endLatitude:'38.017150'}
   },closure:{facility:'Mainline',typeOfClosure:'Full',typeOfWork:'CHP Investigation',
-    lanesClosed:'All',code1097:{isCode1097:'true'},code1098:{isCode1098:'false'},
+    lanesClosed:'All',code1097:{isCode1097:'true',code1097Timestamp:{code1097Epoch:'1797785384'}},code1098:{isCode1098:'false'},
     code1022:{isCode1022:'false'}}};
 }
 const read = (lcs,time=asOf)=>survey({data:[{lcs}]},time);
@@ -40,7 +40,7 @@ test('planned, partial, ramp, cancelled and ended closures do not close a mainli
   for (const [change,state] of [
     [{code1097:{isCode1097:'false'}},'unconfirmed'],[{facility:'Off Ramp'},'advisory'],
     [{typeOfClosure:'Lane'},'advisory'],[{code1022:{isCode1022:'true'}},'cancelled'],
-    [{code1098:{isCode1098:'true'}},'ended']]) {
+    [{code1098:{isCode1098:'true',code1098Timestamp:{code1098Epoch:'1797802800'}}},'ended']]) {
     const r=fixture();
     Object.assign(r.closure,change);
     const events=read(r);
@@ -100,4 +100,37 @@ test('explicit matching end releases only its own barrier and supplies no speed 
   assert.deepEqual(speedRanges(stations.map(s=>({...s,observed:0})),[]),[]);
   const other={...prior,index:'other'};
   assert.deepEqual(speedRanges(stations,[other]),speedRanges(stations,[prior]));
+});
+
+test('comparison verifies start identity, mainline class, extent and end time',()=>{
+  const feed=lcs=>({data:[{lcs}]});
+  assert.equal(compareSnapshot(prior,feed(update()),later).ended,endedAt);
+  for (const change of [
+    r=>r.closure.code1097.code1097Timestamp.code1097Epoch='1797785385',
+    r=>r.closure.code1097.isCode1097='false',
+    r=>r.closure.facility='Off Ramp',
+    r=>r.location.end.endLongitude='-121.889400',
+    r=>r.recordTimestamp.recordEpoch='1.797803e9',
+    r=>r.closure.code1098.code1098Timestamp.code1098Epoch='1797803377.5'
+  ]) {
+    const r=update();
+    change(r);
+    const comparison=compareSnapshot(prior,feed(r),later);
+    assert.equal(comparison.state,'unknown');
+    assert.equal(comparison.ended,null);
+  }
+});
+
+test('saved D4 reference matches historical road projection and excludes other reports',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const saved=JSON.parse(readFileSync(new URL('closure-reference.json',import.meta.url)));
+  const r=fixture();
+  r.index=saved.index;
+  r.recordTimestamp.recordEpoch=String(saved.reported/1000);
+  const feed={data:[{lcs:r}]};
+  assert.equal(compareSnapshot(saved,feed,saved.reported).state,'closed');
+  const [record]=survey(feed,saved.reported);
+  assert.ok(Math.abs(record.start-saved.start)<0.001 && Math.abs(record.stop-saved.stop)<0.001);
+  r.index='different';
+  assert.equal(compareSnapshot(saved,feed,saved.reported).state,'unknown');
 });
