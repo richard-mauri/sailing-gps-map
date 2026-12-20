@@ -1,10 +1,52 @@
 # CURRENT_WORK — Sailing GPS Map
 
-## SR-4 traffic lines · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76)
+## Traffic overlay · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
 
-[Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77) targets gh-pages a485bd8 from feature/issue-76. Phase 3 interpolation candidate v2.8.0 Build 12.20.26.5. Owner verified the survey and accepted zoom clearing. Replaced points and archive choices with directional lines and Show Traffic. Removed the persistent source banner. Info → Maps retains source errors and retry. View SR-4 explicitly pauses follow and frames the sample. No Worker, credential, GPS acquisition, route calculation or storage changes.
+**Resume with Phase 4 on SR-4.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.20.26.5 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays a fixed **December 19, 2026, 5 PM Pacific sample** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
 
-Overpass queries failed. Bounded OSM XML extracts yielded two connected mainlines. Both generated files reproduced byte for byte. Initial hosted Chrome inspection confirmed directional details and exposed small kinks at rounded vertices. Preserve fractional projected pixels through SVG rendering. Owner reported gaps near Railroad Avenue. The old one-mile cutoff left eight breaks. Estimate speeds along each directional mainline up to three miles, preserving the quarter-mile cap at uncovered edges. The sample now has two continuous runs. Verify estimate labels and threshold transitions on Safari. 256 local Node tests passed on the interpolation build. See PR for CI and hosted evidence. Owner Safari checks remain per DEVELOPMENT.md. The fixed December 19 17:00 sample only demonstrates the geometry. December 20 verification checkpoint: six survey tests passed locally including synthetic matches, pending, duplicate, missing and changed-field cases. The 11:40 PT rolling files contained all 371 pilot IDs. Both December 20 archive URLs returned 404. Requests with the production Origin received no Access-Control-Allow-Origin. A browser-only cross-origin fetch would fail. No live service has been enabled. Run `node tools/traffic-survey/verify.mjs` when the daily files appear. Require all 30 matches and review timestamp semantics, transport, caching and freshness before live use. Tooling and docs only since Build 12.20.26.5. No merge or direct deployment authorized.
+Phases 4–6 below are the proposed sequence. Await owner NEXT for Phase 4 implementation. Worker deployment, live configuration and promotion remain separate owner decisions. Keep the issue and PR open.
+
+### Phase 3 checkpoint
+
+- The owner reproduced the detector survey on Mac and accepted the zoom behavior. Show Traffic preserves the viewport. View SR-4 frames the corridor and pauses GPS follow. Tile status and retry are under Info → Maps. The persistent banner, point display and historical selector are gone.
+- Overpass queries failed. Bounded OpenStreetMap XML extracts produced two connected directional paths. Both generated files reproduced byte for byte. Preserve fractional pixel coordinates, clear lines and tap targets at zoom start, and redraw once when movement ends.
+- The former one-mile cutoff left eight gaps, including near Railroad Avenue. Interpolate speed and free-flow baseline along each direction between qualifying detectors up to three miles apart. Keep the quarter-mile cap at uncovered edges. Label interpolated readings as estimates.
+- The interpolation build passed 256 local Node tests. Hosted Chrome verified both directions and tap estimates near Pittsburg Center. See the PR for CI evidence and [DEVELOPMENT.md](DEVELOPMENT.md) for outstanding Mac and iPhone Safari checks, including zoom, GPS recording, route coexistence and offline map switching.
+
+### Phase 4 — Live SR-4 speeds
+
+1. **Verify the rolling feed.** On December 20 the 11:40 AM Pacific snapshots contained all 371 pilot station IDs. Both matching daily archives returned HTTP 404 at the last check. The live files have 11 columns and the documented archives have 52. Run the comparison from the project checkout when the daily files appear.
+
+   ```bash
+   cd ~/projects/sailing-gps-map
+   node --test tools/traffic-survey/survey.test.mjs
+   node tools/traffic-survey/verify.mjs
+   ```
+
+   Six survey tests passed. The last verification returned exit 2 (pending). Exit 1 means an error or mismatch. Exit 0 requires all five fields to match at three timestamps in both districts, 30 comparisons total. Confirm interval timing, time zone, quality flags, attribution and caching terms before enabling live display.
+
+2. **Develop and test the Cloudflare Worker with controlled fixtures while validation is pending.** Caltrans omitted the CORS header needed for direct browser reads. Fetch only the approved public feeds, normalize station readings and observation times, and share a five-minute cache across clients. Keep GPS Map static. No Go backend or additional Mac service is needed. Keep private navigation data, credentials and GPS coordinates out of traffic requests.
+3. **Refresh only while traffic is enabled on Street Map.** Fetch on activation and every five minutes. Cancel outstanding requests on disable or map switch and ignore late responses. Show observation age in traffic details. Use measurement time to expire colors even when refresh fails. Test outages, malformed data, stale cache, reconnect and recovery. Preserve the directional lines, interpolation limits and zoom behavior.
+4. **Cut over after verification and approval.** Remove the historical sample from the running application. Show unavailable status and clear unsupported or unreliable readings. Never substitute sample speeds for missing live data. Verify the Worker and browser together before describing the overlay as live. Leave routing and ETA unchanged.
+
+### Phase 5 — Incidents and closures
+
+Evaluate Caltrans, CHP and 511 for direction, affected extent, publication time, clearance, access and rate limits. Show accident and construction markers. **A confirmed closure overrides speed colors** on the affected direction and stretch. Use a distinctive closure line and symbol. Never interpolate through a closure. On clearance, restore colors only from fresh, reliable observations.
+
+**Regression case — December 20, 2026.** At 1:33 PM Pacific, [Caltrans Highway 4 conditions](https://roads.dot.ca.gov/?roadnumber=4) reported westbound SR-4 closed at Railroad Avenue in Pittsburg after a collision. The previous day's sample showed free-flowing traffic there. Reproduce this with a fixture and verify the westbound closure wins even when speeds look normal. Leave eastbound traffic independent. The linked page updates continuously.
+
+### Phase 6 — Expand coverage
+
+After verifying speeds and closure handling on SR-4, generalize geometry generation and detector matching by corridor. Check each direction, ramps, interchanges and unsupported gaps before enabling a corridor.
+
+| Highway | Planned coverage |
+|---|---|
+| SR-4 | Hercules through Antioch to Stockton |
+| SR-24 | Oakland to Walnut Creek |
+| I-680 | Martinez to Dublin |
+| I-580 | Livermore to Tracy |
+| I-205 | Tracy |
+| SR-160 | Only where reliable observations exist. The surveyed Antioch Bridge approaches were fully imputed. |
 
 ## Integrated 2.8.0 baseline
 
