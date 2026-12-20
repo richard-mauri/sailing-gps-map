@@ -82,7 +82,7 @@ export function archiveRow(line) {
   return r;
 }
 
-async function archive(file, district, date, sites, times, snapshots) {
+export async function archive(file, district, date, sites, times, snapshots) {
   const gunzip = createGunzip();
   const lines = createInterface({input:gunzip, crlfDelay:Infinity});
   const done = pipeline(createReadStream(file), gunzip);

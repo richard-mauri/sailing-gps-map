@@ -4,7 +4,7 @@ Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://g
 
 ## Issue #76 — traffic feasibility
 
-The [development-only traffic survey](tools/traffic-survey/README.md) uses Node built-ins. Run `node --test tools/traffic-survey/survey.test.mjs` offline. The separate manual collection requires network access. Raw downloads stay outside the Pages tree. No runtime traffic layer is enabled.
+The [development-only traffic survey](tools/traffic-survey/README.md) uses Node built-ins. Run `node --test tools/traffic-survey/survey.test.mjs` offline. The separate manual collection requires network access. Raw downloads stay outside the Pages tree. The browser uses only the static SR-4 sample. Run `node tools/traffic-survey/verify.mjs` with Node 22+ and curl to compare the six saved rolling captures with the December 20 daily archives. Exit 2 means pending, exit 1 means failure, and exit 0 requires all 30 comparisons to match. See the survey guide for limitations.
 
 ### SR-4 traffic preview
 

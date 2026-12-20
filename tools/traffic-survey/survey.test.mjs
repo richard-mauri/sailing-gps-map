@@ -64,3 +64,37 @@ test('join a complete paired day and reject truncated archives', async t => {
   writeFileSync(join(dir,'d04_text_station_5min_2026_12_17.txt.gz'),gzipSync(fixture.join(',')));
   await assert.rejects(survey(dir,out+'2'),/complete non-DST day/);
 });
+
+import { verify } from './verify.mjs';
+
+test('require both districts, all six captures and every candidate column', async t => {
+  const dir = mkdtempSync(join(tmpdir(),'traffic-reference-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const refs = [], features = [], messages = [];
+  const file = d=>join(dir,d+'.gz');
+  for (const d of ['4','10']) {
+    const id = d+'01';
+    features.push({properties:{id,district:d,route:'4',dir:'W'}});
+    const rows = Array.from({length:288},(_,i)=>{
+      const time = new Date(i*300000).toISOString().slice(11,19);
+      const date = '12/20/2026 '+time;
+      if (['06:20:00','06:30:00','06:40:00'].includes(time)) {
+        const source = rolling(snapshot.replace(stamp,date).replace('42,',id+','));
+        refs.push({d,stamp:date,columns:fingerprints(source.records)});
+      }
+      return fixture.with(0,date).with(1,id).with(2,d).join(',');
+    });
+    writeFileSync(file(d),gzipSync(rows.join('\n')));
+  }
+  const check = (get=file,records=refs)=>verify(get,records,features,s=>messages.push(s));
+  assert.equal(await check(),0);
+  assert.equal(messages.filter(s=>s.includes('PASS')).length,6);
+  assert.equal(await check(()=>null),2);
+  assert.equal(await check(d=>d==='4'?file(d):null),2);
+  await assert.rejects(check(file,refs.slice(1)),/six distinct/);
+  await assert.rejects(check(file,[refs[1],...refs.slice(1)]),/six distinct/);
+  refs[0].columns[4] = 'different';
+  assert.equal(await check(),1);
+  assert.ok(messages.includes('D4 12/20/2026 06:20:00 FAIL · stations 1/1 · differing columns 4'));
+  assert.equal(await check(d=>d==='4'?file(d):null),1);
+});

@@ -45,6 +45,8 @@ node --test tools/traffic-survey/survey.test.mjs
 bash tools/traffic-survey/collect.sh
 ```
 
-For the pending comparison, once **both** December 20 archives appear, run `bash tools/traffic-survey/collect.sh 2026_12_20`. Look for matching rolling columns 2,3,4,10,11 on all six saved references. New captures without matching archive dates remain pending. Preserve the output alongside the reference when investigating failures.
+Run `node tools/traffic-survey/verify.mjs` for the December 20 comparison. It uses curl to fetch just the two daily archives into temporary storage and deletes its copies on exit. It uses the committed pilot.geojson station IDs (334 in D4 and 37 in D10) so later VDS inventory changes or expired rolling URLs cannot change the sample. It checks the three original timestamps in each district against reference.json, using the same archive parser and normalized fingerprints as the survey.
+
+Exit 0 requires matches for all five candidate columns at all six timestamps with complete pilot station coverage. Exit 2 means a daily file returned HTTP 404 and no comparison failed. Exit 1 indicates an error or mismatch, including when the other district is pending. Review differing columns for corrections, station changes or schema changes. Matching samples alone do not confirm future feed stability, distribution terms or the timestamp convention. This check does not activate live traffic.
 
 To replay locally, use `node tools/traffic-survey/survey.mjs INPUT_DIR NEW_OUTPUT.geojson`. Preserve file modification times with curl -R, use the filenames from collect.sh, and include reference.json for historical comparisons. The output .geojson.json sidecar contains new and prior fingerprints. Keep raw downloads outside the repository.
