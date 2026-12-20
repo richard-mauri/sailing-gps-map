@@ -2,9 +2,15 @@
 
 ## Traffic overlay · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
 
-**Phase 5 closure preview ready for device checks · live activation pending.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.20.26.7 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays **December 19, 2026, 5 PM Pacific speeds and a separate December 20 westbound closure fixture** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
+**Phase 5 · Historical preview available. Safari acceptance and live activation remain open.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.20.26.7 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays **December 19, 2026, 5 PM Pacific speeds and a separate December 20 westbound closure fixture** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
 
-The disabled SR-4 Worker and browser integration passed 44 local survey, traffic and Street Map tests with controlled inputs. The D4 latest file parsed structurally (13:25 Pacific, 3,905 rows). Both daily archives still returned 404. Retry the Phase 4 comparison when both archives are available. Next check the sign, line, details and zoom behavior on iPhone and Mac Safari. See the PR for CI. Worker deployment, live configuration and promotion remain separate owner decisions. Keep the issue and PR open.
+### Resume here
+
+- **Verified preview.** [Build commit 6b93d3d](https://github.com/richard-mauri/sailing-gps-map/commit/6b93d3de377c3e76d92d27b8fc6e70f385f72057) passed [CI](https://github.com/richard-mauri/sailing-gps-map/actions/runs/50685468591). Hosted Chrome showed the striped line and no-entry symbol. Selecting it showed westbound all lanes closed and a separate eastbound estimate of 66.2 mph. The symbol cleared during zoom and returned after movement. The subsequent offline checks leave the preview build unchanged. See [PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77) for latest CI.
+- **Device checks pending.** On iPhone and Mac Safari choose Street Map → Traffic → View SR-4. Check the sign near Pittsburg, tap details, the two dates, westbound-only suppression and zoom clearing. Also verify route visibility, GPS recording, map switching, offline reload and removal. The owner’s Mac unit tests passed. No Safari acceptance has been reported for this build.
+- **Speed validation pending.** The D4 rolling file parsed at 13:25 Pacific with 3,905 rows. The December 20 D4 and D10 archives both returned HTTP 404 again on December 20. Retry the comparison below after publication. No rolling field match has been established.
+- **Closure validation pending.** The December 20 14:13 Pacific recheck still classified T4TA as closed. No real clearance was observed. Compare a subsequent D4 report with the prior event and verify how Caltrans publishes a clearance. Treat an absent record as unknown. Test stale and conflicting feeds before connecting closure handling to the Worker.
+- **Approval boundary.** Keep the Worker undeployed, live mode disabled and Issue #76 and PR #77 open. Worker deployment, live configuration and promotion remain separate owner decisions. Defer corridor expansion until the SR-4 checks pass.
 
 ### Phase 3 checkpoint
 
@@ -19,11 +25,11 @@ The disabled SR-4 Worker and browser integration passed 44 local survey, traffic
 
    ```bash
    cd ~/projects/sailing-gps-map
-   node --test tools/traffic-survey/survey.test.mjs
+   node --test tools/traffic-survey/*.test.mjs tests/traffic-live.test.mjs tests/traffic.test.cjs tests/street-map.test.cjs
    node tools/traffic-survey/verify.mjs
    ```
 
-   Six survey tests passed. The last verification returned exit 2 (pending). Exit 1 means an error or mismatch. Exit 0 requires all five fields to match at three timestamps in both districts, 30 comparisons total. Confirm interval timing, time zone, quality flags, attribution and caching terms before enabling live display.
+   All 50 targeted tests passed locally, including five closure tests. The last verification returned exit 2 (pending). Exit 1 means an error or mismatch. Exit 0 requires all five fields to match at three timestamps in both districts, 30 comparisons total. Confirm interval timing, time zone, quality flags, attribution and caching terms before enabling live display.
 
 2. **Worker implemented, undeployed.** See [setup and verification](DEVELOPMENT.md#phase-4-validation). Caltrans omitted the CORS header needed for direct browser reads. Fetch only the approved public feeds, normalize station readings and observation times, and share a five-minute cache across clients. Keep GPS Map static. No Go backend or additional Mac service is needed. Keep private navigation data, credentials and GPS coordinates out of traffic requests.
 3. **Browser integration implemented, disabled.** Refresh only while traffic is enabled on Street Map. Fetch on activation and every five minutes. Cancel outstanding requests on disable or map switch and ignore late responses. Show observation age in traffic details. Use measurement time to expire colors even when refresh fails. Test outages, malformed data, stale cache, reconnect and recovery. Preserve the directional lines, interpolation limits and zoom behavior.
@@ -31,7 +37,7 @@ The disabled SR-4 Worker and browser integration passed 44 local survey, traffic
 
 ### Phase 5 — Incidents and closures
 
-The [incident survey](tools/traffic-survey/README.md) recommends Caltrans LCS for directional closure extents and construction. CHP supplied corroborating text with no usable coordinates for this alert. Bay Area 511 needs a token and further evaluation for crash markers. The owner passed all three offline closure tests on Mac. The browser and diagnostic now share the directional barrier logic. All 48 local checks in the traffic, survey and Street Map suites passed.
+The [incident survey](tools/traffic-survey/README.md) recommends Caltrans LCS for directional closure extents and construction. CHP supplied corroborating text with no usable coordinates for this alert. Bay Area 511 needs a token and further evaluation for crash markers. The owner passed the original three closure tests and twelve survey and Worker checks on Mac. The browser and diagnostic share the directional barrier logic. Two additional offline tests cover closure transitions. The comparison helper is development-only. It retains the speed barrier when a report disappears, expires, conflicts or lacks a credible end time. A matching end supplies no speeds. Fresh observations are still required.
 
 The historical preview shows a red-and-black line with a tappable no-entry sign. The details identify the direction, endpoints, reason and 08:49 Pacific confirmation. The live path never receives this fixture. Handle unknown or missing status without assuming clearance. Verify actual clearance transitions, freshness and conflicting reports before live use. Keep accident and construction markers separate from confirmed road closures. **A confirmed closure overrides speed colors** on the affected direction and stretch. Use a distinctive closure line and symbol. Never interpolate through a closure. On clearance, restore colors only from fresh, reliable observations.
 

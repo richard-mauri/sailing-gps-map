@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {survey,speedRanges} from './closures.mjs';
+import {survey,speedRanges,followClosure} from './closures.mjs';
 
 // Minimal reconstruction of the D4 report. All speeds are synthetic.
 const asOf = Date.parse('2026-12-20T13:48:17-08:00');
@@ -59,4 +59,45 @@ test('ambiguous, stale, malformed and misplaced reports require review',()=>{
     cases.push(read(r));
   }
   for (const events of cases) assert.throws(()=>speedRanges(stations,events),/Review/);
+});
+
+const [prior] = read(fixture());
+const endedAt = asOf+60000;
+const later = asOf+300000;
+function update() {
+  const r = fixture();
+  r.recordTimestamp.recordEpoch = String(later/1000);
+  r.closure.code1098 = {isCode1098:'true',code1098Timestamp:{code1098Epoch:String(endedAt/1000)}};
+  return r;
+}
+
+test('loss, expiry, conflicting reports and cancellation cannot clear a previous closure',()=>{
+  const ended = read(update(),later);
+  const cases = [[],read(fixture(),later+900000),[prior,...ended],read(update(),later+900000)];
+  for (const change of [
+    r=>r.index='different',r=>r.location.travelFlowDirection='East',
+    r=>r.location.end.endLocationName='Other exit',r=>r.closure.code1022.isCode1022='true',
+    r=>delete r.closure.code1098.code1098Timestamp,
+    r=>r.closure.code1098.code1098Timestamp.code1098Epoch=String(later/1000+1),
+    r=>r.closure.code1098.code1098Timestamp.code1098Epoch=String(prior.reported/1000-1)
+  ]) {
+    const r=update();
+    change(r);
+    cases.push(read(r,later));
+  }
+  for (const rows of cases) {
+    const result=followClosure(prior,rows);
+    assert.equal(result.state,'unknown');
+    assert.deepEqual(speedRanges(stations,[result.barrier]),speedRanges(stations,[prior]));
+  }
+});
+
+test('explicit matching end releases only its own barrier and supplies no speed readings',()=>{
+  assert.equal(followClosure(prior,[prior]).state,'closed');
+  const result=followClosure(prior,read(update(),later));
+  assert.deepEqual(result,{state:'ended',ended:endedAt});
+  assert.deepEqual(speedRanges([],[]),[]);
+  assert.deepEqual(speedRanges(stations.map(s=>({...s,observed:0})),[]),[]);
+  const other={...prior,index:'other'};
+  assert.deepEqual(speedRanges(stations,[other]),speedRanges(stations,[prior]));
 });
