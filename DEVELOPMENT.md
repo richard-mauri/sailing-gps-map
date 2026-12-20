@@ -4,7 +4,13 @@ Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://g
 
 ## Issue #76 — traffic feasibility
 
-The [development-only traffic survey](tools/traffic-survey/README.md) uses Node built-ins. Run `node --test tools/traffic-survey/survey.test.mjs` offline. The separate manual collection requires network access. Raw downloads stay outside the Pages tree. The browser uses only the static SR-4 sample. Run `node tools/traffic-survey/verify.mjs` with Node 22+ and curl to compare the six saved rolling captures with the December 20 daily archives. Exit 2 means pending, exit 1 means failure, and exit 0 requires all 30 comparisons to match. See the survey guide for limitations.
+The [development-only traffic survey](tools/traffic-survey/README.md) uses Node built-ins. Run `node --test tools/traffic-survey/survey.test.mjs` offline. The separate manual collection requires network access. Raw downloads stay outside the Pages tree. The preview defaults to the static SR-4 sample. Run `node tools/traffic-survey/verify.mjs` with Node 22+ and curl to compare the six saved rolling captures with the December 20 daily archives. Exit 2 means pending, exit 1 means failure, and exit 0 requires all 30 comparisons to match. See the survey guide for limitations.
+
+### Phase 4 validation
+
+Run `node --test tests/traffic-live.test.mjs tests/traffic.test.cjs tests/street-map.test.cjs tools/traffic-survey/survey.test.mjs` with Node 22.12+ or newer. The tests simulate the Worker, cache and map without calling PeMS. They cover origin and request restrictions, time zones, quality, expiry during outages, recovery, late responses and switching layers. The site index omits historical speeds and quality. Regenerate it by projecting each archive station to id, dir, meters and baseline in order. Expand only after validating additional baselines.
+
+No deployment or live configuration in this phase. First require the archive comparison above, confirmation of rolling semantics, usage terms and owner approval. Then test [the separate module Worker](worker/traffic.mjs) on a same-origin route at /api/traffic/sr4 with TRAFFIC_ENABLED set to the string true. Without that binding it returns 404. Verify the endpoint, timestamps, five-minute cache and failures before changing the source-controlled live constant in traffic.js. Retire sample loading and its precache entry at approved cutover. Test on Mac and iPhone Safari with an outage longer than 15 minutes from interval end, reconnect, zoom, GPS recording and map switching. Confirm no historical fallback, route or ETA changes. To disable the service remove the binding and route. Never restore archived speeds as a substitute for a failed live request.
 
 ### SR-4 traffic preview
 

@@ -133,8 +133,59 @@
     return {dir:p.dir,d,source,speed:value.speed.toFixed(1),baseline:value.baseline.toFixed(1),
       label:band(value).label};
   }
+  // Source-controlled cutover only after archive validation and Worker approval.
+  const live = false;
+  const maxAge = 15*60000;
+  function monitor(roads,show,host=window,now=Date.now) {
+    let current,expiry,interval,latest=0,stopped=false;
+    function expire() {
+      if (latest && now()-latest>=maxAge) show([],null);
+    }
+    async function refresh() {
+      if (stopped) return;
+      expire();
+      current?.abort();
+      const controller = current = new AbortController();
+      const timeout = host.setTimeout(()=>controller.abort(),20000);
+      try {
+        const response = await host.fetch("/api/traffic/sr4",{
+          signal:controller.signal,cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",
+          mode:"same-origin",redirect:"error"
+        });
+        if (!response.ok) throw Error();
+        const {end,stations} = await response.json();
+        if (controller.signal.aborted || controller!==current) return;
+        if (!Number.isSafeInteger(end) || end%300000 || end<latest || end>now() ||
+            now()-end>=maxAge || !Array.isArray(stations)) throw Error();
+        const next = segments(roads,stations);
+        latest = end;
+        host.clearTimeout(expiry);
+        expiry = host.setTimeout(expire,end+maxAge-now());
+        show(next,next.length ? end : null);
+      } catch {
+        if (controller===current && (!latest || now()-latest>=maxAge)) show([],null);
+      } finally {
+        host.clearTimeout(timeout);
+      }
+    }
+    host.addEventListener("online",refresh);
+    host.addEventListener("pageshow",refresh);
+    host.document.addEventListener("visibilitychange",expire);
+    interval = host.setInterval(refresh,300000);
+    refresh();
+    return () => {
+      stopped = true;
+      current?.abort();
+      current = null;
+      host.clearTimeout(expiry);
+      host.clearInterval(interval);
+      host.removeEventListener("online",refresh);
+      host.removeEventListener("pageshow",refresh);
+      host.document.removeEventListener("visibilitychange",expire);
+    };
+  }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = {classify,segments,layerEvents,projectPath,offset,nearest,inspectLine,projectLines};
+    module.exports = {monitor,classify,segments,layerEvents,projectPath,offset,nearest,inspectLine,projectLines};
     return;
   }
   const panel = document.getElementById("map-control-panel");
@@ -172,8 +223,16 @@
   svg.setAttribute("class","traffic-lines leaflet-zoom-hide");
   svg.setAttribute("aria-hidden","true");
   L.DomEvent.disableClickPropagation(svg);
-  let request, lines, stamp, drawn = [];
+  let request, lines, stamp, geometry, stop, drawn = [], zooming = false;
   function describe() {
+    if (live) {
+      const time = new Date(stamp).toLocaleTimeString("en-US",{
+        timeZone:"America/Los_Angeles",hour:"numeric",minute:"2-digit"});
+      status.textContent = !toggle.checked ? "Show Traffic to check SR-4 speeds." :
+        stamp ? "Interval ending "+time+" PT · "+Math.floor((Date.now()-stamp)/60000)+" min ago" :
+        "Traffic unavailable · Retrying automatically";
+      return;
+    }
     const hours = Math.floor((Date.now()-Date.parse(stamp))/3600000);
     const age = hours >= 48 ? Math.floor(hours/24)+" days old" : hours+" hours old";
     const time = new Date(stamp).toLocaleString("en-US",{timeZone:"America/Los_Angeles",
@@ -223,7 +282,7 @@
     svg.replaceChildren(fragment);
   }
   const Traffic = L.Layer.extend({
-    getAttribution() { return '<a href="https://pems.dot.ca.gov/" target="_blank" rel="noopener noreferrer">PeMS · Sample</a>'; },
+    getAttribution() { return '<a href="https://pems.dot.ca.gov/" target="_blank" rel="noopener noreferrer">PeMS · '+(live ? 'Recent' : 'Sample')+'</a>'; },
     onAdd() {
       map.getPane("overlayPane").prepend(svg);
       draw();
@@ -232,12 +291,37 @@
     getEvents() { return layerEvents(svg, draw); }
   });
   const layer = new Traffic();
+  if (live) {
+    map.on("zoomstart",()=>{ zooming = true; });
+    map.on("moveend",()=>{ zooming = false; });
+  }
   function cancel() { request?.abort(); request = null; }
   function setVisible(on) {
     toggle.checked = on;
     launch.setAttribute("aria-pressed",String(on));
-    if (on) layer.addTo(map);
-    else layer.remove();
+    if (on) {
+      layer.addTo(map);
+      if (live && !stop) {
+        status.textContent = "Checking SR-4 speeds…";
+        stop = monitor(geometry,(next,end)=>{
+          if (!active() || !toggle.checked) return;
+          lines = next;
+          stamp = end;
+          if (!details.hidden) {
+            details.replaceChildren();
+            details.hidden = true;
+            settings.hidden = false;
+          }
+          describe();
+          if (!zooming) draw();
+        });
+      }
+    } else {
+      stop?.();
+      stop = null;
+      if (live) { lines = []; stamp = null; }
+      layer.remove();
+    }
   }
   function sync() {
     launch.hidden = !active();
@@ -258,15 +342,19 @@
     details.hidden = true;
     dialog.showModal();
     if (!lines) {
-      status.textContent = "Loading SR-4 sample…";
+      status.textContent = live ? "Loading SR-4…" : "Loading SR-4 sample…";
       const controller = request = new AbortController();
       try {
-        const [{roads},sample] = await Promise.all(["roads","archive"].map(n=>resource(n,controller.signal)));
+        const [{roads},sample] = await Promise.all((live ? ["roads"] : ["roads","archive"]).map(n=>resource(n,controller.signal)));
         if (controller !== request || !active() || !dialog.open) return;
-        const result = segments(roads,sample.stations);
-        if (!result.length || !Number.isFinite(Date.parse(sample.start))) throw Error();
-        lines = result;
-        stamp = sample.start;
+        geometry = roads;
+        if (live) lines = [];
+        else {
+          const result = segments(roads,sample.stations);
+          if (!result.length || !Number.isFinite(Date.parse(sample.start))) throw Error();
+          lines = result;
+          stamp = sample.start;
+        }
       } catch {
         if (controller === request) status.textContent = "Traffic unavailable. Close and reopen to retry.";
         return;
@@ -283,7 +371,7 @@
     if (!active()) return;
     setVisible(true);
     dialog.close();
-    inspectStreetView(() => map.fitBounds(L.latLngBounds(lines.flatMap(p=>p.path)),
+    inspectStreetView(() => map.fitBounds(L.latLngBounds(live ? Object.values(geometry).flat().map(([x,y])=>[y,x]) : lines.flatMap(p=>p.path)),
       {animate:false,maxZoom:14,padding:[38,58]}));
   };
   dialog.onclose = cancel;

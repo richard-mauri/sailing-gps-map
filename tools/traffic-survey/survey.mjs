@@ -5,13 +5,11 @@ import { pathToFileURL } from 'node:url';
 import { createGunzip } from 'node:zlib';
 import { createInterface } from 'node:readline';
 import { pipeline } from 'node:stream/promises';
+import {rolling,timestamp,number,check} from "../../worker/pems-rolling.mjs";
+export {rolling};
 
 // Approximate pilot limits in PeMS absolute postmiles, independent of direction.
 const bounds = {4:[14.7,31], 24:[0,13.6], 160:[0,6], 680:[29.9,56], 580:[9,31.5], 205:[0,13]};
-const number = s => /^-?(?:\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
-function check(ok, reason) {
-  if (!ok) throw Error(reason);
-}
 
 export function stations(xml) {
   const selected = new Map();
@@ -44,19 +42,6 @@ export function classify(row) {
   return observed === 100 ? 'full' : 'partial';
 }
 
-const timestamp = /^\d\d\/\d\d\/\d{4} (?:[01]\d|2[0-3]):[0-5][05]:00$/;
-export function rolling(text) {
-  const [stamp,...rows] = text.trimEnd().split(/\r?\n/);
-  check(timestamp.test(stamp) && rows.length, 'Bad rolling timestamp or empty file');
-  const records = new Map();
-  for (const line of rows) {
-    const r = line.split(',');
-    check(r.length === 11 && /^\d+$/.test(r[0]) && !records.has(r[0]) &&
-      r.every(s => s === '' || Number.isFinite(number(s))), 'Unknown rolling row ' + line);
-    records.set(r[0],r);
-  }
-  return {stamp,records};
-}
 
 // Retain column checksums, not the live records. Compare on an identical
 // set of station IDs after the daily archive becomes available.

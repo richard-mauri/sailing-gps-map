@@ -2,9 +2,9 @@
 
 ## Traffic overlay · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
 
-**Resume with Phase 4 on SR-4.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.20.26.5 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays a fixed **December 19, 2026, 5 PM Pacific sample** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
+**Phase 4 implementation checkpoint · live activation pending.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.20.26.6 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays a fixed **December 19, 2026, 5 PM Pacific sample** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
 
-Phases 4–6 below are the proposed sequence. Await owner NEXT for Phase 4 implementation. Worker deployment, live configuration and promotion remain separate owner decisions. Keep the issue and PR open.
+The disabled SR-4 Worker and browser integration passed 44 local survey, traffic and Street Map tests with controlled inputs. The D4 latest file parsed structurally (13:25 Pacific, 3,905 rows). Both daily archives still returned 404. Resume with the comparison below. See the PR for CI. Worker deployment, live configuration and promotion remain separate owner decisions. Keep the issue and PR open.
 
 ### Phase 3 checkpoint
 
@@ -25,8 +25,8 @@ Phases 4–6 below are the proposed sequence. Await owner NEXT for Phase 4 imple
 
    Six survey tests passed. The last verification returned exit 2 (pending). Exit 1 means an error or mismatch. Exit 0 requires all five fields to match at three timestamps in both districts, 30 comparisons total. Confirm interval timing, time zone, quality flags, attribution and caching terms before enabling live display.
 
-2. **Develop and test the Cloudflare Worker with controlled fixtures while validation is pending.** Caltrans omitted the CORS header needed for direct browser reads. Fetch only the approved public feeds, normalize station readings and observation times, and share a five-minute cache across clients. Keep GPS Map static. No Go backend or additional Mac service is needed. Keep private navigation data, credentials and GPS coordinates out of traffic requests.
-3. **Refresh only while traffic is enabled on Street Map.** Fetch on activation and every five minutes. Cancel outstanding requests on disable or map switch and ignore late responses. Show observation age in traffic details. Use measurement time to expire colors even when refresh fails. Test outages, malformed data, stale cache, reconnect and recovery. Preserve the directional lines, interpolation limits and zoom behavior.
+2. **Worker implemented, undeployed.** See [setup and verification](DEVELOPMENT.md#phase-4-validation). Caltrans omitted the CORS header needed for direct browser reads. Fetch only the approved public feeds, normalize station readings and observation times, and share a five-minute cache across clients. Keep GPS Map static. No Go backend or additional Mac service is needed. Keep private navigation data, credentials and GPS coordinates out of traffic requests.
+3. **Browser integration implemented, disabled.** Refresh only while traffic is enabled on Street Map. Fetch on activation and every five minutes. Cancel outstanding requests on disable or map switch and ignore late responses. Show observation age in traffic details. Use measurement time to expire colors even when refresh fails. Test outages, malformed data, stale cache, reconnect and recovery. Preserve the directional lines, interpolation limits and zoom behavior.
 4. **Cut over after verification and approval.** Remove the historical sample from the running application. Show unavailable status and clear unsupported or unreliable readings. Never substitute sample speeds for missing live data. Verify the Worker and browser together before describing the overlay as live. Leave routing and ETA unchanged.
 
 ### Phase 5 — Incidents and closures
