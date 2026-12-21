@@ -1,12 +1,22 @@
-# Can nearby detectors identify slow traffic?
+# Simplified congestion map
 
-**Keep testing an orange and red overlay.** The [mileage study](AREA.md) measured how much road could be colored continuously. Here the question is whether a colored stretch agrees with an independent detector reading inside it. A blank road may have normal speeds or insufficient data. It gives no assurance that a road is open.
+![Historical regional map with separate directions and SR-4 close-ups](slowdowns.svg)
 
-## Short marks and paired segments
+**Owner decision · simplified only.** Draw orange, red and dark red slowdowns. Limit isolated marks to a quarter mile per side. Join consecutive slow detectors on the same alignment and direction up to three miles apart. Split shades at the midpoint. Normal readings bound the marks and known closures take precedence. Blank roads can mean normal speeds or missing data.
+
+The historical December 17, 2026, 8 AM Pacific map uses 1,395 qualifying readings. Of 195 slow readings, 174 connected and 21 stood alone. SR-4 shows eight connected westbound readings and one isolated eastbound reading. The sample cannot establish live reliability or fill uninstrumented corridors.
+
+**Next** carry the simplified rule into the regional Street Map sample and verify direction, zoom and visibility on mobile. No further algorithm comparison. No SR-4-only release. Keep TrafficGo, Pages packaging, tunnel changes and live activation deferred.
+
+The directions are separated so one carriageway cannot obscure the opposite direction. The underlying gray lines show numbered highways in the study boundary, including highways without eligible detectors. On SR-4 the westbound marks span about 5.37 miles in total and the eastbound mark spans 0.44 mile. Distances describe the drawn segments. Actual queue lengths are unknown.
+
+Run `node tools/traffic-survey/area.mjs "$dir" --slowdowns` with the [regional inputs](AREA.md#reproduce) to write slowdowns.svg and print counts by alignment. This mode uses all eligible observations for the snapshot. It skips the historical model comparison. The first day is Thursday and its baseline uses the following three archive days. Live use would require preceding history.
+
+## Earlier validation of short marks and paired segments
 
 A single slow detector colors up to a quarter mile on each side, stopping at a nearer midpoint. Join consecutive slow readings within two or three miles on the same directional alignment. Split shades at the midpoint. A qualifying normal reading interrupts a pair. Missing readings do not supply evidence of normal speeds. The distance limit and known closure boundaries still apply.
 
-**Compare the three-mile rule with linear interpolation in a regional visual review.** Pairing trades fewer false alarms for more missed slowdowns in both periods. Withholding a detector removes the very mark that a functioning detector would place on the map. These results test how far to extend colors between measurements. They cannot tell us what percentage of actual traffic jams the map would show.
+Pairing trades fewer false alarms for more missed slowdowns in both periods. Withholding a detector removes the very mark that a functioning detector would place on the map. These results test how far to extend colors between measurements. They cannot tell us what percentage of actual traffic jams the map would show.
 
 | Freeway rule | Dec 17–20 precision | Recall | Dec 10–13 precision | Recall |
 |---|---:|---:|---:|---:|

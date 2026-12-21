@@ -2,9 +2,9 @@
 // is independent. Speeds are mph and distances are SHN odometer miles.
 const day = 288;
 const methods = ['linear', 'linear+1', 0.25, 0.5, 1, 1.5, 2, 3, 5, 10, 'pair2', 'pair3'];
-const markRadius = 0.25;
-const pairLimits = new Map([['pair2', 2], ['pair3', 3]]);
-function connects(left, right, limit) {
+export const markRadius = 0.25;
+export const pairLimits = new Map([['pair2', 2], ['pair3', 3]]);
+export function connects(left, right, limit) {
   return left?.color && right?.color && right.m - left.m <= limit;
 }
 export function baseline(speeds, heldDay) {

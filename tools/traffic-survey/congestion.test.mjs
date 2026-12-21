@@ -70,3 +70,36 @@ test('December 20 closure is specific to its date and direction',()=>{
   assert.match(run('4E',17),/^All,pair3,1,/m);
   assert.match(run('4W',10),/^Dec13,pair3,1,/m);
 });
+
+import { morning, pieces, mapSVG } from './slowdown-map.mjs';
+
+test('morning map retains isolated slow readings and separates alignments',()=>{
+  const site=(m,v)=>{
+    const speeds=Array(1152).fill(60);
+    speeds[96]=v;
+    return {m,speeds};
+  };
+  const rows=morning([
+    {id:'4E',lo:0,hi:8,links:[],ss:[site(1,10),site(3,10),site(4,60),site(5,30)]},
+    {id:'4W',lo:0,hi:8,links:[],ss:[site(5,60),site(6,null)]}
+  ]);
+  assert.deepEqual(rows[0].ranges,[{a:.75,b:3.25,color:3},{a:4.75,b:5.25,color:1}]);
+  assert.equal(rows[0].isolated,1);
+  assert.equal(rows[1].sites,1);
+  assert.deepEqual(rows[1].ranges,[]);
+});
+
+test('road cuts preserve bends and never join disjoint geometry',()=>{
+  const links=[{lo:1,hi:2,p:[0,0],q:[2,2]},{lo:2,hi:3,p:[2,2],q:[4,0]},
+    {lo:4,hi:5,p:[8,0],q:[10,2]}];
+  assert.deepEqual(pieces(links,{a:1.5,b:4.5}),[[[1,1],[2,2]],[[2,2],[4,0]],[[8,0],[9,1]]]);
+});
+
+test('a westbound SR-4 mark is shown only in its regional and detail views',()=>{
+  const links=[{lo:1,hi:2,p:[-122,38],q:[-121.99,38]}];
+  const svg=mapSVG([], [{id:'4W',links,ranges:[{a:1,b:2,color:1}]}]);
+  const [east,west]=svg.split('Westbound and southbound');
+  assert.doesNotMatch(east,/stroke="#ed8500"/);
+  assert.equal(west.match(/stroke="#ed8500"/g).length,2);
+  assert.match(svg,/Historical PeMS/);
+});
