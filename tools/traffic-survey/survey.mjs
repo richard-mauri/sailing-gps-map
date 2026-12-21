@@ -11,15 +11,15 @@ export {rolling};
 // Approximate pilot limits in PeMS absolute postmiles, independent of direction.
 const bounds = {4:[14.7,31], 24:[0,13.6], 160:[0,6], 680:[29.9,56], 580:[9,31.5], 205:[0,13]};
 
-export function stations(xml) {
+export function stations(xml, limits = bounds) {
   const selected = new Map();
   // Read only the flat, double-quoted VDS elements in this PeMS export.
   for (const [,district,block] of xml.matchAll(/<district id="(4|10)"[^>]*>([\s\S]*?)<\/district>/g)) {
     for (const [tag] of block.matchAll(/<vds\s[^>]*\/>/g)) {
       const a = Object.fromEntries([...tag.matchAll(/(\w+)="([^"]*)"/g)].map(m => m.slice(1)));
       const route = a.freeway_id, dir = a.freeway_dir, pm = number(a.abs_pm);
-      if (a.type !== 'ML' || !Object.hasOwn(bounds, route)) continue;
-      const [low,high] = bounds[route];
+      if (a.type !== 'ML' || !Object.hasOwn(limits, route)) continue;
+      const [low,high] = limits[route];
       check(Number.isFinite(pm), 'Missing absolute postmile ' + a.id);
       if (pm < low || pm > high) continue;
       const x = number(a.longitude), y = number(a.latitude);

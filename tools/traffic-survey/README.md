@@ -1,5 +1,7 @@
 # Freeway detector coverage · Phase 1
 
+**December 21 regional decision.** [Ten-corridor study, map and reproduction steps](REGIONAL.md). Recommend stopping the PeMS-only overlay. The earlier pilot and Worker notes below are historical.
+
 **The SR-4 preview uses historical directional lines. Live speeds remain disabled.** The December 17–18, 2026 archives show 29 fully observed stations per sampled interval across both directions of SR-4. Some are separated by more than three miles. SR-24 has the best spacing for a future short-segment trial. No corridor warrants a continuous line across the entire pilot. Omit SR-160 at the Antioch Bridge.
 
 [View the 371 station points](pilot.geojson) · [Sample console output](sample.txt) · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76)

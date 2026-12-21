@@ -2,29 +2,15 @@
 
 ## Traffic overlay · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
 
-**December 21 · Regional coverage determines whether traffic development continues. Safari acceptance and live activation remain open.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.21.26.1 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays **December 19, 2026, 5 PM Pacific speeds and a separate December 20 westbound closure fixture** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
+**December 21 · Regional study complete. Recommend stopping the PeMS-only overlay.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.21.26.1 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays **December 19, 2026, 5 PM Pacific speeds and a separate December 20 westbound closure fixture** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
 
-### Resume here
+### Regional decision · stop implementation
 
-**Next — regional feasibility study.** The owner requires useful coverage beyond SR-4. If expansion proves infeasible, abandon the traffic feature. Do not ship an SR-4-only overlay. Pause Pages restructuring, TrafficGo, Cloudflare configuration and further traffic UI work pending the decision.
+The owner requires useful coverage beyond SR-4. [Regional study and reproduction steps](tools/traffic-survey/REGIONAL.md) · [Directional map](tools/traffic-survey/regional.svg). Across 1,453 matched mainline stations on ten routes and all 1,152 five-minute intervals December 17–20, estimated speed coverage averaged **585.44 of 822 directional miles (71.22%)** including end extensions. No interval exceeded 71.38%. The proposed 85% criterion remains provisional.
 
-1. **Define the study area before scoring.** Survey major Bay Area freeways and routes out of Antioch, including SR-4, SR-24, SR-160, SR-242, I-80, I-880, I-680, I-580, I-205 and US-101. Record endpoints and total mainline miles in each direction, including stretches without sensors. Use the earlier survey below as a starting point.
-2. **Map the gaps.** Match detectors to directional road geometry. Produce a regional map distinguishing measured, interpolated and unavailable stretches. Report miles and percentages in each class by corridor and direction, plus the longest gaps. Apply the existing quality, freshness, closure and three-mile interpolation limits. Never bridge closures or count fully imputed stations as measurements.
-3. **Check reliability across multiple days** using survey tools and Caltrans feeds. Compare peak and off-peak intervals, publication lag, outages and recovery. For each interval, divide usable measured and interpolated directional miles by all target directional miles. Report regional results alongside Antioch routes so a high average cannot hide critical gaps. Detector counts and observation percentages alone do not establish coverage.
-4. **Investigate alternative free sources** for material gaps. Verify access, permitted use, freshness and actual directional coverage before counting any improvement.
-5. **Make a go/no-go recommendation** with the map, mileage tables and reliability evidence. **85% usable regional freeway mileage is a proposal pending owner review.** Agree on the threshold, time consistency and acceptable gaps on key routes before resuming implementation. If adequate regional coverage cannot be achieved, stop here.
-
-### Earlier survey and proposed extensions
-
-| Highway | Initial study notes |
-|---|---|
-| SR-4 | Hercules through Antioch to Stockton |
-| SR-24 | Oakland to Walnut Creek |
-| I-680 | Martinez to Dublin |
-| I-580 | Livermore to Tracy |
-| I-205 | Tracy |
-| SR-160 | Include uncovered sections. The surveyed Antioch Bridge approaches were fully imputed. |
-| SR-242, I-80, I-880, US-101 | Include both directions in the regional study. |
+- SR-4 through Pittsburg and Antioch (odometer 15–31) averaged 86.08% east and 88.57% west. Toward Stockton (31–64) it fell to 29.63% and 29.01%. Both directions had a roughly 20-mile gap. SR-160 bridge approaches had zero qualifying speeds. I-580 and I-205 have substantial gaps.
+- Four complete archive days do not establish live uptime. Two paired December 21 rolling checks yielded 70.78%. The archive screen assumes timely delivery and baselines. Only the known SR-4 closure was masked. No alternative source was verified to fill the gaps. All 63 targeted Node tests passed. See PR #77 for CI.
+- **No further implementation planned.** Do not ship an SR-4-only overlay. Keep Pages packaging, TrafficGo, tunnel changes, browser work and live activation on hold. Leave Issue #76 and draft PR #77 open pending owner disposition. Revisit only if another source demonstrates practical directional coverage on the missing stretches. No merge, cleanup or deployment authorized.
 
 ### Deferred until regional feasibility is established
 
