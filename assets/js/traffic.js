@@ -46,7 +46,7 @@
     for (const dir of ["E","W"]) {
       const road = measure(roads[dir]);
       const end = road.at(-1).meters;
-      const blocks = events.filter(e=>e.state==="closed" && e.dir===dir)
+      const blocks = events.filter(e=>(e.state==="closed" || e.state==="unknown") && e.dir===dir)
         .sort((a,b)=>a.start-b.start);
       const sorted = stations.filter(p => p.dir === dir && classify(p) &&
         !blocks.some(e=>p.meters>=e.start && p.meters<=e.stop) &&
@@ -66,7 +66,7 @@
         const sample = interpolate(a,b,(start+stop)/2);
         result.push({dir,a,b,path,meters,start,stop,...band(sample)});
       }
-      for (const block of blocks) add(null,null,block.start,block.stop,block);
+      for (const block of blocks) if (block.state==="closed") add(null,null,block.start,block.stop,block);
       points.forEach((a,i) => {
         const prev = points[i-1], b = points[i+1];
         // A barrier also cuts off detector influence on either side of the closure.
@@ -155,9 +155,26 @@
   const live = false;
   const maxAge = 15*60000;
   function monitor(roads,show,host=window,now=Date.now) {
-    let current,expiry,interval,latest=0,stopped=false;
+    let current,expiry,interval,latest=0,publication=0,stopped=false,snapshot;
+    function clear() {
+      snapshot=null;
+      host.clearTimeout(expiry);
+      show([],null);
+    }
+    function paint() {
+      host.clearTimeout(expiry);
+      const {reported,barriers,end,stations} = snapshot;
+      const time=now();
+      if (time>=reported+maxAge || time<reported) return clear();
+      const speeds=end && time<end+maxAge && time>=end;
+      const next=segments(roads,speeds?stations:[],barriers);
+      const until=speeds ? Math.min(end,reported) : reported;
+      expiry=host.setTimeout(expire,until+maxAge-time);
+      show(next,speeds && stations.length?end:null,reported,barriers.some(b=>b.state==="unknown"));
+    }
     function expire() {
-      if (latest && now()-latest>=maxAge) show([],null);
+      if (snapshot && (now()>=snapshot.reported+maxAge ||
+          (snapshot.end && now()>=snapshot.end+maxAge))) paint();
     }
     async function refresh() {
       if (stopped) return;
@@ -170,18 +187,24 @@
           signal:controller.signal,cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",
           mode:"same-origin",redirect:"error"
         });
-        if (!response.ok) throw Error();
-        const {end,stations} = await response.json();
         if (controller.signal.aborted || controller!==current) return;
+        if (!response.ok) return clear();
+        const data = await response.json();
+        if (controller.signal.aborted || controller!==current) return;
+        const {reported,barriers,end,stations}=data;
+        if (!Number.isSafeInteger(reported) || reported<publication || reported>now() ||
+            now()-reported>=maxAge || !Array.isArray(stations) || !Array.isArray(barriers) ||
+            barriers.some(b=>!["E","W"].includes(b.dir) || !["unknown","closed"].includes(b.state) ||
+              !Number.isFinite(b.start) || !Number.isFinite(b.stop) || b.start<0 || b.start>=b.stop ||
+              b.stop>measure(roads[b.dir]).at(-1).meters)) return clear();
+        publication=reported;
         if (!Number.isSafeInteger(end) || end%300000 || end<latest || end>now() ||
-            now()-end>=maxAge || !Array.isArray(stations)) throw Error();
-        const next = segments(roads,stations);
-        latest = end;
-        host.clearTimeout(expiry);
-        expiry = host.setTimeout(expire,end+maxAge-now());
-        show(next,next.length ? end : null);
+            now()-end>=maxAge) data.end=null;
+        else latest=end;
+        snapshot=data;
+        paint();
       } catch {
-        if (controller===current && (!latest || now()-latest>=maxAge)) show([],null);
+        if (controller===current) clear();
       } finally {
         host.clearTimeout(timeout);
       }
@@ -227,12 +250,12 @@
       <button class="gps-dialog-button">View SR-4</button>
       <div class="traffic-key">${bands.map(([,color,label]) =>
         '<span><i style="background:'+color+'"></i>'+label+'</span>').join("")}
-        ${live ? "" : '<span><i class="closure-key"></i>Road closed</span>'}</div>
+        <span><i class="closure-key"></i>Road closed</span></div>
       <p>Antioch to Concord · Speeds between detectors are estimated up to three miles apart. Tap a line to inspect both directions where available.</p>
     </section>
     <div class="traffic-details" hidden></div>
     <footer><a href="https://pems.dot.ca.gov/" target="_blank" rel="noopener noreferrer">Caltrans PeMS</a>
-      ${live ? "" : '· <a href="https://cwwp2.dot.ca.gov/lane-closure.html" target="_blank" rel="noopener noreferrer">Caltrans LCS</a>'}
+      · <a href="https://cwwp2.dot.ca.gov/lane-closure.html" target="_blank" rel="noopener noreferrer">Caltrans LCS</a>
       · Five-minute averages · Route and ETA unchanged</footer>`;
   document.body.append(dialog);
   const find = selector => dialog.querySelector(selector);
@@ -243,14 +266,16 @@
   svg.setAttribute("class","traffic-lines leaflet-zoom-hide");
   svg.setAttribute("aria-hidden","true");
   L.DomEvent.disableClickPropagation(svg);
-  let request, lines, stamp, geometry, stop, drawn = [], zooming = false;
+  let request, lines, stamp, reportTime, uncertain, geometry, stop, drawn = [], zooming = false;
   function describe() {
     if (live) {
       const time = new Date(stamp).toLocaleTimeString("en-US",{
         timeZone:"America/Los_Angeles",hour:"numeric",minute:"2-digit"});
       status.textContent = !toggle.checked ? "Show Traffic to check SR-4 speeds." :
-        stamp ? "Interval ending "+time+" PT · "+Math.floor((Date.now()-stamp)/60000)+" min ago" :
-        "Traffic unavailable · Retrying automatically";
+        !reportTime ? "Traffic unavailable · Retrying automatically" :
+        (stamp ? "Speeds through "+time+" PT · "+Math.floor((Date.now()-stamp)/60000)+" min ago" :
+          "Speeds unavailable")+" · Closure report "+Math.floor((Date.now()-reportTime)/60000)+
+          " min ago"+(uncertain ? " · Unconfirmed sections hidden" : "");
       return;
     }
     const time = new Date(stamp).toLocaleString("en-US",{timeZone:"America/Los_Angeles",
@@ -277,7 +302,7 @@
         const since = new Date(c.since).toLocaleString("en-US",{timeZone:"America/Los_Angeles",
           month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
         title.textContent = direction+" · All lanes closed";
-        value.textContent = c.from+" to "+c.to+", "+c.place+" · "+c.reason+" · Confirmed "+since+" PT";
+        value.textContent = c.from+" to "+c.to+(c.place?", "+c.place:"")+" · "+c.reason+" · Confirmed "+since+" PT";
       } else {
         title.textContent = direction+" · "+p.speed+" mph · "+p.label;
         value.textContent = p.source+" · Estimated free flow "+p.baseline+" mph";
@@ -354,10 +379,12 @@
       layer.addTo(map);
       if (live && !stop) {
         status.textContent = "Checking SR-4 speeds…";
-        stop = monitor(geometry,(next,end)=>{
+        stop = monitor(geometry,(next,end,reported,unknown)=>{
           if (!active() || !toggle.checked) return;
           lines = next;
           stamp = end;
+          reportTime = reported;
+          uncertain = unknown;
           if (!details.hidden) {
             details.replaceChildren();
             details.hidden = true;
@@ -370,7 +397,7 @@
     } else {
       stop?.();
       stop = null;
-      if (live) { lines = []; stamp = null; }
+      if (live) { lines = []; stamp = null; reportTime = null; }
       layer.remove();
     }
   }

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {normalize,serve} from '../worker/traffic.mjs';
+import {normalize,serve,TrafficState} from '../worker/traffic.mjs';
 import sites from '../worker/sr4-sites.json' with {type:'json'};
 import archive from '../assets/js/traffic-archive.json' with {type:'json'};
 import geometry from '../assets/js/traffic-roads.json' with {type:'json'};
@@ -34,34 +34,72 @@ test('Pacific interval end, DST, malformed input and freshness boundaries',()=>{
 
 const url = 'https://example.org/api/traffic/sr4';
 const enabled = {TRAFFIC_ENABLED:'true'};
-test('disabled by default, fixed path, same origin, no user data to PeMS, shared cache',async()=>{
-  let calls=0,hit;
-  const cache = {match:()=>hit?.clone(),put:(key,value)=>{hit=value;}};
-  const get = (r,env=enabled,time=end)=>serve(r,env,cache,(target,options)=>{
+const closureUrl='https://cwwp2.dot.ca.gov/data/d4/lcs/lcsStatusD04.json';
+function report(time,active=false,ended=null) {
+  return {data:[{lcs:{index:'event',recordTimestamp:{recordEpoch:String(time/1000)},
+    location:{travelFlowDirection:'West',
+      begin:{beginDistrict:'4',beginRoute:'SR-4',beginLocationName:'Loveridge Rd',
+        beginLongitude:'-121.867030',beginLatitude:'38.011947'},
+      end:{endDistrict:'4',endRoute:'SR-4',endLocationName:'Railroad Ave',
+        endLongitude:'-121.889449',endLatitude:'38.017150'}},
+    closure:{facility:'Mainline',typeOfClosure:'Full',lanesClosed:'All',typeOfWork:'Investigation',
+      code1097:{isCode1097:String(active),code1097Timestamp:{code1097Epoch:String(end/1000-60)}},
+      code1098:{isCode1098:String(!!ended),code1098Timestamp:{code1098Epoch:String(ended/1000)}},
+      code1022:{isCode1022:'false'}}}}]};
+}
+function memory() {
+  const records=new Map();
+  return {get:key=>structuredClone(records.get(key)),put:(key,data)=>records.set(key,structuredClone(data))};
+}
+const worker=(download,now,storage=memory())=>{
+  const object=new TrafficState({storage});
+  return {...enabled,TRAFFIC_STATE:{idFromName:name=>name,get:id=>({
+    fetch(url){
+      assert.equal(id,'sr4');
+      assert.equal(url,'https://traffic.internal/sr4');
+      return object.snapshot(download,now);
+    }
+  })}};
+};
+
+test('disabled by default, same origin, no user data upstream, shared cache',async()=>{
+  let now=end,calls=0;
+  const env=worker((target,options)=>{
     calls++;
-    assert.equal(target,'https://pems.dot.ca.gov/feeds/D4/Data/5min/5minagg_latest.txt');
     assert.equal(options.headers,undefined);
+    assert.equal(options.redirect,'manual');
+    if(target===closureUrl) return Response.json(report(end));
+    assert.equal(target,'https://pems.dot.ca.gov/feeds/D4/Data/5min/5minagg_latest.txt');
     return new Response(raw);
-  },()=>time);
-  assert.equal((await get(new Request(url),{})).status,404);
-  assert.equal((await get(new Request(url+'?lat=1'))).status,404);
-  assert.equal((await get(new Request(url,{method:'POST'}))).status,405);
-  assert.equal((await get(new Request(url,{headers:{Origin:'https://elsewhere.example'}}))).status,403);
+  },()=>now);
+  assert.equal((await serve(new Request(url),{})).status,404);
+  assert.equal((await serve(new Request(url),enabled)).status,503);
+  assert.equal((await serve(new Request(url+'?lat=1'),env)).status,404);
+  assert.equal((await serve(new Request(url,{method:'POST'}),env)).status,405);
+  assert.equal((await serve(new Request(url,{headers:{Origin:'https://elsewhere.example'}}),env)).status,403);
   assert.equal(calls,0);
-  const r = await get(new Request(url,{headers:{Cookie:'private'}}));
-  assert.deepEqual(await r.json(),data);
-  assert.equal(r.headers.get('cache-control'),'no-store');
-  assert.equal(hit.headers.get('cache-control'),'public, max-age=300');
-  assert.deepEqual(await (await get(new Request(url))).json(),data);
-  assert.equal(calls,1);
-  assert.equal((await get(new Request(url),enabled,end+900000)).status,503);
+  const get=()=>serve(new Request(url,{headers:{Cookie:'private'}}),env);
+  const [r,b]=await Promise.all([get(),get()]);
+  for (const res of [r,b,await get()]) {
+    assert.deepEqual(await res.json(),{...data,reported:end,barriers:[]});
+    assert.equal(res.headers.get('cache-control'),'no-store');
+  }
   assert.equal(calls,2);
+  now+=900000;
+  assert.equal((await get()).status,503);
+  assert.equal(calls,4);
 });
-test('outage, malformed response and truncated file fail closed',async()=>{
+test('invalid speeds preserve current closures, failed closure feed suppresses speeds',async()=>{
   for (const response of [new Response('',{status:502}),new Response('bad\n'),new Response(raw.trim())]){
-    const result = await serve(new Request(url),enabled,{match:()=>null},()=>response,()=>end);
-    assert.equal(result.status,503);
-    assert.equal(await result.json(),null);
+    const env=worker(t=>t===closureUrl?Response.json(report(end,true)):response,()=>end);
+    const result=await (await serve(new Request(url),env)).json();
+    assert.equal(result.end,null);
+    assert.equal(result.barriers[0].state,'closed');
+    assert.deepEqual(result.stations,[]);
+  }
+  for (const feed of [{data:[]},report(end-900000),report(end+1000),{data:[{},{}]}]){
+    const env=worker(t=>t===closureUrl?Response.json(feed):new Response(raw),()=>end);
+    assert.equal((await serve(new Request(url),env)).status,503);
   }
 });
 
@@ -79,22 +117,21 @@ test('Worker to map, expiry during outage, reconnect, late response after disabl
       signal=options.signal;
       if (delay) return new Promise(resolve=>pending=resolve);
       if (fail) throw Error();
-      return serve(new Request(url),enabled,{match:()=>null,put(){}},
-        ()=>new Response(raw.replace('06:20',now===end?'06:20':'06:35')),()=>now);
+      return serve(new Request(url),worker(t=>t===closureUrl?Response.json(report(now)):
+        new Response(raw.replace('06:20',now===end?'06:20':'06:35')),()=>now));
     }
   };
   host.document=host;
   const stop=traffic.monitor(geometry.roads,(lines,time)=>updates.push([lines.length,time]),host,()=>now);
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(updates,[[2,end]]);
-  fail=true;
-  now+=300000;
-  await events.poll();
-  assert.equal(updates.length,1);
-  now+=600000;
+  now+=900000;
   const expire=[...timers.keys()][0];
   assert.equal(timers.get(expire),900000);
   expire();
+  assert.deepEqual(updates.at(-1),[0,null]);
+  fail=true;
+  await events.poll();
   assert.deepEqual(updates.at(-1),[0,null]);
   fail=false;
   await events.online();
@@ -155,4 +192,97 @@ test('Street Map gates polling, never requests the archive in live mode and stop
     assert.deepEqual(paths,['assets/js/traffic-roads.json',live?'/api/traffic/sr4':'assets/js/traffic-archive.json']);
     if(live) assert.ok(signal.aborted);
   }
+});
+
+test('Worker and map preserve directional gaps across restart, outage and post-clearance delay',async t=>{
+  const storage=memory(),events={},timers=new Map();
+  let now=end,feed=report(now,true),env,lines,when,uncertain;
+  let speedTime='06:20';
+  const restart=()=>{env=worker(target=>{
+    if (target===closureUrl) return Response.json(feed);
+    const readings=['400615','408165','408164','401827'].map(id=>row(id,65)).join('');
+    return new Response(stamp.replace('06:20',speedTime)+'\n'+readings);
+  },()=>now,storage);};
+  restart();
+  const host={
+    addEventListener:(key,f)=>events[key]=f,removeEventListener:key=>delete events[key],
+    setInterval(f){events.poll=f;},clearInterval(){},
+    setTimeout(f,ms){timers.set(f,ms);return f;},clearTimeout:f=>timers.delete(f),
+    fetch:path=>serve(new Request(new URL(path,url)),env)
+  };
+  host.document=host;
+  t.after(traffic.monitor(geometry.roads,(next,time,reportTime,unknown)=>{
+    lines=next;when=time;uncertain=unknown;
+  },host,()=>now));
+  await new Promise(resolve=>setImmediate(resolve));
+  const closed=()=>lines.some(p=>p.closure);
+  const spans=()=>lines.some(p=>p.dir==='W' && !p.closure && p.start<14273 && p.stop>12221);
+  const east=()=>lines.some(p=>p.dir==='E');
+  assert.ok(closed() && !spans() && east());
+  assert.equal(lines.find(p=>p.closure).closure.reason,'Investigation');
+  const next=async (minutes,closure,speed)=>{
+    now=end+minutes*60000;
+    feed=closure;
+    speedTime=speed;
+    await events.poll();
+  };
+  restart();
+  const absent=report(end+300000);
+  absent.data[0].lcs.index='different';
+  await next(5,absent,'06:25');
+  assert.ok(uncertain && !closed() && !spans() && east());
+  await next(10,null,'06:30');
+  assert.deepEqual(lines,[]);
+  restart();
+  const ended=end+11*60000;
+  await next(15,report(end+900000,true,ended),'06:35');
+  assert.ok(!closed() && !spans() && east() && uncertain);
+  await next(20,report(end+1200000,true,ended),'06:40');
+  assert.ok(!closed() && spans() && east() && !uncertain);
+  assert.equal(when,now);
+  await next(25,report(end+1500000,true,ended),'06:25');
+  assert.deepEqual(lines,[]);
+});
+
+test('out-of-order and duplicate D4 publications fail closed across object restarts',async()=>{
+  const storage=memory();
+  let feed=report(end,true);
+  const read=async time=>serve(new Request(url),worker(target=>
+    target===closureUrl?Response.json(feed):new Response(raw),()=>time,storage));
+  assert.equal((await read(end)).status,200);
+  feed=report(end-1000);
+  assert.equal((await read(end+300000)).status,503);
+  feed=report(end+300000);
+  feed.data.push(feed.data[0]);
+  assert.equal((await read(end+300000)).status,503);
+  feed=report(end+300000,true);
+  assert.equal((await (await read(end+300000)).json()).barriers[0].state,'closed');
+});
+
+test('speed expiry keeps a newer closure until its own deadline, then clears the map',async t=>{
+  let now=end+300000,lines,time;
+  const timers=new Map(),listeners={};
+  const env=worker(target=>target===closureUrl?Response.json(report(now,true)):new Response(raw),()=>now);
+  const host={
+    addEventListener:(key,f)=>listeners[key]=f,removeEventListener:key=>delete listeners[key],
+    setInterval(){},clearInterval(){},
+    setTimeout(f,ms){timers.set(f,ms);return f;},clearTimeout:f=>timers.delete(f),
+    fetch:()=>serve(new Request(url),env)
+  };
+  host.document=host;
+  t.after(traffic.monitor(geometry.roads,(result,stamp)=>{lines=result;time=stamp;},host,()=>now));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(time,end);
+  assert.ok(lines.some(p=>p.closure) && lines.some(p=>!p.closure));
+  assert.deepEqual([...timers.values()],[600000]);
+  now=end+900000;
+  listeners.visibilitychange();
+  assert.equal(time,null);
+  assert.equal(lines.length,1);
+  assert.equal(lines[0].closure.dir,'W');
+  assert.deepEqual([...timers.values()],[300000]);
+  now+=300000;
+  listeners.visibilitychange();
+  assert.deepEqual(lines,[]);
+  assert.equal(timers.size,0);
 });

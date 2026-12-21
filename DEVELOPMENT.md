@@ -12,9 +12,20 @@ Run `node --test tools/traffic-survey/closures.test.mjs`. The [survey guide](too
 
 ### Phase 4 validation
 
-Run `node --test tests/traffic-live.test.mjs tests/traffic.test.cjs tests/street-map.test.cjs tools/traffic-survey/survey.test.mjs` with Node 22.12+ or newer. The tests simulate the Worker, cache and map without calling PeMS. They cover origin and request restrictions, time zones, quality, expiry during outages, recovery, late responses and switching layers. The site index omits historical speeds and quality. Regenerate it by projecting each archive station to id, dir, meters and baseline in order. Expand only after validating additional baselines.
+Run `node --test tests/traffic-live.test.mjs tests/traffic.test.cjs tests/street-map.test.cjs tools/traffic-survey/*.test.mjs` with Node 22.12+ or newer. The tests simulate the Worker, cache and map without calling PeMS. They cover origin and request restrictions, time zones, quality, expiry during outages, recovery, late responses and switching layers. The site index omits historical speeds and quality. Regenerate it by projecting each archive station to id, dir, meters and baseline in order. Expand only after validating additional baselines.
 
-No deployment or live configuration in this phase. The archive comparison passed. Confirm provider terms, test closure integration and obtain owner approval before deployment. Then test [the separate module Worker](worker/traffic.mjs) on a same-origin route at /api/traffic/sr4 with TRAFFIC_ENABLED set to the string true. Without that binding it returns 404. Verify the endpoint, timestamps, five-minute cache and failures before changing the source-controlled live constant in traffic.js. Retire sample loading and its precache entry at approved cutover. Test on Mac and iPhone Safari with an outage longer than 15 minutes from interval end, reconnect, zoom, GPS recording and map switching. Confirm no historical fallback, route or ETA changes. To disable the service remove the binding and route. Never restore archived speeds as a substitute for a failed live request.
+### Traffic Worker deployment plan
+
+The [entry module](worker/traffic-entry.mjs) wraps the [traffic logic](worker/traffic.mjs). The [standalone configuration](worker/wrangler.traffic.jsonc) defaults to disabled, has no route and turns off workers.dev and preview URLs. It does not modify the navigation Worker. From the repository root with Wrangler 4.176.1 available, check the bundle without provisioning anything.
+
+```bash
+wrangler deploy --dry-run --config worker/wrangler.traffic.jsonc
+```
+
+1. Before requesting deployment, review the [provider notes](tools/traffic-survey/README.md#provider-terms), current account quotas, SQLite Durable Object availability and costs. Select an owner-controlled test hostname in a Cloudflare zone, serving the branch's static files. A Pages preview URL alone does not install a Worker route. Verify that the test host is isolated from production and navigation credentials.
+2. After explicit deployment approval, provision the dedicated Worker and its v1 migration for the Corridor class bound as TRAFFIC_STATE. Restrict the test route to that hostname and /api/traffic/sr4. Keep TRAFFIC_ENABLED false and verify 404. No credentials, KV, scheduled job or navigation binding are needed. Only one object named sr4 is used. Repeat requests share a five-minute cache. Failed publication checks can cause an earlier retry.
+3. After separate live-test approval, set TRAFFIC_ENABLED to the string true on the isolated Worker and test the same-origin GET. Verify no-store, publication times, missing-feed behavior and recovery. Use the test branch with the source-controlled live flag enabled only after approval. Confirm the site sends no GPS, cookies or referrer to the endpoint. Test switch, reconnect, a 15-minute outage, stale and conflicting reports, active closure markers, unknown gaps and a full post-clearance speed interval. Verify both Safari targets and credits. No archived speed fallback. Retire the demo and archive precache at cutover. Routing and ETA remain unchanged.
+4. Roll back by disabling the Worker binding flag, verifying 404 and removing the route. Disable traffic in the test client and refresh open tabs. Existing in-memory displays can persist until refresh or expiry. Preserve the Durable Object state for review. Never delete state to clear a closure. Production changes require separate authorization.
 
 ### SR-4 traffic preview
 

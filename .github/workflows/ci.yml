@@ -51,6 +51,7 @@ jobs:
           node --check assets/js/online-waypoints.js
           node --check assets/js/online-waypoints-ui.js
           node --check worker/sailing-map-library.mjs
+          node --check worker/traffic-entry.mjs
           node --check service-worker.js
           node --check assets/vendor/leaflet-rotate-0.3.0/leaflet-rotate.umd.min.js
 

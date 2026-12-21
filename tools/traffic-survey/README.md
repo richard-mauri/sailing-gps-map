@@ -35,7 +35,11 @@ On December 21 all 30 comparisons passed against the original December 20 refere
 
 Rolling field 11 initially failed all six comparisons against column 9. The archive rounds observed percentage to a whole number. Rolling records retain tenths. For each of the eight five-field lane groups, count populated lanes including zero samples and sum their observation flags. Divide by the populated count and multiply by 100. Require whole-percent rounding to agree with column 9, then compare the one-decimal result with the saved fingerprint. For example, two observed lanes out of three yield 67 in the archive and 66.7 in the rolling feed. Precision affected 39 of 1,113 station intervals. No tolerance or reference changes were used. Unknown flags, inconsistent totals and missing lane evidence fail verification.
 
-The PeMS site describes general state information as public domain with exceptions for third-party content. Credit Caltrans PeMS and retain observation times. No feed-specific polling or shared cache terms were established. Verify before operating a proxy. No live service, user location, credentials or navigation records are involved.
+### Provider terms
+
+Reviewed December 21, 2026. [PeMS](https://pems.dot.ca.gov/) and [Caltrans Conditions of Use](https://dot.ca.gov/conditions-of-use) generally allow reuse of state information subject to applicable law and exceptions for protected and third-party material. [LCS](https://cwwp2.dot.ca.gov/lane-closure.html) explicitly offers free HTTPS application integration and five-minute updates. Neither publication cadence nor a free download defines a polling quota. No specific numeric PeMS polling limit or shared-cache authorization was found in those pages. Review current conditions before operating the service. Technical questions can go to pems.support@dot.ca.gov. No contact was made.
+
+Credit Caltrans PeMS, Caltrans LCS and OpenStreetMap contributors. Preserve timestamps and estimates. Use demand-driven requests and shared five-minute reuse of normalized data. Keep raw files and user information out of Worker storage. The live path remains disabled.
 
 ## Repeat from the project root
 
@@ -55,7 +59,7 @@ To replay locally, use `node tools/traffic-survey/survey.mjs INPUT_DIR NEW_OUTPU
 
 ## Phase 5 incident survey · December 20, 2026
 
-Use [Caltrans LCS](https://cwwp2.dot.ca.gov/lane-closure.html) first for mapped closures and construction. The free district feeds update every five minutes and include planned work. The test request used no key. No separate request quota was verified. Cache centrally at the publication cadence if approved.
+Use [Caltrans LCS](https://cwwp2.dot.ca.gov/lane-closure.html) first for mapped closures and construction. The free district feeds update every five minutes and include planned work. The test request used no key. No separate request quota was verified. The staged Worker shares normalized results across clients.
 
 The [D4 JSON](https://cwwp2.dot.ca.gov/data/d4/lcs/lcsStatusD04.json) snapshot modified at 13:48:17 Pacific had 416 entries. Of four SR-4 records, three were unstarted eastbound work (one lane and two ramps). The fourth, T4TA log 1, recorded at 13:43:01, reported a full westbound mainline closure for a CHP investigation from Loveridge Road to Railroad Avenue in Pittsburg. The start flag was timestamped 08:49:44 with no end or cancellation and an indefinite end. [Highway conditions](https://roads.dot.ca.gov/?roadnumber=4) at 13:42 also reported a westbound collision closure at Railroad. These links change over time.
 
