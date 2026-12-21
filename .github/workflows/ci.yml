@@ -58,6 +58,9 @@ jobs:
       - name: Test map view persistence and locate zoom behavior
         run: node --test tests/traffic.test.cjs tests/street-map.test.cjs tests/map-view.test.cjs tests/waypoints.test.cjs tests/map-library.test.cjs tests/navigation-worker.test.mjs tests/navigation-library.test.cjs tests/online-waypoints.test.cjs tests/tracking-diagnostics.test.cjs
 
+      - name: Build and verify the static Pages package
+        run: bash build-pages.sh
+
       - name: Validate web app manifest JSON
         run: |
           node -e "JSON.parse(require('node:fs').readFileSync('manifest.json', 'utf8')); console.log('manifest.json: valid JSON')"

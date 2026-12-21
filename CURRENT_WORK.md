@@ -6,7 +6,11 @@
 
 **Simplified rendering only.** Marks extend up to a quarter mile per side. Join consecutive slow detectors in the same direction on one alignment up to three miles apart. Use the nearest station’s shade and speed on each side of the midpoint. Normal readings limit the colored extent. Uncolored roads can lack data. Keep route selection, ETA and GPS recording independent.
 
-**Next** check the regional and SR-4 views on iPhone Safari. Verify direction, tap details, zoom clearing, removal, map switching, blue route visibility and recording. Refine the display as needed. Then package Pages safely and implement regional TrafficGo in this repository. After approval, configure a route on the existing tunnel, run live integration checks and seek release approval. No further feasibility study or timed reliability gate.
+**Pages packaging implemented.** Run `bash build-pages.sh` with Node 22.12+ from the checkout root. It replaces ignored `dist/` with 48 files listed in `pages-files.txt`. No Go toolchain or service files are needed to publish the app. CI builds and checks dependencies and rejects symlinked inputs. Local Chromium loaded the packaged map and all 215 historical paths offline. The test also verified stale output removal, exclusion of a mock Go source and symlink rejection.
+
+**Publication boundary.** The current branch preview serves CURRENT_WORK.md directly. Adding a build script alone does not isolate the deployed site. Keep TrafficGo source off the published branch until Pages serves only the package. Local service development and tests can proceed. No settings, DNS, tunnel, production or live overlay changes authorized. The static preview remains historical.
+
+**Next** test TrafficGo locally. Device acceptance remains pending. No new feasibility study or timed reliability gate.
 
 77 targeted tests passed. Generating from the regional archives reproduced the sample and historical map byte for byte. Local 390 × 844 Chromium with Leaflet and no external tiles passed region and SR-4 framing, tap details, zoom clearing, redraw and removal. Mac and iPhone Safari acceptance is pending. See PR #77 for CI and hosted checks.
 
@@ -17,17 +21,17 @@ The owner requires useful coverage beyond SR-4. [Napa to Monterey, east to Tracy
 - Earlier ten-route results. SR-4 through Pittsburg and Antioch (odometer 15–31) averaged 86.08% east and 88.57% west. Toward Stockton (31–64) it fell to 29.63% and 29.01%. Both directions had a roughly 20-mile gap. SR-160 bridge approaches had zero qualifying speeds. I-580 and I-205 have substantial gaps.
 - Four complete archive days do not establish live uptime. Two paired December 21 rolling checks on the original ten routes yielded 70.78%. The archive screen assumes timely delivery and baselines. Only the known SR-4 closure was masked. No alternative source was verified to fill the gaps. All 63 targeted Node tests passed. See PR #77 for CI.
 
-### TrafficGo preparation after device review
+### TrafficGo and Pages rollout
 
-**If approved, isolate Pages output before adding Go files.** Keep one repository, Issue #76 and PR #77. GPS Map stays a static app. Plan a separate Go module in `trafficgo/` with its own tests, startup script and ARM64 executable. This replaces the proposed traffic Worker deployment and SailingGo integration. The earlier Worker tests and deployment notes are reference material only. No changes to the existing navigation Worker.
+**Isolate Pages output before publishing Go files.** Keep one repository, Issue #76 and PR #77. GPS Map stays a static app. Plan a separate Go module in `trafficgo/` with its own tests, startup script and ARM64 executable. This replaces the proposed traffic Worker deployment and SailingGo integration. The earlier Worker tests and deployment notes are reference material only. No changes to the existing navigation Worker.
 
 #### Pages packaging plan
 
-1. Inventory the current public files, including all dependencies of the HTML, manifest, service worker and offline cache. Add a root `build-pages.sh` that creates a clean, ignored `dist/` from an explicit allowlist. Preserve paths for `index.html`, `guide.html`, `manifest.json`, `service-worker.js`, required assets and any required Pages headers or redirects. Leave source files in place. No Go build in Pages.
-2. Exclude `trafficgo/`, Go binaries, `worker/`, tools, tests, Markdown, private configuration and runtime data. Keep TrafficGo logs, caches, secrets and durable closure state outside the Mac checkout. CI should reject missing dependencies, unexpected files and symlinks. Test from the packaged directory, including offline reload.
+1. The allowlist includes the HTML, manifest, Workbox, service worker, traffic sample and assets. Update it with new static dependencies. There are no root headers or redirects at this revision.
+2. Keep private service configuration, caches, logs and durable closure state outside the checkout. CI packages only the static app.
 3. Verify current Cloudflare settings and record rollback values. After approval, use framework **None**, repository root, build command `bash build-pages.sh` and build output directory `dist`. Ensure the script exists on every branch that will build before switching shared settings. Verify a Pages preview serves the app, guide, manifest, assets and service worker at unchanged URLs and does not return excluded file contents. Check production after authorized promotion. If reverting, use a known safe deployment and avoid publishing a repository root containing service files.
 
-**Scope today.** Planning only. No packaging script, TrafficGo implementation, Cloudflare settings, tunnel, hostname, activation or promotion authorized by this checkpoint. Keep the traffic Worker undeployed and live mode disabled.
+**Deployment stays on hold.** The navigation Worker and production site remain unchanged.
 
 ### Service and integration plan
 

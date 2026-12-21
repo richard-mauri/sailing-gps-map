@@ -2,6 +2,14 @@
 
 Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://github.com/richard-mauri/homepage/blob/main/SUITE_DEVELOPMENT_POLICY.md) via [AGENTS.md](AGENTS.md). Current source version 2.8.0. See CURRENT_WORK.md and the active PR for exact-head verification. This document defines current app-specific procedures; earlier GPX, obsolete branch deployments, and historical releases are in Git/PR history.
 
+## Static Pages package
+
+**Pages packaging implemented.** Run `bash build-pages.sh` with Node 22.12+ from the checkout root. It replaces ignored `dist/` with 48 files listed in `pages-files.txt`. No Go toolchain or service files are needed to publish the app. CI builds and checks dependencies and rejects symlinked inputs. Local Chromium loaded the packaged map and all 215 historical paths offline. The test also verified stale output removal, exclusion of a mock Go source and symlink rejection.
+
+**Publication boundary.** The current branch preview serves CURRENT_WORK.md directly. Adding a build script alone does not isolate the deployed site. Keep TrafficGo source off the published branch until Pages serves only the package. Local service development and tests can proceed. No settings, DNS, tunnel, production or live overlay changes authorized. The static preview remains historical.
+
+Before changing Pages, ensure both production and preview branches contain the packaging script and record the existing settings. Use framework None, repository root, build command `bash build-pages.sh` and output `dist` only after approval. Verify the public files, offline reload and exclusion of repository paths. An SPA fallback can return index.html with HTTP 200 for a missing path, so compare response bodies. Keep the old known-safe deployment available for rollback.
+
 ## Issue #76 — regional traffic preview
 
 The [development-only traffic survey](tools/traffic-survey/README.md) uses Node built-ins. Run `node --test tools/traffic-survey/survey.test.mjs` offline. The separate manual collection requires network access. Raw downloads stay outside the Pages tree. The preview defaults to the static regional sample. Run `node tools/traffic-survey/verify.mjs` with Node 22+ and curl to compare the six saved rolling captures with the December 20 daily archives. The December 21 replay passed using lane flags to reconstruct rolling precision while checking the whole-percent archive total. Exit 2 means pending, exit 1 means failure, and exit 0 requires all 30 comparisons to match. See the survey guide for limitations.
