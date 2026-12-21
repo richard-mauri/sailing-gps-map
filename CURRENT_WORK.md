@@ -2,19 +2,41 @@
 
 ## Traffic overlay · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
 
-**December 21 · Plan revised to publish only `dist/` and pilot TrafficGo locally. Safari acceptance and live activation remain open.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.21.26.1 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays **December 19, 2026, 5 PM Pacific speeds and a separate December 20 westbound closure fixture** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
+**December 21 · Regional coverage determines whether traffic development continues. Safari acceptance and live activation remain open.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.21.26.1 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays **December 19, 2026, 5 PM Pacific speeds and a separate December 20 westbound closure fixture** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
 
 ### Resume here
 
-**Next step — isolate Pages output before adding Go files.** Keep one repository, Issue #76 and PR #77. GPS Map stays a static app. Plan a separate Go module in `trafficgo/` with its own tests, startup script and ARM64 executable. This replaces the proposed traffic Worker deployment and SailingGo integration. The earlier Worker tests and deployment notes are reference material only. No changes to the existing navigation Worker.
+**Next — regional feasibility study.** The owner requires useful coverage beyond SR-4. If expansion proves infeasible, abandon the traffic feature. Do not ship an SR-4-only overlay. Pause Pages restructuring, TrafficGo, Cloudflare configuration and further traffic UI work pending the decision.
 
-### Pages packaging plan
+1. **Define the study area before scoring.** Survey major Bay Area freeways and routes out of Antioch, including SR-4, SR-24, SR-160, SR-242, I-80, I-880, I-680, I-580, I-205 and US-101. Record endpoints and total mainline miles in each direction, including stretches without sensors. Use the earlier survey below as a starting point.
+2. **Map the gaps.** Match detectors to directional road geometry. Produce a regional map distinguishing measured, interpolated and unavailable stretches. Report miles and percentages in each class by corridor and direction, plus the longest gaps. Apply the existing quality, freshness, closure and three-mile interpolation limits. Never bridge closures or count fully imputed stations as measurements.
+3. **Check reliability across multiple days** using survey tools and Caltrans feeds. Compare peak and off-peak intervals, publication lag, outages and recovery. For each interval, divide usable measured and interpolated directional miles by all target directional miles. Report regional results alongside Antioch routes so a high average cannot hide critical gaps. Detector counts and observation percentages alone do not establish coverage.
+4. **Investigate alternative free sources** for material gaps. Verify access, permitted use, freshness and actual directional coverage before counting any improvement.
+5. **Make a go/no-go recommendation** with the map, mileage tables and reliability evidence. **85% usable regional freeway mileage is a proposal pending owner review.** Agree on the threshold, time consistency and acceptable gaps on key routes before resuming implementation. If adequate regional coverage cannot be achieved, stop here.
+
+### Earlier survey and proposed extensions
+
+| Highway | Initial study notes |
+|---|---|
+| SR-4 | Hercules through Antioch to Stockton |
+| SR-24 | Oakland to Walnut Creek |
+| I-680 | Martinez to Dublin |
+| I-580 | Livermore to Tracy |
+| I-205 | Tracy |
+| SR-160 | Include uncovered sections. The surveyed Antioch Bridge approaches were fully imputed. |
+| SR-242, I-80, I-880, US-101 | Include both directions in the regional study. |
+
+### Deferred until regional feasibility is established
+
+**If approved, isolate Pages output before adding Go files.** Keep one repository, Issue #76 and PR #77. GPS Map stays a static app. Plan a separate Go module in `trafficgo/` with its own tests, startup script and ARM64 executable. This replaces the proposed traffic Worker deployment and SailingGo integration. The earlier Worker tests and deployment notes are reference material only. No changes to the existing navigation Worker.
+
+#### Pages packaging plan
 
 1. Inventory the current public files, including all dependencies of the HTML, manifest, service worker and offline cache. Add a root `build-pages.sh` that creates a clean, ignored `dist/` from an explicit allowlist. Preserve paths for `index.html`, `guide.html`, `manifest.json`, `service-worker.js`, required assets and any required Pages headers or redirects. Leave source files in place. No Go build in Pages.
 2. Exclude `trafficgo/`, Go binaries, `worker/`, tools, tests, Markdown, private configuration and runtime data. Keep TrafficGo logs, caches, secrets and durable closure state outside the Mac checkout. CI should reject missing dependencies, unexpected files and symlinks. Test from the packaged directory, including offline reload.
 3. Verify current Cloudflare settings and record rollback values. After approval, use framework **None**, repository root, build command `bash build-pages.sh` and build output directory `dist`. Ensure the script exists on every branch that will build before switching shared settings. Verify a Pages preview serves the app, guide, manifest, assets and service worker at unchanged URLs and does not return excluded file contents. Check production after authorized promotion. If reverting, use a known safe deployment and avoid publishing a repository root containing service files.
 
-**Scope today.** Planning only. No packaging script, TrafficGo implementation, Cloudflare settings, tunnel, hostname, activation or promotion authorized by this checkpoint. Keep the traffic Worker undeployed and live mode disabled. Defer expansion until SR-4 passes.
+**Scope today.** Planning only. No packaging script, TrafficGo implementation, Cloudflare settings, tunnel, hostname, activation or promotion authorized by this checkpoint. Keep the traffic Worker undeployed and live mode disabled.
 
 ### Verified work and outstanding checks
 
@@ -32,7 +54,7 @@
 - The former one-mile cutoff left eight gaps, including near Railroad Avenue. Interpolate speed and free-flow baseline along each direction between qualifying detectors up to three miles apart. Keep the quarter-mile cap at uncovered edges. Label interpolated readings as estimates.
 - The interpolation build passed 256 local Node tests. Hosted Chrome verified both directions and tap estimates near Pittsburg Center. See the PR for CI evidence and [DEVELOPMENT.md](DEVELOPMENT.md) for outstanding Mac and iPhone Safari checks, including zoom, GPS recording, route coexistence and offline map switching.
 
-### Phase 4 — Live SR-4 speeds
+### Deferred implementation — SR-4 live pilot after regional approval
 
 1. **Reproduce the verified comparison.** The 11-column rolling files and 52-column archives use different precision for observed percentage. See the [survey method](tools/traffic-survey/README.md#rolling-data-decision).
 
@@ -52,7 +74,7 @@
 7. **Cut over after verification and approval.** Verify the service and browser together on Mac and iPhone Safari. Remove the historical sample and archive precache from the running app at cutover. Show unavailable on failure without sample fallback. Keep route selection and ETA unchanged.
 8. **Rollback.** Disable GPS Map traffic polling, remove only the TrafficGo route and its dedicated DNS record, then stop TrafficGo. Preserve closure state and leave the shared tunnel running. Verify the existing services still respond.
 
-### Phase 5 — Incidents and closures
+### Incident and closure requirements
 
 The [incident survey](tools/traffic-survey/README.md) recommends Caltrans LCS for directional closure extents and construction. CHP supplied corroborating text with no usable coordinates for this alert. Bay Area 511 needs a token and further evaluation for crash markers. The owner passed the original three closure tests and twelve survey and Worker checks on Mac. The browser and diagnostic share the directional barrier logic. Five additional tests cover closure transitions, timestamp validity, matching and the saved reference. The comparison helper is development-only. It retains the speed barrier when a report disappears, expires, conflicts or lacks a credible end time. A matching end supplies no speeds. Fresh observations are still required.
 
@@ -60,18 +82,9 @@ The historical preview shows a red-and-black line with a tappable no-entry sign.
 
 **Regression case — December 20, 2026.** At 1:33 PM Pacific, [Caltrans Highway 4 conditions](https://roads.dot.ca.gov/?roadnumber=4) reported westbound SR-4 closed at Railroad Avenue in Pittsburg after a collision. The previous day's sample showed free-flowing traffic there. The 13:43 D4 report placed the closure from Loveridge Road to Railroad Avenue. The preview blocks green speed estimates and caps over 2,052 m westbound and preserves all eastbound ranges. The linked page updates continuously.
 
-### Phase 6 — Expand coverage
+### Regional rollout after a successful study and pilot
 
-After verifying speeds and closure handling on SR-4, generalize geometry generation and detector matching by corridor. Check each direction, ramps, interchanges and unsupported gaps before enabling a corridor.
-
-| Highway | Planned coverage |
-|---|---|
-| SR-4 | Hercules through Antioch to Stockton |
-| SR-24 | Oakland to Walnut Creek |
-| I-680 | Martinez to Dublin |
-| I-580 | Livermore to Tracy |
-| I-205 | Tracy |
-| SR-160 | Only where reliable observations exist. The surveyed Antioch Bridge approaches were fully imputed. |
+Generalize geometry generation and detector matching for the approved corridors. Validate both directions, ramps, interchanges, unsupported gaps and closure handling before enabling each corridor.
 
 ## Integrated 2.8.0 baseline
 
