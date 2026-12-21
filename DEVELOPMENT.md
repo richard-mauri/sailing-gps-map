@@ -16,16 +16,24 @@ Run `node --test tests/traffic-live.test.mjs tests/traffic.test.cjs tests/street
 
 ### Traffic Worker deployment plan
 
-The [entry module](worker/traffic-entry.mjs) wraps the [traffic logic](worker/traffic.mjs). The [standalone configuration](worker/wrangler.traffic.jsonc) defaults to disabled, has no route and turns off workers.dev and preview URLs. It does not modify the navigation Worker. From the repository root with Wrangler 4.176.1 available, check the bundle without provisioning anything.
+The [standalone API configuration](worker/wrangler.traffic.jsonc) has no routes. For an isolated test, use [stage.mjs](tools/traffic-preview/stage.mjs). It builds a temporary package outside the checkout with the Worker and an allowlist of public assets in sibling directories. The disposable map uses the same Traffic control as GPS Map. Only its copy requests the API. The Worker starts disabled, with workers.dev and preview URLs off. No hostname is configured. The regular Pages preview remains historical.
+
+Run these checks from a clean, current feature branch. The dry run and local server do not provision Cloudflare resources.
 
 ```bash
-wrangler deploy --dry-run --config worker/wrangler.traffic.jsonc
+cd ~/projects/sailing-gps-map &&
+node --test tests/traffic-preview.test.mjs &&
+cfg="$(node tools/traffic-preview/stage.mjs)" &&
+npx --yes wrangler@4.176.1 deploy --dry-run --config "$cfg" &&
+npx --yes wrangler@4.176.1 dev --local --config "$cfg" --ip 127.0.0.1 --port 8791 --inspector-port 9237
 ```
 
-1. Before requesting deployment, review the [provider notes](tools/traffic-survey/README.md#provider-terms), current account quotas, SQLite Durable Object availability and costs. Select an owner-controlled test hostname in a Cloudflare zone, serving the branch's static files. A Pages preview URL alone does not install a Worker route. Verify that the test host is isolated from production and navigation credentials.
-2. After explicit deployment approval, provision the dedicated Worker and its v1 migration for the Corridor class bound as TRAFFIC_STATE. Restrict the test route to that hostname and /api/traffic/sr4. Keep TRAFFIC_ENABLED false and verify 404. No credentials, KV, scheduled job or navigation binding are needed. Only one object named sr4 is used. Repeat requests share a five-minute cache. Failed publication checks can cause an earlier retry.
-3. After separate live-test approval, set TRAFFIC_ENABLED to the string true on the isolated Worker and test the same-origin GET. Verify no-store, publication times, missing-feed behavior and recovery. Use the test branch with the source-controlled live flag enabled only after approval. Confirm the site sends no GPS, cookies or referrer to the endpoint. Test switch, reconnect, a 15-minute outage, stale and conflicting reports, active closure markers, unknown gaps and a full post-clearance speed interval. Verify both Safari targets and credits. No archived speed fallback. Retire the demo and archive precache at cutover. Routing and ETA remain unchanged.
-4. Roll back by disabling the Worker binding flag, verifying 404 and removing the route. Disable traffic in the test client and refresh open tabs. Existing in-memory displays can persist until refresh or expiry. Preserve the Durable Object state for review. Never delete state to clear a closure. Production changes require separate authorization.
+Open http://127.0.0.1:8791/ and select Traffic → View SR-4. Reopen Traffic and expect unavailable. Verify 404 for /api/traffic/sr4, /assets/js/traffic-archive.json and /assets/js/app.js. Stop with Ctrl-C. Regenerate the package after source changes.
+
+1. Review [provider terms](tools/traffic-survey/README.md#provider-terms), the intended Cloudflare account, [Worker limits](https://developers.cloudflare.com/workers/platform/limits/) and [SQLite Durable Object costs](https://developers.cloudflare.com/durable-objects/platform/pricing/). One continuously active tab makes about 288 scheduled requests per day. Activation, reconnect and retries add requests. Successful refreshes share a five-minute cache across tabs. Check CPU time for parsing both feeds, storage writes and existing usage before committing to a plan.
+2. Obtain approval for provisioning and the exact test hostname. Use an authenticated owner environment. Verify DNS availability, access restrictions and absence of parent-domain credentials. Serve the **whole staged package** on a dedicated host using the sailing-gps-traffic-test Worker with static assets and the v1 SQLite migration for Corridor (TRAFFIC_STATE). Do not attach it to Pages, production or navigation routes. Keep TRAFFIC_ENABLED false. Check HTTPS, headers, tile loading, credits and the disabled checks above. No sign-in, GPS, service worker, navigation storage or archive is included. A dedicated hostname alone does not restrict public access.
+3. After separate live-test approval, set TRAFFIC_ENABLED to the string true only in the isolated configuration. Verify same-origin GET, no-store, publication times, no credentials or referrer, independent expiry, outage recovery, reconnect, closure markers, unknown gaps and a full post-clearance speed interval. Check both Safari targets. Verify map switching, recording and route coexistence separately in the full app. Retire the sample and archive precache only at approved cutover. Routing and ETA remain unchanged.
+4. Roll back by restoring the disabled configuration, checking 404 and detaching the test hostname. Refresh open tabs since existing displays can persist until expiry. Preserve the object state for review. Never delete state to clear a closure. Production changes require separate authorization.
 
 ### SR-4 traffic preview
 

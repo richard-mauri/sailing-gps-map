@@ -2,7 +2,7 @@
 
 ## Traffic overlay · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
 
-**December 21 · Speed comparison and closure end verified. Safari acceptance and live activation remain open.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.21.26.1 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays **December 19, 2026, 5 PM Pacific speeds and a separate December 20 westbound closure fixture** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
+**December 21 · Isolated test package verified locally. Safari acceptance and live activation remain open.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.21.26.1 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays **December 19, 2026, 5 PM Pacific speeds and a separate December 20 westbound closure fixture** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
 
 ### Resume here
 
@@ -11,7 +11,8 @@
 - **Speed comparison passed.** On December 21, all 30 field comparisons matched the unchanged December 20 rolling fingerprints for 371 stations over three intervals. Flow, occupancy, speed and samples matched directly. Lane flags reproduced the rolling percentage to one decimal and agreed with the whole-percent station total.
 - **T4TA end confirmed.** The December 21 05:08:01 Pacific D4 report matched the saved westbound closure and recorded its end at 15:48:15 Pacific on December 20. This ends that report only. The preview intentionally replays the earlier closure.
 - **Combined checks passed locally.** The Worker and browser now handle active closures, missing reports, explicit ends, outages and independent expiry. All 57 targeted Node tests passed. Wrangler 4.176.1 bundled the disabled Worker. Local workerd with controlled feeds verified the disabled 404, enabled response and shared reuse. In a separate December 21 05:27 Pacific local replay of fresh public files, 34 of 39 indexed stations qualified (05:10 interval, 05:18:02 closure publication). No mapped closure barrier appeared in that snapshot. No deployed integration or current road status is implied.
-- **Next decision.** Review the [deployment plan](DEVELOPMENT.md#traffic-worker-deployment-plan) and select an isolated same-origin test hostname. The staged configuration creates a separate SQLite-backed Durable Object on first deployment. No resources have been created. Confirm the intended usage and account limits before provisioning. Do not direct test traffic to production.
+- **Isolated package verified locally.** All 59 targeted Node tests passed. Wrangler 4.176.1 bundled the map and disabled Worker together. Local Chromium at 390 × 844 with external tiles blocked opened Traffic → View SR-4 and showed unavailable on reopening. The API, archive, app script and Worker source returned 404. Hosted tiles and Safari remain unverified for this package.
+- **Next decision.** Wrangler was signed out here. Verify the account, limits, access controls and hostname availability before requesting approval to provision and bind the disabled package. Review the [deployment plan](DEVELOPMENT.md#traffic-worker-deployment-plan) for the isolated same-origin test. The staged configuration creates a separate SQLite-backed Durable Object on first deployment. No resources have been created. Confirm the intended usage and account limits before provisioning. Do not direct test traffic to production.
 - **Approval boundary.** Keep the Worker undeployed, live mode disabled and Issue #76 and PR #77 open. Worker deployment, live configuration and promotion remain separate owner decisions. Defer corridor expansion until the SR-4 checks pass.
 
 ### Phase 3 checkpoint
@@ -27,7 +28,7 @@
 
    ```bash
    cd ~/projects/sailing-gps-map
-   node --test tools/traffic-survey/*.test.mjs tests/traffic-live.test.mjs tests/traffic.test.cjs tests/street-map.test.cjs
+   node --test tools/traffic-survey/*.test.mjs tests/traffic-preview.test.mjs tests/traffic-live.test.mjs tests/traffic.test.cjs tests/street-map.test.cjs
    node tools/traffic-survey/verify.mjs
    ```
 
