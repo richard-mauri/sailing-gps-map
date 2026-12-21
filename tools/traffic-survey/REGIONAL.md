@@ -1,4 +1,6 @@
-# Regional speed coverage · December 21, 2026
+# Earlier ten-route survey · December 21, 2026
+
+See [the geographic study](AREA.md) for the current regional decision across 59 numbered routes.
 
 **Recommendation: stop the PeMS-only overlay.** Across ten selected corridors, 585.44 of 822 directional miles qualified on average (71.22%). Even the strongest interval reached only 71.38%. At the proposed 85% target we would need another 113.26 usable miles on average. The owner requires practical regional coverage. The numerical target is provisional.
 
