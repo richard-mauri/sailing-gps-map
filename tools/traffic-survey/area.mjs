@@ -334,8 +334,10 @@ for (const x of results.sort((a, b) => a.r - b.r || a.d.localeCompare(b.d))) {
 }
 fs.writeFileSync('area.csv', output.join('\n') + '\n');
 if (process.argv.includes('--slowdowns')) {
-  const { morning, mapSVG } = await import('./slowdown-map.mjs');
+  const { morning, mapSVG, regionalSample } = await import('./slowdown-map.mjs');
   const rows = morning(study);
+  const sample = regionalSample(morning(study, true), firstDay);
+  fs.writeFileSync('traffic-regional.json', JSON.stringify(sample)+'\n');
   fs.writeFileSync('slowdowns.svg', mapSVG(lines, rows, firstDay));
   console.table(rows.map(({id, sites, slow, isolated}) => ({id, sites, slow, isolated})));
 }

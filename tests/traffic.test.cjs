@@ -139,3 +139,29 @@ test("the historical westbound closure follows SR-4 and replaces speed hits only
   assert.deepEqual(segments(roads,archive.stations,[{...c,state:"ended"}]),original);
   assert.equal(segments(roads,[],[c]).length,1);
 });
+
+const {regionalLines} = require("../assets/js/traffic.js");
+const regional = require("../assets/js/traffic-regional.json");
+
+test("regional sample carries only orange and red station speeds across all four directions",()=>{
+  const lines=regionalLines(regional);
+  assert.equal(new Set(lines.map(p=>p.station)).size,195);
+  assert.equal(new Set(lines.map(p=>p.route)).size,17);
+  assert.deepEqual(new Set(lines.map(p=>p.dir)),new Set("EWNS"));
+  assert.deepEqual(new Set(lines.map(p=>p.label)),new Set(["Slow","Heavy","Severe"]));
+  for (const p of lines) {
+    const q=inspectLine({...p,xy:[{x:0,y:0},{x:1,y:1}]},{x:.9,y:.9});
+    assert.equal(q.speed,p.speed.toFixed(1));
+    assert.equal(q.route,p.route);
+    assert.ok(q.source.includes(p.station));
+    if (p.route===4) assert.equal(p.path[0][1]<p.path.at(-1)[1],p.dir==="E");
+  }
+});
+
+test("invalid timestamps, paths, speeds and non-congested samples fail closed",()=>{
+  const line=regional.lines[0];
+  for (const change of [{speed:-1},{speed:60,baseline:100},{path:[[38,-122]]},
+    {path:[[38,-122],[NaN,-122]]},{dir:"?"},{baseline:null}])
+    assert.throws(()=>regionalLines({...regional,lines:[{...line,...change}]}));
+  assert.throws(()=>regionalLines({...regional,start:"bad"}));
+});

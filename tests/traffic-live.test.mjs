@@ -174,7 +174,7 @@ test('Street Map gates polling, never requests the archive in live mode and stop
       addEventListener(){},removeEventListener(){},fetch:async(path,opts)=>{
         paths.push(path);
         if(path.endsWith('roads.json')) return Response.json(geometry);
-        if(path.endsWith('archive.json')) return Response.json(archive);
+        if(path.endsWith('regional.json')) return Response.json(JSON.parse(readFileSync(new URL('../' + path,import.meta.url),'utf8')));
         signal=opts.signal;
         return Response.json(null,{status:503});
       }};
@@ -182,14 +182,14 @@ test('Street Map gates polling, never requests the archive in live mode and stop
     host.window=host;
     vm.runInNewContext(live ? source.replace('const live = false;','const live = true;') : source,host);
     await launch.onclick();
-    assert.equal(paths.length,live?1:2);
+    assert.equal(paths.length,1);
     nodes.input.checked=true;
     nodes.input.onchange();
     await new Promise(resolve=>setImmediate(resolve));
     active=false;
     events['layeradd layerremove baselayerchange']();
     assert.equal(nodes.input.checked,false);
-    assert.deepEqual(paths,['assets/js/traffic-roads.json',live?'/api/traffic/sr4':'assets/js/traffic-archive.json']);
+    assert.deepEqual(paths,live?['assets/js/traffic-roads.json','/api/traffic/sr4']:['assets/js/traffic-regional.json']);
     if(live) assert.ok(signal.aborted);
   }
 });

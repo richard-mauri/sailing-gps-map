@@ -2,13 +2,13 @@
 
 Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://github.com/richard-mauri/homepage/blob/main/SUITE_DEVELOPMENT_POLICY.md) via [AGENTS.md](AGENTS.md). Current source version 2.8.0. See CURRENT_WORK.md and the active PR for exact-head verification. This document defines current app-specific procedures; earlier GPX, obsolete branch deployments, and historical releases are in Git/PR history.
 
-## Issue #76 — traffic feasibility
+## Issue #76 — regional traffic preview
 
-The [development-only traffic survey](tools/traffic-survey/README.md) uses Node built-ins. Run `node --test tools/traffic-survey/survey.test.mjs` offline. The separate manual collection requires network access. Raw downloads stay outside the Pages tree. The preview defaults to the static SR-4 sample. Run `node tools/traffic-survey/verify.mjs` with Node 22+ and curl to compare the six saved rolling captures with the December 20 daily archives. The December 21 replay passed using lane flags to reconstruct rolling precision while checking the whole-percent archive total. Exit 2 means pending, exit 1 means failure, and exit 0 requires all 30 comparisons to match. See the survey guide for limitations.
+The [development-only traffic survey](tools/traffic-survey/README.md) uses Node built-ins. Run `node --test tools/traffic-survey/survey.test.mjs` offline. The separate manual collection requires network access. Raw downloads stay outside the Pages tree. The preview defaults to the static regional sample. Run `node tools/traffic-survey/verify.mjs` with Node 22+ and curl to compare the six saved rolling captures with the December 20 daily archives. The December 21 replay passed using lane flags to reconstruct rolling precision while checking the whole-percent archive total. Exit 2 means pending, exit 1 means failure, and exit 0 requires all 30 comparisons to match. See the survey guide for limitations.
 
 ### Phase 5 incident survey
 
-Run `node --test tools/traffic-survey/closures.test.mjs`. The [survey guide](tools/traffic-survey/README.md) describes the optional D4 query, comparison with CHP and 511 and limits of the offline closure test. Eight tests cover direction, geometry, data quality, the saved SR-4 reference and synthetic status transitions. Follow the [repeatable comparison](tools/traffic-survey/README.md#check-for-an-explicit-end) to test a fresh D4 publication. On December 21, the 05:08 Pacific D4 publication confirmed the T4TA end at 15:48:15 Pacific on December 20. The regression replays the relevant fields offline after the public report rotates out. The diagnostic uses the same segment projection as snapshot generation and shares the browser’s speed segmentation. Its network request is manual. Only the historical fixture is included in the preview.
+Run `node --test tools/traffic-survey/closures.test.mjs`. The [survey guide](tools/traffic-survey/README.md) describes the optional D4 query, comparison with CHP and 511 and limits of the offline closure test. Eight tests cover direction, geometry, data quality, the saved SR-4 reference and synthetic status transitions. Follow the [repeatable comparison](tools/traffic-survey/README.md#check-for-an-explicit-end) to test a fresh D4 publication. On December 21, the 05:08 Pacific D4 publication confirmed the T4TA end at 15:48:15 Pacific on December 20. The regression replays the relevant fields offline after the public report rotates out. The diagnostic uses the same segment projection as snapshot generation and shares the browser’s speed segmentation. Its network request is manual. The closure fixture is test-only.
 
 ### Phase 4 validation
 
@@ -35,7 +35,13 @@ Open http://127.0.0.1:8791/ and select Traffic → View SR-4. Reopen Traffic and
 3. After separate live-test approval, set TRAFFIC_ENABLED to the string true only in the isolated configuration. Verify same-origin GET, no-store, publication times, no credentials or referrer, independent expiry, outage recovery, reconnect, closure markers, unknown gaps and a full post-clearance speed interval. Check both Safari targets. Verify map switching, recording and route coexistence separately in the full app. Retire the sample and archive precache only at approved cutover. Routing and ETA remain unchanged.
 4. Roll back by restoring the disabled configuration, checking 404 and detaching the test hostname. Refresh open tabs since existing displays can persist until expiry. Preserve the object state for review. Never delete state to clear a closure. Production changes require separate authorization.
 
-### SR-4 traffic preview
+### Regional traffic preview
+
+Use Node 22.12+ and the [regional inputs](tools/traffic-survey/AREA.md#reproduce). Run `node tools/traffic-survey/area.mjs "$dir" --slowdowns` with the December 17–20 data. Compare the output with `cmp "$dir/traffic-regional.json" assets/js/traffic-regional.json`. The export uses the simplified rule, preserves each station on same-color runs and breaks disjoint geometry. Direction follows the SHN odometer, which increases westward on I-580. Geometry derives from tenth-mile points and can diverge from street tiles on bends.
+
+Test on Mac and iPhone Safari. On Street Map verify Show Traffic keeps the viewport, View region and View SR-4 recenter, tap details identify the nearest highway, colors clear immediately during zoom and return after movement, and switching maps removes traffic. Confirm GPS recording and the blue route remain intact. This build has no live traffic, closure replay or archive selector.
+
+### Original SR-4 test fixtures
 
 Run `node --test tests/traffic.test.cjs tests/street-map.test.cjs`. Rebuild offline with `node tools/traffic-survey/snapshot.mjs "$INPUT_DIR/d04_text_station_5min_2026_12_19.txt.gz" "$EMPTY_DIR" "$INPUT_DIR"/area*.osm`. Use an existing empty output directory. Compare both JSON files to assets/js. Inputs are the [D4 daily archive](https://pems.dot.ca.gov/feeds/clhouse/d04/2026/12/text/station_5min/) and six local OSM XML clips from December 20. Keep source exports outside the repo. Current OSM edits may change results.
 
@@ -50,7 +56,7 @@ The [directional road extract](assets/js/traffic-roads.json) is © OpenStreetMap
 
 Join 118 one-way CA 4 motorway ways by node ID. Exclude links, ramps and other routes. Project each mainline site to the matching direction within 75 m and check ordering against absolute postmile. All 75 pilot sites fell within 27 m. At 17:00 Pacific use 29 fully observed and 10 partly estimated readings with at least 50% observed and 144 qualifying daily intervals. The provisional free-flow proxy is the station's 85th percentile that day. Color by speed ratio at 80/60/40/20 percent. Interpolate speed and baseline by distance between consecutive qualifying same-direction readings at most three miles apart. Split colors where their ratio crosses a threshold. Test speed continuity without closures, estimated tap details, and an open gap for synthetic separations above three miles. Cap outer coverage at a quarter mile across larger gaps. These lengths are display estimates. No live traffic or routing claim.
 
-Test as guest on Mac and iPhone Safari. Verify Info and guide build, tile status in Maps, no top banner, Show Traffic without recentering and View SR-4 from world view. Compare directions near Port Chicago Highway and Hillcrest. Tap the no-entry sign near Pittsburg. Verify the red-and-black line covers only westbound Loveridge Road to Railroad Avenue, with no speed estimate through the closure. Confirm the collision and Dec 20 confirmation time are distinct from Dec 19 speeds. Check that the symbol and tap targets clear at zoom start and return on settlement. Verify continuity, quality, timestamps, orientation, zoom start clearing, pans, and removal without disturbing search, route, recording or offline maps. Confirm the sample credit disappears with the layer. Test dark and light modes, offline reload and map switching.
+The older closure demonstration is covered by regression tests only.
 
 ## Issue #74 — provider evaluation
 

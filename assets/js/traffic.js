@@ -1,4 +1,4 @@
-// SR-4 visual pilot. Traffic is independent of the routing and GPS clients.
+// Regional slowdown sample. Traffic is independent of the routing and GPS clients.
 (function () {
   "use strict";
   const bands = [
@@ -14,7 +14,18 @@
     const [,color,label] = bands.find(([limit]) => speed/baseline >= limit);
     return {color,label};
   }
-  // Match the local metric used to snap the PeMS stations in snapshot.mjs.
+  function regionalLines(sample) {
+    if (!Number.isFinite(Date.parse(sample?.start)) || !sample.lines?.length) throw Error();
+    return sample.lines.map(({route,dir,station,speed,baseline,path})=>{
+      if (!Number.isInteger(route) || route<=0 || !/^[EWNS]$/.test(dir) ||
+          !/^\d+$/.test(station) || !Number.isFinite(speed) || speed<0 ||
+          !Number.isFinite(baseline) || baseline<=0 || baseline>120 || speed/baseline>=.6 ||
+          !Array.isArray(path) || path.length<2 || !path.every(ll=>Array.isArray(ll) &&
+            ll.length===2 && ll.every(Number.isFinite) && Math.abs(ll[0])<=90 && Math.abs(ll[1])<=180)) throw Error();
+      return {route,dir,station,speed,baseline,path,start:path[0].join(),stop:path.at(-1).join(),
+        ...band({speed,baseline})};
+    });
+  }
   function measure(road) {
     let meters = 0;
     return road.map(([lon,lat],i) => {
@@ -115,7 +126,7 @@
     for (let i=0;i<lines.length;) {
       const path = [...lines[i].path];
       let j = i+1;
-      while (j<lines.length && lines[j].dir===lines[i].dir && lines[j].start===lines[j-1].stop) {
+      while (j<lines.length && lines[j].route===lines[i].route && lines[j].dir===lines[i].dir && lines[j].start===lines[j-1].stop) {
         path.push(...lines[j].path.slice(1));
         j++;
       }
@@ -141,6 +152,8 @@
   }
   function inspectLine(p,q) {
     const {d,i,t} = nearest(p.xy,q);
+    if (p.route) return {dir:p.dir,d,route:p.route,label:p.label,speed:p.speed.toFixed(1),
+      baseline:p.baseline.toFixed(1),source:"Station "+p.station+" · Estimated extent"};
     if (p.closure) return {dir:p.dir,d,closure:p.closure};
     const m = p.meters[i-1]+t*(p.meters[i]-p.meters[i-1]);
     const value = interpolate(p.a,p.b,m);
@@ -226,7 +239,7 @@
     };
   }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = {sampleClosure,monitor,classify,segments,layerEvents,projectPath,offset,nearest,inspectLine,projectLines};
+    module.exports = {regionalLines,sampleClosure,monitor,classify,segments,layerEvents,projectPath,offset,nearest,inspectLine,projectLines};
     return;
   }
   const panel = document.getElementById("map-control-panel");
@@ -248,14 +261,15 @@
     <section class="traffic-settings">
       <label><input type="checkbox">Show Traffic</label>
       <button class="gps-dialog-button">View SR-4</button>
-      <div class="traffic-key">${bands.map(([,color,label]) =>
+      ${live ? "" : '<button class="gps-dialog-button regional-view">View region</button>'}
+      <div class="traffic-key">${(live ? bands : bands.slice(2)).map(([,color,label]) =>
         '<span><i style="background:'+color+'"></i>'+label+'</span>').join("")}
-        <span><i class="closure-key"></i>Road closed</span></div>
-      <p>Antioch to Concord · Speeds between detectors are estimated up to three miles apart. Tap a line to inspect both directions where available.</p>
+        ${live ? '<span><i class="closure-key"></i>Road closed</span>' : ''}</div>
+      <p>${live ? "Antioch to Concord" : "Napa to Monterey and east to Tracy. Only slowdowns are colored. Blank roads may lack data."} Tap a line for details.</p>
     </section>
     <div class="traffic-details" hidden></div>
     <footer><a href="https://pems.dot.ca.gov/" target="_blank" rel="noopener noreferrer">Caltrans PeMS</a>
-      · <a href="https://cwwp2.dot.ca.gov/lane-closure.html" target="_blank" rel="noopener noreferrer">Caltrans LCS</a>
+      ${live ? '· <a href="https://cwwp2.dot.ca.gov/lane-closure.html" target="_blank" rel="noopener noreferrer">Caltrans LCS</a>' : '· State Highway Network'}
       · Five-minute averages · Route and ETA unchanged</footer>`;
   document.body.append(dialog);
   const find = selector => dialog.querySelector(selector);
@@ -279,14 +293,18 @@
       return;
     }
     const time = new Date(stamp).toLocaleString("en-US",{timeZone:"America/Los_Angeles",
-      month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
-    status.textContent = "Historical demo · Speeds "+time+" PT · Closure Dec 20, 2026";
+      month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
+    status.textContent = "Historical sample · "+time+" PT";
   }
   function inspect(event,selected) {
     if (dialog.open || !active()) return;
     const q = map.mouseEventToLayerPoint(event);
     const near = drawn.map(p=>inspectLine(p,q)).filter(p=>p.d<=22)
       .sort((a,b)=>Number(!!b.closure)-Number(!!a.closure) || a.d-b.d);
+    if (near.length && near[0].route) {
+      const route = near[0].route;
+      for (let i=near.length-1;i>0;i--) if (near[i].route!==route) near.splice(i,1);
+    }
     if (selected) near.unshift({dir:selected.dir,closure:selected});
     if (!near.length) return;
     const seen = new Set();
@@ -296,7 +314,7 @@
       seen.add(p.dir);
       const article = document.createElement("article");
       const title = document.createElement("strong"), value = document.createElement("p");
-      const direction = p.dir === "E" ? "Eastbound" : "Westbound";
+      const direction = ({E:"Eastbound",W:"Westbound",N:"Northbound",S:"Southbound"})[p.dir];
       if (p.closure) {
         const c = p.closure;
         const since = new Date(c.since).toLocaleString("en-US",{timeZone:"America/Los_Angeles",
@@ -312,7 +330,9 @@
     }
     settings.hidden = true;
     details.hidden = false;
-    find("h2").textContent = "SR-4 traffic";
+    const route = near[0].route || 4;
+    const prefix = [5,80,205,280,580,680,880].includes(route) ? "I-" : route===101 ? "US " : "SR-";
+    find("h2").textContent = prefix+route+" traffic";
     describe();
     dialog.showModal();
   }
@@ -420,17 +440,16 @@
     details.hidden = true;
     dialog.showModal();
     if (!lines) {
-      status.textContent = live ? "Loading SR-4…" : "Loading SR-4 sample…";
+      status.textContent = live ? "Loading SR-4…" : "Loading regional sample…";
       const controller = request = new AbortController();
       try {
-        const [{roads},sample] = await Promise.all((live ? ["roads"] : ["roads","archive"]).map(n=>resource(n,controller.signal)));
+        const sample = await resource(live ? "roads" : "regional",controller.signal);
         if (controller !== request || !active() || !dialog.open) return;
-        geometry = roads;
-        if (live) lines = [];
-        else {
-          const result = segments(roads,sample.stations,[sampleClosure]);
-          if (!result.length || !Number.isFinite(Date.parse(sample.start))) throw Error();
-          lines = result;
+        if (live) {
+          geometry = sample.roads;
+          lines = [];
+        } else {
+          lines = regionalLines(sample);
           stamp = sample.start;
         }
       } catch {
@@ -445,13 +464,17 @@
     setVisible(toggle.checked && active());
     dialog.close();
   };
-  fit.onclick = () => {
+  function view(region) {
     if (!active()) return;
     setVisible(true);
     dialog.close();
-    inspectStreetView(() => map.fitBounds(L.latLngBounds(live ? Object.values(geometry).flat().map(([x,y])=>[y,x]) : lines.flatMap(p=>p.path)),
+    const extent = live ? Object.values(geometry).flat().map(([x,y])=>[y,x]) :
+      region ? [[36.55,-123.10],[38.34,-121.30]] : [[37.96,-122.04],[38.04,-121.75]];
+    inspectStreetView(() => map.fitBounds(L.latLngBounds(extent),
       {animate:false,maxZoom:14,padding:[38,58]}));
-  };
+  }
+  fit.onclick = () => view(false);
+  if (!live) find(".regional-view").onclick = () => view(true);
   dialog.onclose = cancel;
   dialog.onkeydown = event => event.stopPropagation();
   find("header button").onclick = () => dialog.close();

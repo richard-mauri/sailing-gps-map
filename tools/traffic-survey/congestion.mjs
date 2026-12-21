@@ -45,7 +45,7 @@ export function predict(method, x, left, right) {
   return a < b ? left.color : right.color;
 }
 
-export function segments(points, lo, hi, radius, closed, pairLimit = 0) {
+export function segments(points, lo, hi, radius, closed, pairLimit = 0, retainSource = false) {
   const out = [];
   split(points, closed).forEach((part,side) => {
     const start = side ? Math.max(lo,closed[1]) : lo;
@@ -58,7 +58,8 @@ export function segments(points, lo, hi, radius, closed, pairLimit = 0) {
       const b = Math.min(end,m+after,i+1<part.length ? (m+part[i+1].m)/2 : end);
       if (b<=a) return;
       const prev = out.at(-1);
-      if (prev && prev.color===color && prev.b===a) prev.b=b;
+      if (retainSource) out.push({a,b,color,source:part[i]});
+      else if (prev && prev.color===color && prev.b===a) prev.b=b;
       else out.push({a,b,color});
     });
   });

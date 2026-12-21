@@ -2,17 +2,13 @@
 
 ## Traffic overlay · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
 
-**December 21 · Simplified regional map ready for review.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.21.26.1 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays **December 19, 2026, 5 PM Pacific speeds and a separate December 20 westbound closure fixture** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
+**Regional preview · v2.8.0 Build 12.21.26.2** on [feature/issue-76](https://feature-issue-76.sailing-gps-map.pages.dev/) targeting `gh-pages` at `a485bd8`. Street Map → car → View region or View SR-4. Show Traffic preserves the current view. Tap a line for station details. The December 17, 2026, 8 AM Pacific sample includes 195 slow stations on 17 highways. It supplies no live speeds or closure status. The December 20 closure remains a regression fixture only.
 
-### [Historical regional map and SR-4 detail](tools/traffic-survey/slowdowns.svg)
+**Simplified rendering only.** Marks extend up to a quarter mile per side. Join consecutive slow detectors in the same direction on one alignment up to three miles apart. Use the nearest station’s shade and speed on each side of the midpoint. Normal readings limit the colored extent. Uncolored roads can lack data. Keep route selection, ETA and GPS recording independent.
 
-**Owner decision · simplified only.** Draw orange, red and dark red slowdowns. Limit isolated marks to a quarter mile per side. Join consecutive slow detectors on the same alignment and direction up to three miles apart. Split shades at the midpoint. Normal readings bound the marks and known closures take precedence. Blank roads can mean normal speeds or missing data.
+**Next** check the regional and SR-4 views on iPhone Safari. Verify direction, tap details, zoom clearing, removal, map switching, blue route visibility and recording. Refine the display as needed. Then package Pages safely and implement regional TrafficGo in this repository. After approval, configure a route on the existing tunnel, run live integration checks and seek release approval. No further feasibility study or timed reliability gate.
 
-The historical December 17, 2026, 8 AM Pacific map uses 1,395 qualifying readings. Of 195 slow readings, 174 connected and 21 stood alone. SR-4 shows eight connected westbound readings and one isolated eastbound reading. The sample cannot establish live reliability or fill uninstrumented corridors.
-
-**Next** carry the simplified rule into the regional Street Map sample and verify direction, zoom and visibility on mobile. No further algorithm comparison. No SR-4-only release. Keep TrafficGo, Pages packaging, tunnel changes and live activation deferred.
-
-74 targeted tests passed. See PR #77 for CI. No runtime changes or operator action.
+77 targeted tests passed. Generating from the regional archives reproduced the sample and historical map byte for byte. Local 390 × 844 Chromium with Leaflet and no external tiles passed region and SR-4 framing, tap details, zoom clearing, redraw and removal. Mac and iPhone Safari acceptance is pending. See PR #77 for CI and hosted checks.
 
 ### Earlier continuous coverage study
 
@@ -21,7 +17,7 @@ The owner requires useful coverage beyond SR-4. [Napa to Monterey, east to Tracy
 - Earlier ten-route results. SR-4 through Pittsburg and Antioch (odometer 15–31) averaged 86.08% east and 88.57% west. Toward Stockton (31–64) it fell to 29.63% and 29.01%. Both directions had a roughly 20-mile gap. SR-160 bridge approaches had zero qualifying speeds. I-580 and I-205 have substantial gaps.
 - Four complete archive days do not establish live uptime. Two paired December 21 rolling checks on the original ten routes yielded 70.78%. The archive screen assumes timely delivery and baselines. Only the known SR-4 closure was masked. No alternative source was verified to fill the gaps. All 63 targeted Node tests passed. See PR #77 for CI.
 
-### Deferred until regional feasibility is established
+### TrafficGo preparation after device review
 
 **If approved, isolate Pages output before adding Go files.** Keep one repository, Issue #76 and PR #77. GPS Map stays a static app. Plan a separate Go module in `trafficgo/` with its own tests, startup script and ARM64 executable. This replaces the proposed traffic Worker deployment and SailingGo integration. The earlier Worker tests and deployment notes are reference material only. No changes to the existing navigation Worker.
 
@@ -33,39 +29,14 @@ The owner requires useful coverage beyond SR-4. [Napa to Monterey, east to Tracy
 
 **Scope today.** Planning only. No packaging script, TrafficGo implementation, Cloudflare settings, tunnel, hostname, activation or promotion authorized by this checkpoint. Keep the traffic Worker undeployed and live mode disabled.
 
-### Verified work and outstanding checks
+### Service and integration plan
 
-- **Earlier visual verification.** [Build commit 6b93d3d](https://github.com/richard-mauri/sailing-gps-map/commit/6b93d3de377c3e76d92d27b8fc6e70f385f72057) passed [CI](https://github.com/richard-mauri/sailing-gps-map/actions/runs/50685468591). Hosted Chrome showed the striped line and no-entry symbol. Selecting it showed westbound all lanes closed and a separate eastbound estimate of 66.2 mph. The symbol cleared during zoom and returned after movement. The current build preserves sample mode and adds disabled integration logic. See [PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77) for latest CI.
-- **Device checks pending.** On iPhone and Mac Safari choose Street Map → Traffic → View SR-4. Check the sign near Pittsburg, tap details, the two dates, westbound-only suppression and zoom clearing. Also verify route visibility, GPS recording, map switching, offline reload and removal. The owner’s Mac unit tests passed. No Safari acceptance has been reported for this build.
-- **Speed comparison passed.** On December 21, all 30 field comparisons matched the unchanged December 20 rolling fingerprints for 371 stations over three intervals. Flow, occupancy, speed and samples matched directly. Lane flags reproduced the rolling percentage to one decimal and agreed with the whole-percent station total.
-- **T4TA end confirmed.** The December 21 05:08:01 Pacific D4 report matched the saved westbound closure and recorded its end at 15:48:15 Pacific on December 20. This ends that report only. The preview intentionally replays the earlier closure.
-- **Combined checks passed locally.** The Worker and browser now handle active closures, missing reports, explicit ends, outages and independent expiry. All 57 targeted Node tests passed. Wrangler 4.176.1 bundled the disabled Worker. Local workerd with controlled feeds verified the disabled 404, enabled response and shared reuse. In a separate December 21 05:27 Pacific local replay of fresh public files, 34 of 39 indexed stations qualified (05:10 interval, 05:18:02 closure publication). No mapped closure barrier appeared in that snapshot. No deployed integration or current road status is implied.
-- **Isolated package verified locally.** All 59 targeted Node tests passed. Wrangler 4.176.1 bundled the map and disabled Worker together. Local Chromium at 390 × 844 with external tiles blocked opened Traffic → View SR-4 and showed unavailable on reopening. The API, archive, app script and Worker source returned 404. Hosted tiles and Safari remain unverified for this package.
-
-### Phase 3 checkpoint
-
-- The owner reproduced the detector survey on Mac and accepted the zoom behavior. Show Traffic preserves the viewport. View SR-4 frames the corridor and pauses GPS follow. Tile status and retry are under Info → Maps. The persistent banner, point display and historical selector are gone.
-- Overpass queries failed. Bounded OpenStreetMap XML extracts produced two connected directional paths. Both generated files reproduced byte for byte. Preserve fractional pixel coordinates, clear lines and tap targets at zoom start, and redraw once when movement ends.
-- The former one-mile cutoff left eight gaps, including near Railroad Avenue. Interpolate speed and free-flow baseline along each direction between qualifying detectors up to three miles apart. Keep the quarter-mile cap at uncovered edges. Label interpolated readings as estimates.
-- The interpolation build passed 256 local Node tests. Hosted Chrome verified both directions and tap estimates near Pittsburg Center. See the PR for CI evidence and [DEVELOPMENT.md](DEVELOPMENT.md) for outstanding Mac and iPhone Safari checks, including zoom, GPS recording, route coexistence and offline map switching.
-
-### Deferred implementation — SR-4 live pilot after regional approval
-
-1. **Reproduce the verified comparison.** The 11-column rolling files and 52-column archives use different precision for observed percentage. See the [survey method](tools/traffic-survey/README.md#rolling-data-decision).
-
-   ```bash
-   cd ~/projects/sailing-gps-map
-   node --test tools/traffic-survey/*.test.mjs tests/traffic-preview.test.mjs tests/traffic-live.test.mjs tests/traffic.test.cjs tests/street-map.test.cjs
-   node tools/traffic-survey/verify.mjs
-   ```
-
-   The archive verification returned exit 0 for all five fields across three timestamps and both districts. Exit 1 means an error or mismatch and exit 2 means an archive was unavailable. The six samples support the documented interval-start convention. Keep the live path disabled until integration and operational checks are complete.
-
-2. **Pilot TrafficGo on loopback.** Caltrans did not allow direct browser reads. Port the validated PeMS and LCS rules using the existing fixtures. Refresh every five minutes, cache qualifying speeds in memory and persist unresolved directional closure state across restarts. Expose read-only `/health`, `/api/traffic/status` and `/api/traffic/sr4`. Retain the browser response contract. Send no GPS coordinates, credentials or navigation data.
-3. **Measure reliability before hosting.** Review provider terms. Run locally for 24–48 hours and record publication lag, qualifying stations by direction, gaps, stale intervals, outages and recovery. Replay known closure, missing-report, clearance and restart cases. Compare results with the reference implementation. If coverage is inadequate, stop the pilot without changing Cloudflare.
-4. **Prefer an existing Cloudflare Tunnel after the trial.** If reliability is acceptable, evaluate the tunnel serving SailingGo on the Mac. Confirm how it is managed, that its connectors can reach TrafficGo, that the proposed hostname is available and that the local port is free. Record existing routes and verify `weather.themauris.org` before any change. Keep TrafficGo independently startable and restartable. A shared tunnel outage would affect both services.
+1. **Reuse verified inputs.** The December 21 replay matched all 30 rolling versus archive field comparisons across 371 stations and three timestamps. Use the existing speed, expiry, outage, recovery and closure fixtures. The [regional map](tools/traffic-survey/slowdowns.svg) and [study](tools/traffic-survey/CONGESTION.md) document the previous work.
+2. **Run TrafficGo on loopback.** Caltrans did not allow direct browser reads. Port the validated PeMS and LCS rules using the existing fixtures. Refresh every five minutes, cache qualifying speeds in memory and persist unresolved directional closure state across restarts. Expose read-only `/health`, `/api/traffic/status` and a regional slowdown endpoint. The older `/api/traffic/sr4` contract is reference material. Send no GPS coordinates, credentials or navigation data.
+3. **Integration checks.** Verify the regional response, provider terms, observation age, expiry and recovery. Replay known closure, missing-report, clearance and restart cases during normal service testing.
+4. **Prefer an existing Cloudflare Tunnel.** Evaluate the tunnel serving SailingGo on the Mac. Confirm how it is managed, that its connectors can reach TrafficGo, that the proposed hostname is available and that the local port is free. Record existing routes and verify `weather.themauris.org` before any change. Keep TrafficGo independently startable and restartable. A shared tunnel outage would affect both services.
 5. **Add one published application route only after approval.** Map `traffic.themauris.org` to TrafficGo on loopback (for example, `http://127.0.0.1:8090`, port unconfirmed) using the existing connector. Verify the associated DNS record and HTTPS response at `https://traffic.themauris.org/api/traffic/sr4`. Recheck the weather route and preserve all existing routes, tunnel credentials and GPS Map hosting. No additional tunnel is planned.
-6. **Integrate the browser separately.** The disabled browser prototype currently requires same-origin requests. Update it for credential-free cross-origin reads and restrict CORS to approved GPS Map origins. Check browser policy, preview and production access separately. Poll only while traffic is visible on Street Map. Cancel on disable or switch, reject late responses, show observation age and expire unsupported colors even during outages. Preserve zoom clearing, interpolation limits and independent closure checks.
+6. **Integrate the browser separately.** The disabled browser prototype currently requires same-origin requests. Update it for credential-free cross-origin reads and restrict CORS to approved GPS Map origins. Check browser policy, preview and production access separately. Poll only while traffic is visible on Street Map. Cancel on disable or switch, reject late responses, show observation age and expire unsupported colors even during outages. Preserve zoom clearing, paired segment limits and independent closure checks.
 7. **Cut over after verification and approval.** Verify the service and browser together on Mac and iPhone Safari. Remove the historical sample and archive precache from the running app at cutover. Show unavailable on failure without sample fallback. Keep route selection and ETA unchanged.
 8. **Rollback.** Disable GPS Map traffic polling, remove only the TrafficGo route and its dedicated DNS record, then stop TrafficGo. Preserve closure state and leave the shared tunnel running. Verify the existing services still respond.
 
@@ -73,13 +44,9 @@ The owner requires useful coverage beyond SR-4. [Napa to Monterey, east to Tracy
 
 The [incident survey](tools/traffic-survey/README.md) recommends Caltrans LCS for directional closure extents and construction. CHP supplied corroborating text with no usable coordinates for this alert. Bay Area 511 needs a token and further evaluation for crash markers. The owner passed the original three closure tests and twelve survey and Worker checks on Mac. The browser and diagnostic share the directional barrier logic. Five additional tests cover closure transitions, timestamp validity, matching and the saved reference. The comparison helper is development-only. It retains the speed barrier when a report disappears, expires, conflicts or lacks a credible end time. A matching end supplies no speeds. Fresh observations are still required.
 
-The historical preview shows a red-and-black line with a tappable no-entry sign. The details identify the direction, endpoints, reason and 08:49 Pacific confirmation. The live path never receives this fixture. Handle unknown or missing status without assuming clearance. Repeat the controlled freshness and conflict checks against TrafficGo before live use. Keep accident and construction markers separate from confirmed road closures. **A confirmed closure overrides speed colors** on the affected direction and stretch. Use a distinctive closure line and symbol. Never interpolate through a closure. On clearance, restore colors only from fresh, reliable observations.
+The earlier SR-4 fixture tested a red-and-black line with a tappable no-entry sign. Its details identified the direction, endpoints, reason and 08:49 Pacific confirmation. The live path never receives this fixture. Handle unknown or missing status without assuming clearance. Repeat the controlled freshness and conflict checks against TrafficGo before live use. Keep accident and construction markers separate from confirmed road closures. **A confirmed closure overrides speed colors** on the affected direction and stretch. Use a distinctive closure line and symbol. Never interpolate through a closure. On clearance, restore colors only from fresh, reliable observations.
 
-**Regression case — December 20, 2026.** At 1:33 PM Pacific, [Caltrans Highway 4 conditions](https://roads.dot.ca.gov/?roadnumber=4) reported westbound SR-4 closed at Railroad Avenue in Pittsburg after a collision. The previous day's sample showed free-flowing traffic there. The 13:43 D4 report placed the closure from Loveridge Road to Railroad Avenue. The preview blocks green speed estimates and caps over 2,052 m westbound and preserves all eastbound ranges. The linked page updates continuously.
-
-### Regional rollout after a successful study and pilot
-
-Generalize geometry generation and detector matching for the approved corridors. Validate both directions, ramps, interchanges, unsupported gaps and closure handling before enabling each corridor.
+**Regression case — December 20, 2026.** At 1:33 PM Pacific, [Caltrans Highway 4 conditions](https://roads.dot.ca.gov/?roadnumber=4) reported westbound SR-4 closed at Railroad Avenue in Pittsburg after a collision. The previous day's sample showed free-flowing traffic there. The 13:43 D4 report placed the closure from Loveridge Road to Railroad Avenue. The regression fixture blocks green speed estimates and caps over 2,052 m westbound and preserves all eastbound ranges. The linked page updates continuously.
 
 ## Integrated 2.8.0 baseline
 

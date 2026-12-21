@@ -5,15 +5,18 @@ const inks = ['#bccbd3','#ed8500','#df3329','#891337'];
 
 // The Thursday morning archive has no known closure mask. Keep each alignment
 // independent. The reference days exclude this entire Thursday.
-export function morning(study) {
+export function morning(study, retainSource = false) {
   return study.map(({id,ss,lo,hi,links})=>{
-    const points=ss.map(s=>({m:s.m,color:band(s.speeds[96],baseline(s.speeds,0))}))
+    const points=ss.map(s=>{
+      const speed=s.speeds[96], base=baseline(s.speeds,0);
+      return {m:s.m,color:band(speed,base),speed,base,id:s.id};
+    })
       .filter(p=>p.color!==null);
     const slow=points.filter(p=>p.color);
     const isolated=points.filter((p,i)=>p.color &&
       !connects(points[i-1],p,limit) && !connects(p,points[i+1],limit));
     return {id,links,sites:points.length,slow:slow.length,isolated:isolated.length,
-      ranges:segments(points,lo,hi,markRadius,null,limit)};
+      ranges:segments(points,lo,hi,markRadius,null,limit,retainSource)};
   });
 }
 
@@ -82,4 +85,31 @@ export function mapSVG(lines,rows,firstDay=17) {
   }
   return out+text(30,1132,'Gray roads may have normal speeds or insufficient data. Colored lines are estimates between or near slow detectors.',17,600)+
     text(30,1161,'Caltrans PeMS and State Highway Network    ·    North up    ·    Numbered mainlines only    ·    No live road status',15)+'</svg>\n';
+}
+
+// Export only colored geometry, with one measured speed per station.
+// Odometers increase east or north except on westbound I-580 in this sample.
+export function regionalSample(rows, firstDay) {
+  const lines=[];
+  const latLng=([x,y])=>[+y.toFixed(6),+x.toFixed(6)];
+  for (const {id,links,ranges} of rows) {
+    const route=Number(id.slice(0,-1)), dir=id.at(-1);
+    const reverse=route===580 ? dir==='E' : 'WS'.includes(dir);
+    for (const range of reverse ? [...ranges].reverse() : ranges) {
+      const {speed,base,id:station}=range.source;
+      const parts=pieces(links,range);
+      if (reverse) parts.reverse();
+      let path;
+      for (const part of parts) {
+        const [a,b]=(reverse ? part.reverse() : part).map(latLng);
+        if (String(a)===String(b)) continue;
+        if (!path || String(path.at(-1))!==String(a)) {
+          path=[a];
+          lines.push({route,dir,station,speed,baseline:base,path});
+        }
+        path.push(b);
+      }
+    }
+  }
+  return {start:'2026-12-'+firstDay+'T08:00:00-08:00',lines};
 }

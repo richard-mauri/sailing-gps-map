@@ -103,3 +103,19 @@ test('a westbound SR-4 mark is shown only in its regional and detail views',()=>
   assert.equal(west.match(/stroke="#ed8500"/g).length,2);
   assert.match(svg,/Historical PeMS/);
 });
+
+import {regionalSample} from './slowdown-map.mjs';
+test('same-color pairs retain each measurement and reverse westbound geometry for the app',()=>{
+  const site=(m,speed)=>{
+    const speeds=Array(1152).fill(60);
+    speeds[96]=speed;
+    return {id:String(m),m,speeds};
+  };
+  const study=[{id:'4W',ss:[site(1,15),site(3,18)],lo:0,hi:4,
+    links:[{lo:0,hi:4,p:[-122,38],q:[-121,38]}]}];
+  const {lines}=regionalSample(morning(study,true),17);
+  assert.deepEqual(lines.map(l=>l.speed),[18,15]);
+  assert.deepEqual(lines[0].path.at(-1),lines[1].path[0]);
+  assert.deepEqual(lines[0].path.at(-1),[38,-121.5]);
+  assert.equal(morning(study)[0].ranges.length,1);
+});
