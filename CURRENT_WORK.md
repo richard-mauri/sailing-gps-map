@@ -2,15 +2,24 @@
 
 ## Traffic overlay · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
 
-**December 21 · Regional study complete. Recommend stopping the PeMS-only overlay.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.21.26.1 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays **December 19, 2026, 5 PM Pacific speeds and a separate December 20 westbound closure fixture** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
+**December 21 · Congestion-only study complete.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.21.26.1 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays **December 19, 2026, 5 PM Pacific speeds and a separate December 20 westbound closure fixture** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
 
-### Regional decision · stop implementation
+### [Congestion-only results](tools/traffic-survey/CONGESTION.md)
+
+**Evaluate orange and red slowdowns only.** Blank roads can mean normal speed or missing data. Continuous mileage alone cannot decide whether this is useful. Regional coverage beyond SR-4 remains required.
+
+Across four days, linear interpolation with one-mile end limits detected 69.68% of withheld freeway slowdowns at 78.75% precision. The one-mile midpoint rule detected 69.29% at 73.96% precision. On SR-4 the linear variant caught just 300 of 1,004 slow readings with 375 false alarms. Only 31 of 59 routes had eligible test readings. These are five-minute samples, not separate incidents.
+
+**Next** compare short marks at isolated slow detectors with lines supported by two nearby slow detectors. Check each direction and validate on different dates. Keep TrafficGo, Pages packaging, tunnel changes and live activation deferred. No SR-4-only release.
+
+68 targeted tests passed. See PR #77 for CI. No runtime changes or operator action.
+
+### Earlier continuous coverage study
 
 The owner requires useful coverage beyond SR-4. [Napa to Monterey, east to Tracy](tools/traffic-survey/AREA.md) · [59 routes by direction](tools/traffic-survey/area.csv). The geographic study replaces selected routes as the decision basis. Across December 17–20, 1,152 five-minute intervals supported an estimated **62.1% of 1,499 freeway and expressway directional miles** and 34.5% of 3,078 directional miles overall. Even with every matched detector working, freeway coverage reached only 78.9% under these rules. The proposed 85% criterion remains provisional. All 16 district archives passed the interval checks. The [earlier ten-route survey](tools/traffic-survey/REGIONAL.md) used different endpoints.
 
 - Earlier ten-route results. SR-4 through Pittsburg and Antioch (odometer 15–31) averaged 86.08% east and 88.57% west. Toward Stockton (31–64) it fell to 29.63% and 29.01%. Both directions had a roughly 20-mile gap. SR-160 bridge approaches had zero qualifying speeds. I-580 and I-205 have substantial gaps.
 - Four complete archive days do not establish live uptime. Two paired December 21 rolling checks on the original ten routes yielded 70.78%. The archive screen assumes timely delivery and baselines. Only the known SR-4 closure was masked. No alternative source was verified to fill the gaps. All 63 targeted Node tests passed. See PR #77 for CI.
-- **No further implementation planned.** Do not ship an SR-4-only overlay. Keep Pages packaging, TrafficGo, tunnel changes, browser work and live activation on hold. Leave Issue #76 and draft PR #77 open pending owner disposition. Revisit only if another source demonstrates practical directional coverage on the missing stretches. No merge, cleanup or deployment authorized.
 
 ### Deferred until regional feasibility is established
 

@@ -1,6 +1,6 @@
 # Napa to Monterey, east to Tracy
 
-**Recommendation — stop the PeMS-only rollout.** Selecting the roads by geography instead of starting with detectors yields 59 numbered routes. Freeways and expressways alone fall well below the provisional 85% goal. No new hosting or user-facing changes.
+**Continuous coverage falls short of the provisional 85% goal.** This study covers 59 numbered routes. See the [congestion-only evaluation](CONGESTION.md) for the current decision.
 
 [Route and direction results](area.csv) · [Earlier ten-corridor study](REGIONAL.md)
 

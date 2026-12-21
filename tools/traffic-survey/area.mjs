@@ -3,6 +3,7 @@ import { createGunzip } from 'node:zlib';
 import { classify, archiveRow } from './survey.mjs';
 import assert from 'node:assert/strict';
 process.chdir(process.argv[2]);
+const study = process.argv.includes('--congestion') ? [] : null;
 const byId = new Map();
 for (const [, district, block] of fs
   .readFileSync('vds_config.xml', 'utf8')
@@ -27,6 +28,8 @@ for (const [, district, block] of fs
       x,
       y,
       values: Array(1152).fill(0),
+      speeds: study ? new Array(1152).fill(null) : null,
+      full: study ? new Uint8Array(1152) : null,
     });
   }
 }
@@ -72,6 +75,10 @@ for (let d of ['4', '5', '10', '3'])
         let q = classify(row);
         s.values[i] =
           q === 'full' || (q === 'partial' && +row[8] >= 50) ? 2 : 1;
+        if (study && s.values[i] === 2) {
+          s.speeds[i] = Number(row[11]);
+          s.full[i] = Number(q === 'full');
+        }
       }
     }
     assert.equal(stamps.size, 288);
@@ -233,6 +240,7 @@ for (const [id, features] of Object.entries(
     let lo = links[0].lo,
       hi = links.at(-1).hi;
     let ss = group.filter((s) => s.m >= lo && s.m <= hi);
+    if (study && ss.length) study.push({ id, lo, hi, ss, links });
     row.n += ss.length;
     row.active += ss.filter((s) => s.values.includes(2)).length;
     let cache = new Map();
@@ -324,3 +332,8 @@ for (const x of results.sort((a, b) => a.r - b.r || a.d.localeCompare(b.d))) {
   );
 }
 fs.writeFileSync('area.csv', output.join('\n') + '\n');
+if (study) {
+  const { evaluate, example } = await import('./congestion.mjs');
+  fs.writeFileSync('congestion.csv', evaluate(study));
+  fs.writeFileSync('congestion.svg', example(study));
+}

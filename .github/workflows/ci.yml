@@ -37,7 +37,7 @@ jobs:
         run: go test -race tools/poi-preview/main.go tools/poi-preview/main_test.go
 
       - name: Test traffic survey with synthetic data
-        run: node --test tools/traffic-survey/region.test.mjs tools/traffic-survey/survey.test.mjs tools/traffic-survey/closures.test.mjs tests/traffic-live.test.mjs tests/traffic-preview.test.mjs
+        run: node --test tools/traffic-survey/congestion.test.mjs tools/traffic-survey/region.test.mjs tools/traffic-survey/survey.test.mjs tools/traffic-survey/closures.test.mjs tests/traffic-live.test.mjs tests/traffic-preview.test.mjs
 
       - name: Check application JavaScript syntax
         run: |
