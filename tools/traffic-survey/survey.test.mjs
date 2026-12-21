@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stations, archiveRow, classify, rolling, gap, fingerprints } from './survey.mjs';
+import { stations, archiveRow, classify, rolling, gap, fingerprints, observedTenths } from './survey.mjs';
 
 const stamp = '12/17/2026 07:00:00';
-const fixture = [stamp,'42','4','4','W','ML','.5','40','100','90','.02','0',...Array(40).fill('')];
+const fixture = [stamp,'42','4','4','W','ML','.5','40','100','90','.02','0',...Array.from({length:8},(_,i)=>
+  i<4 ? ['10','22','.02','0','1'] : ['','','','','0']).flat()];
 const snapshot = stamp + '\n42,90,.020,0,45,.6,0,,0,40,100\n';
 
 test('read the documented archive and distinguish zero from missing and invalid', () => {
@@ -97,4 +98,20 @@ test('require both districts, all six captures and every candidate column', asyn
   assert.equal(await check(),1);
   assert.ok(messages.includes('D4 12/20/2026 06:20:00 FAIL · stations 1/1 · differing columns 4'));
   assert.equal(await check(d=>d==='4'?file(d):null),1);
+});
+
+test('recover rolling percentages from populated lanes and cross-check rounded station totals',()=>{
+  const three=fixture.slice(0,27).concat(['','','','','0'],fixture.slice(32));
+  const two=three.with(8,'67').with(26,'0');
+  assert.equal(observedTenths(two),66.7);
+  assert.equal(observedTenths(two.with(8,'33').with(21,'0')),33.3);
+  assert.equal(observedTenths(two.with(22,'0')),66.7);
+  const daily=fingerprints(new Map([['42',two]]),true);
+  const live=pct=>fingerprints(rolling(snapshot.replace(',100\n',','+pct+'\n')).records);
+  assert.deepEqual(daily,live(66.7));
+  assert.notEqual(daily[11],live(67)[11]);
+  for (const row of [two.with(8,'66'),two.with(8,''),two.with(16,'2'),two.with(28,'1'),
+    two.with(31,'1'),two.with(12,''),two.with(22,'1.5')]) {
+    assert.throws(()=>observedTenths(row));
+  }
 });

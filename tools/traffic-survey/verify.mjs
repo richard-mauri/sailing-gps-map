@@ -50,7 +50,7 @@ export async function verify(getFile, references, features, log=console.log) {
       if (daily.size !== sites.size || different.length) {
         failed = true;
         log('D'+d+' '+stamp+' FAIL · stations '+count+' · differing columns '+different.join(','));
-      } else log('D'+d+' '+stamp+' PASS · stations '+count+' · columns '+columns.join(','));
+      } else log('D'+d+' '+stamp+' PASS · stations '+count+' · columns '+columns.join(',')+' (11 from lane flags)');
     }
   }
   return failed ? 1 : pending ? 2 : 0;

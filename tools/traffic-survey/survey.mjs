@@ -43,6 +43,25 @@ export function classify(row) {
 }
 
 
+// Daily station % observed is rounded to an integer. Recover the rolling
+// precision from independent lane flags and also require the daily % to agree.
+export function observedTenths(row) {
+  let lanes=0, observed=0;
+  for (let i=12; i<52; i+=5) {
+    const [samples,flow,occupancy,speed,flag]=row.slice(i,i+5);
+    if (samples==='') {
+      check(flow==='' && occupancy==='' && speed==='' && flag==='0','Invalid unused lane');
+      continue;
+    }
+    check(/^\d+$/.test(samples) && (flag==='1' || flag==='0'),'Invalid lane samples or flag');
+    lanes++;
+    if (flag==='1') observed++;
+  }
+  check(lanes>0 && number(row[8])===Math.round(100*observed/lanes),
+    'Inconsistent observed percentage at '+row[0]+' station '+row[1]);
+  return Math.round(1000*observed/lanes)/10;
+}
+
 // Retain column checksums, not the live records. Compare on an identical
 // set of station IDs after the daily archive becomes available.
 const candidates = {2:10, 3:11, 4:12, 10:8, 11:9};
@@ -52,7 +71,9 @@ export function fingerprints(rows, archive = false) {
   for (const [live, daily] of Object.entries(candidates)) {
     const index = (archive ? daily : +live) - 1;
     const values = ids.map(id => {
-      const s = rows.get(id)[index];
+      const row = rows.get(id);
+      if (archive && live==='11') return [id,observedTenths(row)];
+      const s = row[index];
       check(s === '' || Number.isFinite(number(s)), 'Non-numeric comparison field');
       return [id, s === '' ? null : Number(s)];
     });

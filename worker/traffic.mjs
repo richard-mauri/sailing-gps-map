@@ -1,4 +1,4 @@
-// Separate, same-origin Worker. Candidate PeMS semantics pending archive verification.
+// Separate, same-origin Worker. PeMS field mapping checked against six December 20 captures.
 import {rolling} from './pems-rolling.mjs';
 import sites from './sr4-sites.json' with {type:'json'};
 

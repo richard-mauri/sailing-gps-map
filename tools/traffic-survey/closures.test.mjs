@@ -134,3 +134,16 @@ test('saved D4 reference matches historical road projection and excludes other r
   r.index='different';
   assert.equal(compareSnapshot(saved,feed,saved.reported).state,'unknown');
 });
+
+test('December 21 D4 end report matches the saved December 20 westbound closure',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const saved=JSON.parse(readFileSync(new URL('closure-reference.json',import.meta.url)));
+  // Reconstruct only the fields consumed by the comparison from the 05:08 PT report.
+  const r=fixture();
+  r.index='T4TA-0001-2026-12-20-08:45:00';
+  r.recordTimestamp.recordEpoch='1797858481';
+  r.closure.code1098={isCode1098:'true',code1098Timestamp:{code1098Epoch:'1797810495'}};
+  const result=compareSnapshot(saved,{data:[{lcs:r}]},Date.parse('2026-12-21T05:17:22-08:00'));
+  assert.equal(result.state,'ended');
+  assert.equal(result.ended,Date.parse('2026-12-20T15:48:15-08:00'));
+});
