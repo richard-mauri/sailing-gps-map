@@ -4,6 +4,7 @@ import { classify, archiveRow } from './survey.mjs';
 import assert from 'node:assert/strict';
 process.chdir(process.argv[2]);
 const study = process.argv.includes('--congestion') ? [] : null;
+const firstDay = process.argv.includes('--previous-week') ? 10 : 17;
 const byId = new Map();
 for (const [, district, block] of fs
   .readFileSync('vds_config.xml', 'utf8')
@@ -35,7 +36,7 @@ for (const [, district, block] of fs
 }
 console.log('sites', byId.size);
 for (let d of ['4', '5', '10', '3'])
-  for (let day of [17, 18, 19, 20]) {
+  for (let day = firstDay; day < firstDay + 4; day++) {
     let name =
       'd' +
       d.padStart(2, '0') +
@@ -59,7 +60,7 @@ for (let d of ['4', '5', '10', '3'])
         if (!s) continue;
         let row = archiveRow(line.trimEnd()),
           i =
-            (day - 17) * 288 +
+            (day - firstDay) * 288 +
             Number(stamp.slice(11, 13)) * 12 +
             Number(stamp.slice(14, 16)) / 5;
         assert(
@@ -246,7 +247,7 @@ for (const [id, features] of Object.entries(
     let cache = new Map();
     for (let i = -1; i < N; i++) {
       let blocked =
-        id === '4W' && i >= 969 && i < 1054 && lo < 24.1 && hi > 22.4;
+        firstDay === 17 && id === '4W' && i >= 969 && i < 1054 && lo < 24.1 && hi > 22.4;
       let pts = ss.filter((s) => i < 0 || s.values[i] >= 2).map((s) => s.m);
       let key2 = (blocked ? 'b' : 'a') + pts.join(',');
       if (!cache.has(key2))
@@ -334,6 +335,6 @@ for (const x of results.sort((a, b) => a.r - b.r || a.d.localeCompare(b.d))) {
 fs.writeFileSync('area.csv', output.join('\n') + '\n');
 if (study) {
   const { evaluate, example } = await import('./congestion.mjs');
-  fs.writeFileSync('congestion.csv', evaluate(study));
-  fs.writeFileSync('congestion.svg', example(study));
+  fs.writeFileSync('congestion.csv', evaluate(study, firstDay));
+  fs.writeFileSync('congestion.svg', example(study, firstDay));
 }

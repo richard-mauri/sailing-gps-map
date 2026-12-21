@@ -2,7 +2,31 @@
 
 **Keep testing an orange and red overlay.** The [mileage study](AREA.md) measured how much road could be colored continuously. Here the question is whether a colored stretch agrees with an independent detector reading inside it. A blank road may have normal speeds or insufficient data. It gives no assurance that a road is open.
 
-## Regional results
+## Short marks and paired segments
+
+A single slow detector colors up to a quarter mile on each side, stopping at a nearer midpoint. Join consecutive slow readings within two or three miles on the same directional alignment. Split shades at the midpoint. A qualifying normal reading interrupts a pair. Missing readings do not supply evidence of normal speeds. The distance limit and known closure boundaries still apply.
+
+**Compare the three-mile rule with linear interpolation in a regional visual review.** Pairing trades fewer false alarms for more missed slowdowns in both periods. Withholding a detector removes the very mark that a functioning detector would place on the map. These results test how far to extend colors between measurements. They cannot tell us what percentage of actual traffic jams the map would show.
+
+| Freeway rule | Dec 17–20 precision | Recall | Dec 10–13 precision | Recall |
+|---|---:|---:|---:|---:|
+| Quarter-mile marks alone | 83.85% | 29.74% | 83.80% | 30.64% |
+| Pairs up to two miles | 85.90% | 48.65% | 85.91% | 50.64% |
+| Pairs up to three miles | 85.78% | 51.36% | 85.94% | 54.05% |
+| Linear, one-mile ends | 78.75% | 69.68% | 81.05% | 70.78% |
+
+The [December 10–13 check](congestion-dec10-13.csv) used separate archives for the same weekdays, with baselines computed within that period. Across 1,183 sites on 31 routes, 1,313,323 readings qualified. Of 1,130,921 freeway readings, 44,226 were slow. Three-mile pairs yielded 23,906 hits and 3,912 false alarms versus 31,303 and 7,320 for linear with one-mile ends. No closure history was supplied for this earlier period.
+
+| SR-4 | Slow readings | Three-mile pair hits | False alarms | Linear one-mile hits | False alarms |
+|---|---:|---:|---:|---:|---:|
+| Dec 10–13 west | 345 | 186 | 27 | 211 | 10 |
+| Dec 10–13 east | 245 | 34 | 14 | 83 | 189 |
+| Dec 17–20 west | 662 | 144 | 87 | 196 | 255 |
+| Dec 17–20 east | 342 | 19 | 16 | 104 | 120 |
+
+Eastbound performance is especially weak. In the later period, 305 of 342 slow eastbound samples had no estimate under the three-mile rule. A blank stretch is inconclusive.
+
+## December 17–20 regional results
 
 Across 1,131,014 withheld freeway and expressway readings, 41,226 were below 60% of local free-flow speed. Precision is the share of alerts confirmed by the withheld reading. Recall is the share of slow readings detected, counting unsupported slow readings as misses. F1 is their harmonic mean.
 
@@ -14,13 +38,13 @@ Across 1,131,014 withheld freeway and expressway readings, 41,226 were below 60%
 
 Linear interpolation with one-mile ends had the highest freeway F1 among the [tested variants](congestion.csv). It added 1,695 hits and 995 false alarms over quarter-mile ends. Of 20,580 readings below 40%, it detected 16,181 as slow and classified 10,431 as red or darker. Treat severity as approximate.
 
-**SR-4 needs separate attention.** Across both directions in the study boundary, linear with one-mile ends caught just 300 of 1,004 slow readings with 375 false alarms. Nearest with a one-mile limit caught 312 with 290 false alarms. Neither supports confident long extensions here. Next compare short marks around isolated slow detectors with stretches supported by two nearby slow readings. Review by direction and validate on different dates before choosing a default.
+**SR-4 needs separate attention.** Across both directions in the study boundary, linear with one-mile ends caught just 300 of 1,004 slow readings with 375 false alarms. Nearest with a one-mile limit caught 312 with 290 false alarms. Neither supports confident long extensions here. See the paired comparison above.
 
 ## Historical example
 
 ![SR-4 westbound and eastbound congestion at 8 AM and 5 PM Pacific on December 17, 2026](congestion.svg)
 
-This distance chart illustrates the one-mile nearest rule using all eligible readings along the first 31 state highway odometer miles. Orange means 40% to below 60% of free flow, red 20% to below 40%, dark red below 20%. The gray line represents the underlying road. The app preview is unchanged.
+This distance chart illustrates the three-mile pair rule using all eligible readings along the first 31 state highway odometer miles. Orange means 40% to below 60% of free flow, red 20% to below 40%, dark red below 20%. The gray line represents the underlying road. The app preview is unchanged.
 
 ## Method and limits
 
@@ -31,9 +55,29 @@ This distance chart illustrates the one-mile nearest rule using all eligible rea
 
 ## Reproduce
 
-From the repository root with Node 22.12+, use the directory printed by the [regional collection script](AREA.md#reproduce). Reuse existing inputs when available. The command rewrites the regional outputs and writes congestion.csv and congestion.svg in that directory. Keep raw archives outside the checkout.
+From the repository root with Node 22.12+, use the directory printed by the [regional collection script](AREA.md#reproduce). Reuse existing inputs when available. Use separate input directories for each period. The command rewrites the regional outputs and writes congestion.csv and congestion.svg in that directory. Keep raw archives outside the checkout.
 
 ```bash
 node --test tools/traffic-survey/*.test.mjs
 node tools/traffic-survey/area.mjs "${dir:?Set dir to the regional input directory}" --congestion
 ```
+
+For the independent check, reuse the station configuration and GIS files. From the same shell, download the other 16 archives into a separate temporary directory.
+
+```bash
+(
+  set -eu
+  check=$(mktemp -d)
+  echo "$check"
+  cp "$dir"/{vds_config.xml,[pc]*.json} "$check/"
+  for d in 03 04 05 10; do
+    for day in 10 11 12 13; do
+      f=d${d}_text_station_5min_2026_12_${day}.txt.gz
+      curl -fsSL --retry 2 --max-time 180 "https://pems.dot.ca.gov/feeds/clhouse/d$d/2026/12/text/station_5min/$f" -o "$check/$f"
+    done
+  done
+  node tools/traffic-survey/area.mjs "$check" --congestion --previous-week
+)
+```
+
+The previous-week run writes congestion.csv in the temporary directory. The committed copy is named congestion-dec10-13.csv.

@@ -39,3 +39,34 @@ test('withhold colocated sites, score fully observed targets and count unsupport
   assert.match(csv.find(l=>l.startsWith('All,1,')),/^All,1,2,2,0,0,2,/);
   assert.match(csv.find(l=>l.startsWith('All,2,')),/^All,2,2,2,2,0,0,/);
 });
+
+test('paired detectors extend only inward and split different shades at the midpoint',()=>{
+  const a={m:1,color:1}, b={m:3.5,color:3};
+  assert.equal(predict('pair2',2,a,b),null);
+  assert.equal(predict('pair3',2,a,b),1);
+  assert.equal(predict('pair3',2.5,a,b),3);
+  assert.equal(predict('pair3',3.75,b),3);
+  assert.equal(predict('pair3',3.76,b),null);
+  assert.deepEqual(segments([a,b],0,5,.25,null,3),[
+    {a:.75,b:2.25,color:1},{a:2.25,b:3.75,color:3}
+  ]);
+});
+
+test('normal readings, closure boundaries and large gaps interrupt a slow pair',()=>{
+  const a={m:1,color:2}, b={m:3,color:2}, clear={m:2,color:0};
+  const marks=[{a:.75,b:1.25,color:2},{a:2.75,b:3.25,color:2}];
+  assert.deepEqual(segments([a,b],0,4,.25,null,2),[{a:.75,b:3.25,color:2}]);
+  assert.deepEqual(segments([a,clear,b],0,4,.25,null,2),marks);
+  assert.deepEqual(segments([a,b],0,4,.25,[1.5,2.5],2),marks);
+  assert.deepEqual(segments([a,b],0,4,.25,null,1.99),marks);
+  assert.equal(predict('pair3',1.5,a,clear),null);
+});
+
+test('December 20 closure is specific to its date and direction',()=>{
+  const speeds=Array(1152).fill(60),full=[];
+  full[969]=1;
+  const run=(id,start)=>evaluate([{id,ss:[{id:1,route:4,m:23,speeds,full}],links:[]}],start);
+  assert.match(run('4W',17),/^All,pair3,0,/m);
+  assert.match(run('4E',17),/^All,pair3,1,/m);
+  assert.match(run('4W',10),/^Dec13,pair3,1,/m);
+});

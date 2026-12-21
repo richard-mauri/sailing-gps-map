@@ -2,17 +2,17 @@
 
 ## Traffic overlay · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
 
-**December 21 · Congestion-only study complete.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.21.26.1 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays **December 19, 2026, 5 PM Pacific speeds and a separate December 20 westbound closure fixture** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
+**December 21 · Paired segments checked on two weeks of four days each.** The [preview](https://feature-issue-76.sailing-gps-map.pages.dev/) is v2.8.0 Build 12.21.26.1 on `feature/issue-76`, targeting `gh-pages` at `a485bd8`. It displays **December 19, 2026, 5 PM Pacific speeds and a separate December 20 westbound closure fixture** between Antioch and Concord. It cannot show current speeds or closures. Fastest Route and ETA exclude live traffic.
 
 ### [Congestion-only results](tools/traffic-survey/CONGESTION.md)
 
-**Evaluate orange and red slowdowns only.** Blank roads can mean normal speed or missing data. Continuous mileage alone cannot decide whether this is useful. Regional coverage beyond SR-4 remains required.
+**Keep orange and red marks at reporting slow detectors.** Limit isolated marks to a quarter mile per side. For the next visual comparison, connect consecutive slow detectors on the same alignment and direction up to three miles apart. Normal readings bound the marks. Respect known closures. Blank roads can mean normal speed or missing data.
 
-Across four days, linear interpolation with one-mile end limits detected 69.68% of withheld freeway slowdowns at 78.75% precision. The one-mile midpoint rule detected 69.29% at 73.96% precision. On SR-4 the linear variant caught just 300 of 1,004 slow readings with 375 false alarms. Only 31 of 59 routes had eligible test readings. These are five-minute samples, not separate incidents.
+In the December 10–13 validation, paired segments reached 85.94% precision and 54.05% recall on withheld freeway readings. Linear interpolation with one-mile ends reached 81.05% and 70.78%. Pairing reduced eastbound SR-4 false alarms from 189 to 14 but caught only 34 of 245 slow samples. This tests inference between sensors. Direct readings remain visible. Only 31 of 59 routes had eligible reference samples.
 
-**Next** compare short marks at isolated slow detectors with lines supported by two nearby slow detectors. Check each direction and validate on different dates. Keep TrafficGo, Pages packaging, tunnel changes and live activation deferred. No SR-4-only release.
+**Next** compare the two approaches side by side on regional road geometry using all available detectors, including SR-4 in both directions. Quantify isolated marks versus connected slowdowns and inspect long gaps. Keep regional expansion required. No SR-4-only release. TrafficGo, Pages packaging, tunnel changes and live activation remain deferred.
 
-68 targeted tests passed. See PR #77 for CI. No runtime changes or operator action.
+71 targeted tests passed. See PR #77 for CI. No runtime changes or operator action.
 
 ### Earlier continuous coverage study
 

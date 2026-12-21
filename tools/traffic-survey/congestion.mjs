@@ -1,7 +1,12 @@
 // Offline leave-one-location-out evaluation. Each alignment and direction
 // is independent. Speeds are mph and distances are SHN odometer miles.
 const day = 288;
-const methods = ['linear', 'linear+1', 0.25, 0.5, 1, 1.5, 2, 3, 5, 10];
+const methods = ['linear', 'linear+1', 0.25, 0.5, 1, 1.5, 2, 3, 5, 10, 'pair2', 'pair3'];
+const markRadius = 0.25;
+const pairLimits = new Map([['pair2', 2], ['pair3', 3]]);
+function connects(left, right, limit) {
+  return left?.color && right?.color && right.m - left.m <= limit;
+}
 export function baseline(speeds, heldDay) {
   const values = speeds.filter((v,i) => v !== null && Math.floor(i/day) !== heldDay);
   values.sort((a,b) => a-b);
@@ -23,6 +28,10 @@ export function split(points, closed) {
 export function predict(method, x, left, right) {
   const a = left ? x-left.m : Infinity;
   const b = right ? right.m-x : Infinity;
+  if (pairLimits.has(method)) {
+    // A normal station limits the mark even though it has no visible color.
+    method = connects(left, right, pairLimits.get(method)) ? Infinity : markRadius;
+  }
   if (method === 'linear' || method === 'linear+1') {
     if (left && right && right.m-left.m <= 3) {
       const t = a/(a+b);
@@ -36,15 +45,17 @@ export function predict(method, x, left, right) {
   return a < b ? left.color : right.color;
 }
 
-export function segments(points, lo, hi, radius, closed) {
+export function segments(points, lo, hi, radius, closed, pairLimit = 0) {
   const out = [];
   split(points, closed).forEach((part,side) => {
     const start = side ? Math.max(lo,closed[1]) : lo;
     const end = closed && !side ? Math.min(hi,closed[0]) : hi;
     part.forEach(({m,color},i) => {
       if (!color) return;
-      const a = Math.max(start,m-radius,i ? (m+part[i-1].m)/2 : start);
-      const b = Math.min(end,m+radius,i+1<part.length ? (m+part[i+1].m)/2 : end);
+      const before = connects(part[i-1], part[i], pairLimit) ? Infinity : radius;
+      const after = connects(part[i], part[i+1], pairLimit) ? Infinity : radius;
+      const a = Math.max(start,m-before,i ? (m+part[i-1].m)/2 : start);
+      const b = Math.min(end,m+after,i+1<part.length ? (m+part[i+1].m)/2 : end);
       if (b<=a) return;
       const prev = out.at(-1);
       if (prev && prev.color===color && prev.b===a) prev.b=b;
@@ -75,7 +86,7 @@ export function score(c, actual, guess) {
   if (guess>=2) c.redShown++;
 }
 
-export function evaluate(study) {
+export function evaluate(study, firstDay = 17) {
   const stats = new Map();
   const counters = group => {
     if (!stats.has(group)) stats.set(group, methods.map(empty));
@@ -90,14 +101,14 @@ export function evaluate(study) {
       s.fast = links.some(l=>l.fast && l.lo<=s.m && l.hi>=s.m);
     }
     for (let i=0;i<4*day;i++) {
-      const closed = id==='4W' && i>=969 && i<1054 ? [22.4,24.1] : null;
+      const closed = firstDay===17 && id==='4W' && i>=969 && i<1054 ? [22.4,24.1] : null;
       const points = [];
       for (const s of ss) {
         const speed=s.speeds[i], base=s.base[Math.floor(i/day)];
         const color=band(speed,base);
         if (color!==null) points.push({m:s.m,speed,base,color,s});
       }
-      const daily=counters('Dec'+(17+Math.floor(i/day)));
+      const daily=counters('Dec'+(firstDay+Math.floor(i/day)));
       for (const part of split(points,closed)) {
         for (let j=0;j<part.length;j++) {
           const {m,s,color}=part[j];
@@ -132,14 +143,14 @@ export function evaluate(study) {
 }
 
 // A strip chart keeps actual distance and direction visible without map tiles.
-export function example(study) {
+export function example(study, firstDay = 17) {
   const color=['#ddd','#e67c00','#dc302d','#841529'];
   const label=(x,y,t,size=16)=>`<text x="${x}" y="${y}" font-size="${size}" fill="#18354a">${t}</text>`;
   const x=m=>Math.round(160+30*m);
   let svg='<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="550" viewBox="0 0 1140 550" font-family="DejaVu Sans,sans-serif">'+
-    '<title>Historical SR-4 congestion, one-mile midpoint model</title><rect width="1140" height="550" fill="#f6f8fa"/>'+
-    label(35,44,'SR-4   /   Congestion only',30)+
-    label(35,78,'December 17, 2026 · Pacific time · Five-minute averages · Caltrans PeMS',18);
+    '<title>Historical SR-4 congestion, three-mile pair model</title><rect width="1140" height="550" fill="#f6f8fa"/>'+
+    label(35,44,'SR-4   /   Congestion only   ·   3-mile pair limit',30)+
+    label(35,78,'December '+firstDay+', 2026 · Pacific time · Five-minute averages · Caltrans PeMS',18);
   for (let [i,hour] of [8,17].entries()) {
     const y=137+159*i;
     svg+=label(35,y,i?'5 PM':'8 AM',22);
@@ -150,7 +161,7 @@ export function example(study) {
       for (const part of study.filter(p=>p.id===id && p.lo<31)) {
         const pts=part.ss.map(s=>({m:s.m,color:band(s.speeds[12*hour],baseline(s.speeds,0))}))
           .filter(p=>p.color!==null);
-        for (const {a,b,color:k} of segments(pts,part.lo,Math.min(part.hi,31),1,null))
+        for (const {a,b,color:k} of segments(pts,part.lo,Math.min(part.hi,31),markRadius,null,pairLimits.get('pair3')))
           svg+=`<path d="M${x(a)} ${cy}H${x(b)}" stroke="${color[k]}" stroke-width="14"/>`;
       }
     }
