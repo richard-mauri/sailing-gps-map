@@ -6,9 +6,11 @@ Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://g
 
 **Pages packaging implemented.** Run `bash build-pages.sh` with Node 22.12+ from the checkout root. It replaces ignored `dist/` with 48 files listed in `pages-files.txt`. No Go toolchain or service files are needed to publish the app. CI builds and checks dependencies and rejects symlinked inputs. Local Chromium loaded the packaged map and all 215 historical paths offline. The test also verified stale output removal, exclusion of a mock Go source and symlink rejection.
 
-**Publication boundary.** The current branch preview serves CURRENT_WORK.md directly. Adding a build script alone does not isolate the deployed site. Keep TrafficGo source off the published branch until Pages serves only the package. Local service development and tests can proceed. No settings, DNS, tunnel, production or live overlay changes authorized. The static preview remains historical.
+**Pages settings saved by the owner.** The shared command below builds the allowlist on this branch. The current production branch lacks the script, so its fallback copies only app entry points and static assets into `dist`. Keep that fallback until the script exists on all publishing branches. The prior dashboard values were not independently recorded. Verify the preview by comparing response bodies because a missing file can return the app shell with HTTP 200.
 
-Before changing Pages, ensure both production and preview branches contain the packaging script and record the existing settings. Use framework None, repository root, build command `bash build-pages.sh` and output `dist` only after approval. Verify the public files, offline reload and exclusion of repository paths. An SPA fallback can return index.html with HTTP 200 for a missing path, so compare response bodies. Keep the old known-safe deployment available for rollback.
+```bash
+if [ -f build-pages.sh ]; then bash build-pages.sh; else mkdir dist && cp -R index.html guide.html manifest.json service-worker.js assets dist/; fi
+```
 
 ## Issue #76 — regional traffic preview
 

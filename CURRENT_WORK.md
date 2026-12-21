@@ -2,19 +2,19 @@
 
 ## Traffic overlay · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
 
-**Regional preview · v2.8.0 Build 12.21.26.2** on [feature/issue-76](https://feature-issue-76.sailing-gps-map.pages.dev/) targeting `gh-pages` at `a485bd8`. Street Map → car → View region or View SR-4. Show Traffic preserves the current view. Tap a line for station details. The December 17, 2026, 8 AM Pacific sample includes 195 slow stations on 17 highways. It supplies no live speeds or closure status. The December 20 closure remains a regression fixture only.
+**Regional preview · v2.8.0 Build 12.21.26.3** on [feature/issue-76](https://feature-issue-76.sailing-gps-map.pages.dev/) targeting `gh-pages` at `a485bd8`. Street Map → car → View region or View SR-4. Show Traffic preserves the current view. Tap a line for station details. The December 17, 2026, 8 AM Pacific sample includes 195 slow stations on 17 highways. It supplies no live speeds or closure status. The December 20 closure remains a regression fixture only.
 
 **Simplified rendering only.** Marks extend up to a quarter mile per side. Join consecutive slow detectors in the same direction on one alignment up to three miles apart. Use the nearest station’s shade and speed on each side of the midpoint. Normal readings limit the colored extent. Uncolored roads can lack data. Keep route selection, ETA and GPS recording independent.
 
 **Pages packaging implemented.** Run `bash build-pages.sh` with Node 22.12+ from the checkout root. It replaces ignored `dist/` with 48 files listed in `pages-files.txt`. No Go toolchain or service files are needed to publish the app. CI builds and checks dependencies and rejects symlinked inputs. Local Chromium loaded the packaged map and all 215 historical paths offline. The test also verified stale output removal, exclusion of a mock Go source and symlink rejection.
 
-**Publication boundary.** The current branch preview serves CURRENT_WORK.md directly. Adding a build script alone does not isolate the deployed site. Keep TrafficGo source off the published branch until Pages serves only the package. Local service development and tests can proceed. No settings, DNS, tunnel, production or live overlay changes authorized. The static preview remains historical.
+**Pages settings saved by the owner.** See [the conditional build command](DEVELOPMENT.md#static-pages-package). Keep Go off the branch until the hosted static package is verified. The browser remains on the historical sample.
 
 **TrafficGo local implementation staged** in [9c7b3b7](https://github.com/richard-mauri/sailing-gps-map/commit/9c7b3b7ecfc7efbcc7b04b875a93e7ce7bfc1104) · [Mac setup and API](https://github.com/richard-mauri/sailing-gps-map/blob/9c7b3b7ecfc7efbcc7b04b875a93e7ce7bfc1104/trafficgo/README.md). This separate commit has no branch ref to avoid triggering Pages. It is outside PR #77 and its CI. Preserve the commit until integration. The active branch contains packaging only for this step.
 
 The regional catalog reproduced exactly with 1,449 stations. Local Go tests with the race detector, vet and macOS ARM64 cross-build passed. A December 21 loopback run read all four districts with 1,403 qualifying stations and 22 colored paths on seven highways for the 12:15 PM Pacific interval end. No active closure was present in that response. Simulated tests covered closure persistence, expiry and clearance. This was a local integration check. The service was stopped. Mac execution, Safari acceptance and browser integration remain pending.
 
-**Next** verify the Pages build settings and record rollback values. Prepare the package script on every publishing branch before a shared change. After approval, select the static package and confirm the preview excludes repository files. Then apply the staged TrafficGo commit to the draft branch and run CI. Keep the existing tunnel untouched until separately approved. No additional feasibility study or timed gate.
+**Next** verify preview exclusions, integrate the staged service and run CI. Check loopback on the Mac before adding a route on an existing tunnel. No new feasibility study or timed gate.
 
 77 targeted tests passed. Generating from the regional archives reproduced the sample and historical map byte for byte. Local 390 × 844 Chromium with Leaflet and no external tiles passed region and SR-4 framing, tap details, zoom clearing, redraw and removal. Mac and iPhone Safari acceptance is pending. See PR #77 for CI and hosted checks.
 
@@ -33,7 +33,7 @@ The owner requires useful coverage beyond SR-4. [Napa to Monterey, east to Tracy
 
 1. The allowlist includes the HTML, manifest, Workbox, service worker, traffic sample and assets. Update it with new static dependencies. There are no root headers or redirects at this revision.
 2. Keep private service configuration, caches, logs and durable closure state outside the checkout. CI packages only the static app.
-3. Verify current Cloudflare settings and record rollback values. After approval, use framework **None**, repository root, build command `bash build-pages.sh` and build output directory `dist`. Ensure the script exists on every branch that will build before switching shared settings. Verify a Pages preview serves the app, guide, manifest, assets and service worker at unchanged URLs and does not return excluded file contents. Check production after authorized promotion. If reverting, use a known safe deployment and avoid publishing a repository root containing service files.
+3. The owner saved a shared build command with a fallback for branches lacking the script. Output is `dist`. Check preview contents before integrating service code. Never restore root publishing with service files present.
 
 **Deployment stays on hold.** The navigation Worker and production site remain unchanged.
 
