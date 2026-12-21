@@ -10,7 +10,11 @@
 
 **Publication boundary.** The current branch preview serves CURRENT_WORK.md directly. Adding a build script alone does not isolate the deployed site. Keep TrafficGo source off the published branch until Pages serves only the package. Local service development and tests can proceed. No settings, DNS, tunnel, production or live overlay changes authorized. The static preview remains historical.
 
-**Next** test TrafficGo locally. Device acceptance remains pending. No new feasibility study or timed reliability gate.
+**TrafficGo local implementation staged** in [9c7b3b7](https://github.com/richard-mauri/sailing-gps-map/commit/9c7b3b7ecfc7efbcc7b04b875a93e7ce7bfc1104) · [Mac setup and API](https://github.com/richard-mauri/sailing-gps-map/blob/9c7b3b7ecfc7efbcc7b04b875a93e7ce7bfc1104/trafficgo/README.md). This separate commit has no branch ref to avoid triggering Pages. It is outside PR #77 and its CI. Preserve the commit until integration. The active branch contains packaging only for this step.
+
+The regional catalog reproduced exactly with 1,449 stations. Local Go tests with the race detector, vet and macOS ARM64 cross-build passed. A December 21 loopback run read all four districts with 1,403 qualifying stations and 22 colored paths on seven highways for the 12:15 PM Pacific interval end. No active closure was present in that response. Simulated tests covered closure persistence, expiry and clearance. This was a local integration check. The service was stopped. Mac execution, Safari acceptance and browser integration remain pending.
+
+**Next** verify the Pages build settings and record rollback values. Prepare the package script on every publishing branch before a shared change. After approval, select the static package and confirm the preview excludes repository files. Then apply the staged TrafficGo commit to the draft branch and run CI. Keep the existing tunnel untouched until separately approved. No additional feasibility study or timed gate.
 
 77 targeted tests passed. Generating from the regional archives reproduced the sample and historical map byte for byte. Local 390 × 844 Chromium with Leaflet and no external tiles passed region and SR-4 framing, tap details, zoom clearing, redraw and removal. Mac and iPhone Safari acceptance is pending. See PR #77 for CI and hosted checks.
 
@@ -23,7 +27,7 @@ The owner requires useful coverage beyond SR-4. [Napa to Monterey, east to Tracy
 
 ### TrafficGo and Pages rollout
 
-**Isolate Pages output before publishing Go files.** Keep one repository, Issue #76 and PR #77. GPS Map stays a static app. Plan a separate Go module in `trafficgo/` with its own tests, startup script and ARM64 executable. This replaces the proposed traffic Worker deployment and SailingGo integration. The earlier Worker tests and deployment notes are reference material only. No changes to the existing navigation Worker.
+**Isolate Pages output before publishing Go files.** Keep one repository, Issue #76 and PR #77. GPS Map stays a static app. Use the staged Go module in `trafficgo/` with its own tests, startup script and ARM64 executable. This replaces the proposed traffic Worker deployment and SailingGo integration. The earlier Worker tests and deployment notes are reference material only. No changes to the existing navigation Worker.
 
 #### Pages packaging plan
 
