@@ -2,6 +2,11 @@
 # Manual historical study only. Keep provider downloads out of the Pages tree.
 set -euo pipefail
 umask 077
+# In launcher mode only the generated filename goes to stdout.
+if [[ ${1:-} == --trafficgo ]]; then
+  exec 3>&1
+  exec 1>&2
+fi
 src=$(cd "$(dirname "$0")" && pwd)
 out=$(mktemp -d "${TMPDIR:-/tmp}/gps-area.XXXXXXXX")
 echo "Survey directory $out"
@@ -29,4 +34,7 @@ layer() {
 }
 layer c CRS_Functional_Classification OBJECTID,RouteID,F_System 1000 'F_System%3C%3D3'
 layer p SHN_Postmiles_Tenth OBJECTID,Route,Direction,Odometer,RteSuffix,District,County,RouteType 2000 '1%3D1'
-node "$src/area.mjs" "$out"
+node "$src/area.mjs" "$out" "$@"
+if [[ ${1:-} == --trafficgo ]]; then
+  printf '%s\n' "$out/catalog.json" >&3
+fi

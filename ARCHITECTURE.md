@@ -127,6 +127,8 @@ Guest UI: private navigation Browse saved and Save are disabled without a sessio
 
 ## Regional traffic (#76)
 
+[TrafficGo](trafficgo/README.md) is a separate Go module on Mac loopback. It polls districts 3, 4, 5 and 10 every five minutes. Per-district speed and closure publications must remain fresh. Unavailable districts are listed separately and a complete outage returns HTTP 503. The API exposes /health, /api/traffic/status and /api/traffic/regional. The regional response provides paths grouped by district, observation end and closure publication time. The static site has no live connection to it yet. The earlier SR-4 Worker below remains a disabled reference only. Pages packages only the static allowlist.
+
 [Traffic UI](assets/js/traffic.js) loads a single same-origin [historical regional sample](assets/js/traffic-regional.json) precached by Workbox. The generator clips Caltrans State Highway Network geometry to orange and red PeMS station ranges, retaining travel direction, station speed and baseline. Consecutive slow stations at most three miles apart meet at the midpoint. Unpaired ends extend at most a quarter mile and stop at closer midpoints. Samples omit normal speeds, unavailable observations and the unrelated December 20 closure. Pan and zoom do not request data. Switching maps aborts pending loads and removes the overlay.
 
 The [isolated test package](DEVELOPMENT.md#traffic-worker-deployment-plan) serves a minimal street map and the API from one test Worker. Only the generated copy of the traffic script selects the API. Static assets exclude the historical speed file, GPS, sign-in, navigation and service worker. The disabled endpoint returns 404.

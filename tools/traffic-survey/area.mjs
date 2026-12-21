@@ -3,7 +3,7 @@ import { createGunzip } from 'node:zlib';
 import { classify, archiveRow } from './survey.mjs';
 import assert from 'node:assert/strict';
 process.chdir(process.argv[2]);
-const study = (process.argv.includes('--congestion') || process.argv.includes('--slowdowns')) ? [] : null;
+const study = (process.argv.includes('--congestion') || process.argv.includes('--slowdowns') || process.argv.includes('--trafficgo')) ? [] : null;
 const firstDay = process.argv.includes('--previous-week') ? 10 : 17;
 const byId = new Map();
 for (const [, district, block] of fs
@@ -345,4 +345,9 @@ if (process.argv.includes('--congestion')) {
   const { evaluate, example } = await import('./congestion.mjs');
   fs.writeFileSync('congestion.csv', evaluate(study, firstDay));
   fs.writeFileSync('congestion.svg', example(study, firstDay));
+}
+if (process.argv.includes('--trafficgo')) {
+  assert.equal(firstDay,17);
+  const {catalog}=await import('../../trafficgo/catalog.mjs');
+  fs.writeFileSync('catalog.json',JSON.stringify(catalog(study)));
 }

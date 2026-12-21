@@ -12,6 +12,10 @@ Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://g
 if [ -f build-pages.sh ]; then bash build-pages.sh; else mkdir dist && cp -R index.html guide.html manifest.json service-worker.js assets dist/; fi
 ```
 
+## Local TrafficGo
+
+[Setup and endpoints](trafficgo/README.md) · Run `(cd trafficgo && go vet ./... && go test -race ./...)`. CI also cross-builds the ARM64 Mac binary. Never place the binary, catalog or closure files inside Pages output. After deployment, compare the app shell to the body returned for /trafficgo/main.go and /trafficgo/go.mod. A 200 SPA fallback matching index.html is expected on the current preview.
+
 ## Issue #76 — regional traffic preview
 
 The [development-only traffic survey](tools/traffic-survey/README.md) uses Node built-ins. Run `node --test tools/traffic-survey/survey.test.mjs` offline. The separate manual collection requires network access. Raw downloads stay outside the Pages tree. The preview defaults to the static regional sample. Run `node tools/traffic-survey/verify.mjs` with Node 22+ and curl to compare the six saved rolling captures with the December 20 daily archives. The December 21 replay passed using lane flags to reconstruct rolling precision while checking the whole-percent archive total. Exit 2 means pending, exit 1 means failure, and exit 0 requires all 30 comparisons to match. See the survey guide for limitations.
