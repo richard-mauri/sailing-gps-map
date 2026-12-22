@@ -2073,7 +2073,7 @@ test("Inspect average speed uses elapsed time and handles missing or stationary 
 const pointAPI = require("../assets/js/online-waypoints.js");
 const pointUI = require("../assets/js/conditions.js");
 const samplePoint = {
-  observed_wind:{station_name:"Pittsburg", distance_nm:3.7, observed_at:"2026-12-22T13:48:00Z",
+  observed_wind:{station_name:"9415115 - Pittsburg", distance_nm:3.7, observed_at:"2026-12-22T13:48:00Z",
     age_minutes:5, speed_kt:4.3, gust_kt:5.8, from_deg:266},
   predicted_current:{station_name:"Antioch Point", distance_nm:0.6, predicted_at:"2026-12-22T13:54:00Z",
     speed_kt:0.48, phase:"ebb", mean_toward_deg:314, next_slack:"2026-12-22T16:09:00Z"}

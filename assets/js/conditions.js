@@ -10,7 +10,7 @@
   const clock = value => new Date(value).toLocaleTimeString(undefined, {hour:"numeric", minute:"2-digit"});
   const station = data => {
     const name = [data.station_name, data.station_id].find(v => typeof v === "string" && v.trim());
-    return [name?.trim().slice(0, 120), valid(data.distance_nm) && data.distance_nm.toFixed(1) + " nm"]
+    return [name?.trim().replace(/^\d{7}\s+-\s+(?=\S)/, "").slice(0, 120), valid(data.distance_nm) && data.distance_nm.toFixed(1) + " nm"]
       .filter(Boolean).join(" · ");
   };
 
@@ -57,7 +57,7 @@
       if (row.value) {
         const line = row.details.filter(Boolean).join(" · ");
         if (line) add(section, "p", line);
-        if (row.site) add(section, "small", row.site);
+        if (row.site) add(section, "small", row.site.replace(/ (\d+\.\d) nm$/, " $1\u00a0nm"));
         add(section, "small", row.when);
       }
     }
