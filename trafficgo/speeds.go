@@ -18,8 +18,10 @@ var decimal = regexp.MustCompile("^-?([0-9]+[.]?[0-9]*|[.][0-9]+)$")
 var pacific, _ = time.LoadLocation("America/Los_Angeles")
 
 const period = 5 * time.Minute
+const speedWindow = 45 * time.Minute
 
-func fresh(t, now time.Time) bool { return !t.After(now) && now.Sub(t) < 3*period }
+func fresh(t, now time.Time) bool         { return !t.After(now) && now.Sub(t) < 3*period }
+func usableSpeed(end, now time.Time) bool { return !end.After(now) && now.Sub(end) < speedWindow }
 func interval(s string) (time.Time, error) {
 	const format = "01/02/2006 15:04:05"
 	t, e := time.ParseInLocation(format, s, pacific)
@@ -41,7 +43,7 @@ func parseSpeeds(data []byte, now time.Time) (speeds, error) {
 	}
 	rows := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	end, e := interval(strings.TrimSuffix(rows[0], "\r"))
-	if len(rows) < 2 || e != nil || !fresh(end, now) {
+	if len(rows) < 2 || e != nil || !usableSpeed(end, now) {
 		return out, invalid
 	}
 	values := map[string]float64{}

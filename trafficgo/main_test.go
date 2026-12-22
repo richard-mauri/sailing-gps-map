@@ -117,6 +117,23 @@ func TestRestartAndClearance(t *testing.T) {
 		t.Fatal("older report accepted")
 	}
 }
+func TestSpeedWindow(t *testing.T) {
+	end := now.Add(-5 * time.Minute)
+	for _, age := range []time.Duration{-1, 15 * time.Minute, 32 * time.Minute, 45*time.Minute - 1, 45 * time.Minute} {
+		at := end.Add(age)
+		allowed := age >= 0 && age < 45*time.Minute
+		if _, err := parseSpeeds([]byte(sample), at); (err == nil) != allowed {
+			t.Fatalf("parse at %v: %v", age, err)
+		}
+		s := service{results: map[string]result{"4": {District: "4", End: end, Reported: at}}, now: func() time.Time { return at }}
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest("GET", "/api/traffic/regional", nil))
+		if (w.Code == 200) != allowed {
+			t.Fatalf("age %v: %d", age, w.Code)
+		}
+	}
+}
+
 func TestStatus(t *testing.T) {
 	s := service{results: map[string]result{"4": {District: "4", End: now, Reported: now, Lines: []line{{Route: 4}}}}, now: func() time.Time { return now }}
 	for url, code := range map[string]int{"/health": 200, "/api/traffic/status": 200, "/api/traffic/regional": 200, "/api/traffic/regional?lat=1": 400, "/": 404} {
@@ -163,6 +180,19 @@ func TestTrafficOrigins(t *testing.T) {
 					t.Fatal(origin, w)
 				}
 			}
+		}
+	}
+}
+
+func TestDelayedClearance(t *testing.T) {
+	for _, age := range []time.Duration{32 * time.Minute, 49 * time.Minute, 50 * time.Minute} {
+		at := now.Add(age)
+		st, err := reconcile([]byte(report("A", at.Unix(), now.Unix())), "4", state{}, at)
+		if err != nil || (len(st.Events) == 1) != (age < 50*time.Minute) {
+			t.Fatal(age, st, err)
+		}
+		if age < 45*time.Minute && len(road4().lines("4", speeds{now, map[string]float64{"1": 5}}, st.Events)) != 0 {
+			t.Fatal("exposed pre-clearance speed")
 		}
 	}
 }

@@ -24,7 +24,7 @@ curl -sS http://127.0.0.1:8090/api/traffic/status
 curl -sS http://127.0.0.1:8090/api/traffic/regional
 ```
 
-Health indicates process liveness. The regional response groups station speeds and directional paths by district. Each district includes the speed interval end and closure publication in UTC. Missing districts are explicitly listed. No fresh districts means HTTP 503. Speeds at or above 60% of baseline leave roads uncolored. Neighboring slow stations share a midpoint within three miles. Isolated ends extend up to a quarter mile. There is no joining across districts. Lines are estimated extents, not measured queues.
+Health indicates process liveness. The regional response groups station speeds and directional paths by district. Each district includes the speed interval end and closure publication in UTC. Missing districts are explicitly listed. HTTP 503 means no districts are usable. The map flags speeds as delayed at 15 minutes. Both client and server discard speeds at 45 minutes from interval end and closure reports at 15 minutes from publication. Keep cleared events for 50 minutes to cover the oldest five-minute interval. Speeds at or above 60% of baseline leave roads uncolored. Neighboring slow stations share a midpoint within three miles. Isolated ends extend up to a quarter mile. There is no joining across districts. Lines are estimated extents, not measured queues.
 
 ## Limits
 

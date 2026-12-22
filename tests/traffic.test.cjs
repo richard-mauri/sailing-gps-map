@@ -167,11 +167,41 @@ test("invalid timestamps, paths, speeds and non-congested samples fail closed",(
   assert.throws(()=>regionalLines({...regional,start:"bad"}));
 });
 
-const {districtData,monitor}=require("../assets/js/traffic.js");
+const {districtData,monitor,noticeText}=require("../assets/js/traffic.js");
 const epoch=Date.parse("2026-12-22T00:50:00Z");
 const district=(id,minutesAgo,lines)=>({district:id,stations:2,barriers:0,lines,
   end:new Date(epoch-minutesAgo*60000).toISOString(),reported:new Date(epoch-120000).toISOString()});
-const feed=()=>({districts:[district("4",10,[regional.lines[0]]),district("5",5,[regional.lines[1]])],unavailable:["3","10"]});
+const feed=()=>({districts:[{...district("4",10,[regional.lines[0]]),reported:new Date(epoch-600000).toISOString()},district("5",5,[regional.lines[1]])],unavailable:["3","10"]});
+
+test("delayed speeds retain lines until 45 minutes with current closure data",()=>{
+  assert.equal(noticeText(null),"Checking traffic…");
+  assert.equal(noticeText([]),"Traffic unavailable");
+  const body=feed();
+  body.districts[0]=district("4",40,[regional.lines[0]]);
+  const rows=ms=>districtData(body,epoch+ms,new Map());
+  assert.equal(rows(299999)[0].lines.length,1);
+  assert.equal(noticeText(rows(299999)),"Traffic delayed");
+  assert.equal(noticeText(rows(300000)),"Partial traffic data");
+  assert.equal(noticeText(Array(4).fill({delayed:false})),"");
+  assert.deepEqual(rows(300000).map(r=>r.district),["5"]);
+});
+
+test("delay begins on timer without waiting for the next fetch",async()=>{
+  let time=epoch,paint,wait,latest;
+  const body=feed();
+  body.districts[0]=district("4",10,[regional.lines[0]]);
+  const host={setTimeout(fn,ms){paint=fn;wait=ms;},clearTimeout(){},setInterval(){},clearInterval(){},
+    addEventListener(){},removeEventListener(){},fetch:async()=>Response.json(body)};
+  host.document=host;
+  const stop=monitor((_,rows)=>latest=noticeText(rows),host,()=>time);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(latest,"Partial traffic data");
+  assert.equal(wait,300000);
+  time+=wait;
+  paint();
+  assert.equal(latest,"Traffic delayed");
+  stop();
+});
 
 test("independent district freshness, empty lines, invalid geometry and rollback",()=>{
   const latest=new Map(),body=feed();

@@ -179,7 +179,7 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.RLock()
 	for _, d := range districts {
 		v := s.results[d]
-		if !fresh(v.End, now) || !fresh(v.Reported, now) {
+		if !usableSpeed(v.End, now) || !fresh(v.Reported, now) {
 			out.Unavailable = append(out.Unavailable, d)
 			continue
 		}

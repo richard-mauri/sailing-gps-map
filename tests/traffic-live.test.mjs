@@ -156,7 +156,7 @@ test('Street Map gates polling, never requests the archive in live mode and stop
   assert.match(source,/const live = false;/);
   for (const live of [false,true,"regional"]) {
     const regional=live==="regional";
-    let active=true,launch,dialog,signal;
+    let active=true,launch,dialog,signal,notice;
     const nodes={},events={},paths=[];
     const element=()=>({
       setAttribute(){},replaceChildren(){},remove(){},prepend(){},
@@ -168,7 +168,7 @@ test('Street Map gates polling, never requests the archive in live mode and stop
     const map={on(key,fn){events[key]=fn;},getPane:element,
       getBounds:()=>({pad:()=>({intersects:()=>false})}),getZoom:()=>15,
       getPixelOrigin:()=>({}),project:()=>({subtract:()=>({x:1,y:2})})};
-    const L={SVG:{create:element},DomEvent:{disableClickPropagation(){}},latLngBounds:()=>({}),
+    const L={control:()=>({addTo(){notice=this.onAdd();},remove(){notice=null;}}),SVG:{create:element},DomEvent:{disableClickPropagation(){}},latLngBounds:()=>({}),
       Layer:{extend:methods=>class {addTo(){methods.onAdd();} remove(){methods.onRemove();}}}};
     const host={document,map,L,AbortController,streetMap:{active:()=>active},
       setTimeout,clearTimeout,setInterval:(fn,ms)=>setInterval(fn,ms).unref(),clearInterval,
@@ -188,9 +188,11 @@ test('Street Map gates polling, never requests the archive in live mode and stop
     nodes.input.checked=true;
     nodes.input.onchange();
     await new Promise(resolve=>setImmediate(resolve));
+    if(regional) assert.equal(notice.textContent,"Traffic unavailable");
     active=false;
     events['layeradd layerremove baselayerchange']();
     assert.equal(nodes.input.checked,false);
+    if(regional) assert.equal(notice,null);
     assert.deepEqual(paths,regional?['https://traffic.themauris.org/api/traffic/regional']:live?['assets/js/traffic-roads.json','/api/traffic/sr4']:['assets/js/traffic-regional.json']);
     if(live) assert.ok(signal.aborted);
   }

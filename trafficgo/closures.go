@@ -7,6 +7,9 @@ import (
 	"time"
 )
 
+// Even the oldest usable interval must start after clearance before we forget it.
+const retainSeconds = int64((speedWindow + period) / time.Second)
+
 type event struct {
 	Route      int
 	Dir        string
@@ -57,7 +60,7 @@ func reconcile(data []byte, d string, prior state, now time.Time) (state, error)
 	}
 	next := state{stamp, map[string]event{}}
 	for k, v := range prior.Events {
-		if v.End == 0 || now.Unix()-v.End < 1200 {
+		if v.End == 0 || now.Unix()-v.End < retainSeconds {
 			next.Events[k] = v
 		}
 	}
@@ -92,7 +95,7 @@ func reconcile(data []byte, d string, prior state, now time.Time) (state, error)
 			}
 		}
 		old, found := next.Events[r.Index]
-		if !found && end > 0 && now.Unix()-end >= 1200 {
+		if !found && end > 0 && now.Unix()-end >= retainSeconds {
 			continue
 		}
 		_, number, ok := strings.Cut(b.BeginRoute, "-")

@@ -74,7 +74,13 @@
       baseline:p.baseline.toFixed(1),source:"Station "+p.station+" · Estimated extent"};
   }
   const endpoint = "https://traffic.themauris.org/api/traffic/regional";
-  const period = 300000, maxAge = 3*period;
+  const period = 300000, delayAge = 3*period, speedAge = 9*period, closureAge = 3*period;
+  function noticeText(rows) {
+    if (!rows) return "Checking traffic…";
+    if (!rows.length) return "Traffic unavailable";
+    if (rows.some(r=>r.delayed)) return "Traffic delayed";
+    return rows.length<districts.length ? "Partial traffic data" : "";
+  }
   const districts = ["3","4","5","10"];
   function districtData(data,now,latest) {
     if (!Array.isArray(data?.districts) || !Array.isArray(data.unavailable)) throw Error();
@@ -84,14 +90,14 @@
     for (const row of data.districts) {
       const {district,stations,barriers,lines=[]} = row;
       const end = Date.parse(row.end), reported = Date.parse(row.reported);
-      const expires = Math.min(end,reported)+maxAge;
+      const expires = Math.min(end+speedAge,reported+closureAge);
       const prior = latest.get(district);
       if (!Number.isFinite(expires) || end%period || end>now || reported>now || expires<=now ||
           !Number.isInteger(stations) || stations<=0 || !Number.isInteger(barriers) || barriers<0 ||
           !Array.isArray(lines) || (prior && (end<prior.end || reported<prior.reported))) continue;
       try {
         const paths = lines.length ? regionalLines({start:row.end,lines}) : [];
-        valid.push({district,end,reported,expires,lines:paths.map(p=>({...p,end,district}))});
+        valid.push({district,end,reported,expires,delayed:now>=end+delayAge,lines:paths.map(p=>({...p,end,district}))});
         latest.set(district,{end,reported});
       } catch { /* Discard only the district with malformed geometry. */ }
     }
@@ -106,7 +112,14 @@
       host.clearTimeout(expiry);
       const time=now();
       rows=rows.filter(r=>r.end<=time && r.reported<=time && time<r.expires);
-      if (rows.length) expiry=host.setTimeout(paint,Math.min(...rows.map(r=>r.expires))-time);
+      if (rows.length) {
+        let next=Infinity;
+        for (const row of rows) {
+          row.delayed=time>=row.end+delayAge;
+          next=Math.min(next,row.expires,row.delayed ? Infinity : row.end+delayAge);
+        }
+        expiry=host.setTimeout(paint,next-time);
+      }
       show(rows.flatMap(r=>r.lines),rows);
     }
     async function refresh() {
@@ -154,7 +167,7 @@
     };
   }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = {regionalLines,districtData,monitor,layerEvents,projectPath,offset,nearest,inspectLine,projectLines};
+    module.exports = {noticeText,regionalLines,districtData,monitor,layerEvents,projectPath,offset,nearest,inspectLine,projectLines};
     return;
   }
   const panel = document.getElementById("map-control-panel");
@@ -201,7 +214,19 @@
       timeZone:"America/Los_Angeles",hour:"numeric",minute:"2-digit"
     });
   }
+  const badge = document.createElement("button");
+  badge.type="button";
+  badge.className="traffic-notice";
+  badge.setAttribute("aria-live","polite");
+  badge.setAttribute("aria-haspopup","dialog");
+  badge.onclick=()=>launch.click();
+  L.DomEvent.disableClickPropagation(badge);
+  const notice=L.control({position:"bottomright"});
+  notice.onAdd=()=>badge;
   function describe() {
+    const message=toggle.checked ? noticeText(summaries) : "";
+    badge.hidden=!message;
+    badge.textContent=message;
     if (!toggle.checked) status.textContent="Show recent slowdowns · Updates every 5 minutes";
     else if (!summaries) status.textContent="Checking traffic…";
     else if (!summaries.length) status.textContent="Traffic unavailable · Retrying automatically";
@@ -209,7 +234,7 @@
       const ends=summaries.map(d=>d.end);
       const oldest=Math.min(...ends), newest=Math.max(...ends);
       const missing=districts.filter(d=>!summaries.some(r=>r.district===d));
-      status.textContent="Speeds through "+clock(oldest)+(newest===oldest?"":" – "+clock(newest))+" PT"+
+      status.textContent=(summaries.some(r=>r.delayed)?"Delayed · ":"")+"Speeds through "+clock(oldest)+(newest===oldest?"":" – "+clock(newest))+" PT"+
         (missing.length?" · Unavailable: "+missing.map(d=>"D"+d).join(", "):"")+
         (lines.length?"":" · No reported slowdowns");
     }
@@ -229,7 +254,7 @@
       const title = document.createElement("strong"), value = document.createElement("p");
       const direction = ({E:"Eastbound",W:"Westbound",N:"Northbound",S:"Southbound"})[p.dir];
       title.textContent = direction+" · "+p.speed+" mph · "+p.label;
-      value.textContent = clock(p.end)+" PT · "+p.source+" · Estimated free flow "+p.baseline+" mph";
+      value.textContent = (Date.now()>=p.end+delayAge?"Delayed · ":"")+clock(p.end)+" PT · "+p.source+" · Estimated free flow "+p.baseline+" mph";
       article.append(title,value);
       details.append(article);
     }
@@ -263,10 +288,11 @@
   const Traffic = L.Layer.extend({
     getAttribution() { return '<a href="https://pems.dot.ca.gov/" target="_blank" rel="noopener noreferrer">PeMS · Recent</a>'; },
     onAdd() {
+      notice.addTo(map);
       map.getPane("overlayPane").prepend(svg);
       draw();
     },
-    onRemove() { svg.remove(); svg.replaceChildren(); drawn = []; },
+    onRemove() { notice.remove(); svg.remove(); svg.replaceChildren(); drawn = []; },
     getEvents() { return layerEvents(svg, draw); }
   });
   const layer = new Traffic();
@@ -275,6 +301,7 @@
   function setVisible(on) {
     toggle.checked = on;
     launch.setAttribute("aria-pressed",String(on));
+    describe();
     if (on) {
       layer.addTo(map);
       if (!stop) {

@@ -1240,6 +1240,11 @@ dialog.street-search[open] { display:flex; flex-direction:column; gap:12px; }
 .street-destination .street-route {color:var(--suite-accent);}
 
 /* A screen-width stroke follows the rotating overlay pane beneath the route. */
+#map .traffic-notice {
+  margin:0 5px 4px 0;padding:6px 9px;border:1px solid #ffcc76;border-radius:8px;
+  background:#35240d;color:#ffe3a8;font:600 12px/1.4 system-ui;cursor:pointer;
+}
+#map .traffic-notice[hidden] { display:none; }
 #map .traffic-lines {
   position:absolute; left:0; top:0; width:1px; height:1px; overflow:visible; pointer-events:none;
 }
