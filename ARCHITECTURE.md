@@ -125,6 +125,16 @@ Public maps are browse/load accessible without a token; only the owner publishes
 
 Guest UI: private navigation Browse saved and Save are disabled without a session token; Save also and Save by default are unavailable. The saved default preference is retained on sign-out. Local actions, public maps and public online POIs remain available. A token entered is not proof of authentication; the Worker verifies every private request.
 
+## Point conditions (#80)
+
+`assets/js/conditions.js` attaches a Leaflet click listener after the control drawer and other map handlers. It waits 350 ms for a possible double tap. A second pointer, drag, context menu or zoom cancels the pending selection. Marker, popup, traffic and UI hits, open dialogs, Pocket Mode and waypoint relocation are excluded. A drawer dismissal consumes its click. Map replacement and pagehide dismiss the popup. The anchor stays in the tapped world copy, and the lookup uses the wrapped longitude.
+
+The rotation plugin bypasses Leaflet popup auto-pan. A map-container frame intersects the visible viewport with the map and reserves safe-area margins. The point card uses the projected tap and measured card size, preferring above, below or beside the anchor, then constraining both axes. Only the readings scroll. The header and × stay visible. Map movement, rotation, resize and content changes recalculate placement without panning or fetching. Moving the point off the map hides the frame. Dismissal removes observers and listeners.
+
+The [SailingGo contract](https://github.com/richard-mauri/pittsburg-saildata/blob/main/docs/CONDITIONS_API.md) is public. The `conditions` method shares the credential-free, no-referrer, bounded JSON reader in online-waypoints.js. GET /api/conditions sends the selected decimal lat/lon to the fixed HTTPS weather origin. No GPS lookup, personal records, polling, storage or automatic retries. Workbox precaches UI code only. Offline taps make no request.
+
+One active popup owns its abort controller and 12-second timeout. Replaced, closed and timed-out lookups cannot overwrite newer readings. Station names are text. Missing values stay absent, valid zeros are retained, and either station can succeed alone. Wind observations over 30 minutes old are rejected. Times are local and age describes the lookup instant. Speed uses knots and distance uses nautical miles. Direction is from for wind and mean toward for predicted current. No mean bearing is displayed at slack.
+
 ## Regional traffic (#76)
 
 [TrafficGo](trafficgo/README.md) is a separate Go module on Mac loopback. The optional [login hook](trafficgo/README.md#login-startup) reuses the existing suite launcher and does not manage the tunnel. It polls districts 3, 4, 5 and 10 every five minutes. Per-district speed and closure publications must remain fresh. Unavailable districts are listed separately and a complete outage returns HTTP 503. The API exposes /health, /api/traffic/status and /api/traffic/regional. The regional response provides paths grouped by district, observation end and closure publication time. The Street Map client uses the regional endpoint over HTTPS. Pages packages only the static allowlist.

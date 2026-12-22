@@ -2067,3 +2067,202 @@ test("Inspect average speed uses elapsed time and handles missing or stationary 
   assert.equal(api.formatTrackAverageSpeed(api.savedTrackMetrics(points.slice(0, 1))), "Unavailable");
   assert.equal(api.formatTrackAverageSpeed(null), "Unavailable");
 });
+
+
+// Selected-point conditions. Use the same browser entry point as the deployed map.
+const pointAPI = require("../assets/js/online-waypoints.js");
+const pointUI = require("../assets/js/conditions.js");
+const samplePoint = {
+  observed_wind:{station_name:"9415115 - Pittsburg", distance_nm:3.7, observed_at:"2026-12-22T13:48:00Z",
+    age_minutes:5, speed_kt:4.3, gust_kt:5.8, from_deg:266},
+  predicted_current:{station_name:"Antioch Point", distance_nm:0.6, predicted_at:"2026-12-22T13:54:00Z",
+    speed_kt:0.48, phase:"ebb", mean_toward_deg:314, next_slack:"2026-12-22T16:09:00Z"}
+};
+
+test("conditions use local times, wind from and mean flow toward independent stations", () => {
+  const [wind, current] = pointUI.readings(samplePoint, value => value.slice(11,16));
+  assert.equal(wind.site, "Pittsburg · 3.7 nm");
+  assert.equal(wind.value, "4.3 kt");
+  assert.deepEqual(wind.details, ["From W 266°","Gust 5.8 kt"]);
+  assert.equal(wind.when, "13:48 · 5 min ago");
+  assert.equal(current.site, "Antioch Point · 0.6 nm");
+  assert.equal(current.value, "Ebb · 0.48 kt");
+  assert.deepEqual(current.details, ["Mean flow toward NW 314°"]);
+  assert.equal(current.when, "13:54 · Next slack 16:09");
+});
+
+test("conditions preserve calm and north, omit absent bearings and handle partial or invalid results", () => {
+  const data = structuredClone(samplePoint);
+  Object.assign(data.observed_wind, {speed_kt:0, from_deg:0, gust_kt:0});
+  Object.assign(data.predicted_current, {phase:"slack", speed_kt:0});
+  const [wind, current] = pointUI.readings(data);
+  assert.equal(wind.value, "0.0 kt");
+  assert.deepEqual(wind.details, ["From N 0°","Gust 0.0 kt"]);
+  assert.equal(current.value,"Slack · 0.00 kt");
+  assert.deepEqual(current.details.filter(Boolean), []);
+  data.observed_wind.age_minutes = 31;
+  assert.equal(pointUI.readings(data)[0].value, undefined);
+  data.observed_wind = null;
+  data.predicted_current.phase = "flood";
+  delete data.predicted_current.mean_toward_deg;
+  assert.equal(pointUI.readings(data)[1].value,"Flood · 0.00 kt");
+  assert.deepEqual(pointUI.readings(data)[1].details.filter(Boolean), []);
+  assert.ok(pointUI.readings({predicted_current:{phase:"ebb", speed_kt:-1}}).every(r=>!r.value));
+});
+
+test("conditions use only the selected coordinates in a public bounded request", async () => {
+  const signal = new AbortController().signal;
+  let calls = 0;
+  const fetcher = async (url, options) => {
+    calls++;
+    assert.equal(url,"https://weather.themauris.org/api/conditions?lat=38.017000&lon=-121.814000");
+    assert.deepEqual(options,{method:"GET",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal});
+    return Response.json(samplePoint);
+  };
+  assert.deepEqual(await pointAPI.conditions(fetcher,38.017,-121.814,signal),samplePoint);
+  assert.equal(calls,1);
+  for (const [status,code] of [[429,"limited"],[503,"unavailable"],[200,"invalid"]]) {
+    await assert.rejects(pointAPI.conditions(async()=>new Response("bad",{status}),0,0,signal),{code});
+  }
+});
+
+function pointHarness() {
+  const timers = new Map(), events = {}, calls = [], popups = [];
+  const host = {
+    navigator:{onLine:true}, fetch(){},
+    setTimeout(fn, delay){timers.set(fn,delay);return fn;},
+    clearTimeout(fn){timers.delete(fn);},
+    addEventListener(name,fn){events[name]=fn;}
+  };
+  const rect = (width,height,left=0,top=0) => ({width,height,left,top,right:left+width,bottom:top+height});
+  const element = () => ({
+    children:[],style:{},setAttribute(){},append(...nodes){this.children.push(...nodes);},
+    replaceChildren(...nodes){this.children=nodes;},
+    remove(){this.removed=true;},
+    getBoundingClientRect(){
+      return this.className==="conditions-popup" ? rect(292, this.children[2].children[0].children.length>1?248:80) :
+        rect(304, 470, 8, 52);
+    }
+  });
+  host.append = frame => popups.push(frame);
+  host.getBoundingClientRect = () => rect(320,568);
+  host.removeEventListener = name => delete events[name];
+  const L = {GridLayer:class {}, DomEvent:{disableClickPropagation(){},disableScrollPropagation(){}}};
+  const map = {
+    on(names,fn){for(const name of names.split(" ")) events[name]=fn;},
+    off(names){for(const name of names.split(" ")) delete events[name];},
+    closePopup(){},
+    getContainer(){return host;},
+    latLngToContainerPoint(point){host.anchor=point;return host.pixel || {x:311,y:155};},
+    wrapLatLng(p){return {lat:p.lat,lng:p.lng-360};}
+  };
+  const GpsOnlineWaypoints = {
+    conditions(fetcher,lat,lon,signal){
+      return new Promise((resolve,reject)=>calls.push({lat,lon,signal,resolve,reject}));
+    }
+  };
+  const ctx = {map,L,GpsOnlineWaypoints,window:host,pocketActive:false,Swal:{isVisible:()=>false},
+    AbortController,document:{createElement:element,querySelector:()=>null}};
+  vm.runInNewContext(fs.readFileSync("assets/js/conditions.js","utf8"),ctx);
+  const click = (detail=1, hit=false, lat=38) => events.click({
+    latlng:{lat,lng:238},originalEvent:{button:0,detail,target:{closest:()=>hit}}
+  });
+  function tick(delay=350) {
+    for(const [fn,ms] of [...timers]) if(ms===delay){timers.delete(fn);fn();}
+  }
+  const text = () => JSON.stringify(popups.at(-1).children);
+  return {click,events,host,calls,popups,tick,text,ctx};
+}
+
+test("only short blank map taps query, preserving double zoom, dragging, markers and holds", () => {
+  const h = pointHarness();
+  for (const name of ["dragstart","dblclick","zoomstart","contextmenu","pointerdown","baselayerchange"]) {
+    h.click(); h.events[name](); h.tick();
+  }
+  h.click(2); h.tick();
+  h.click(1,true); h.tick();
+  h.ctx.pocketActive=true; h.click(); h.tick();
+  assert.equal(h.calls.length,0);
+  h.ctx.pocketActive=false;
+  h.click(); h.tick();
+  assert.equal(h.calls.length,1);
+  assert.equal(h.calls[0].lon,-122);
+  assert.equal(h.host.anchor.lng,238);
+});
+
+test("reselection, close, layer removal and timeout discard stale results", async () => {
+  const h=pointHarness();
+  h.click(); h.tick(); h.click(1,false,39); h.tick();
+  assert.equal(h.calls.length,2);
+  assert.equal(h.calls[0].signal.aborted,true);
+  h.calls[0].resolve(samplePoint);
+  await new Promise(setImmediate);
+  assert.match(h.text(),/Checking nearby/);
+  h.calls[1].resolve({observed_wind:samplePoint.observed_wind,predicted_current:null});
+  await new Promise(setImmediate);
+  assert.match(h.text(),/Pittsburg/);
+  assert.match(h.text(),/Unavailable/);
+  h.click(); h.tick(); h.popups.at(-1).children[1].children[1].onclick();
+  assert.ok(h.calls[2].signal.aborted);
+  h.click(); h.tick(); h.events.layerremove({layer:new h.ctx.L.GridLayer()});
+  assert.ok(h.calls[3].signal.aborted);
+  h.click(); h.tick(); h.tick(12000);
+  assert.match(h.text(),/timed out/);
+  assert.ok(h.calls[4].signal.aborted);
+  h.calls[4].resolve(samplePoint);
+  await new Promise(setImmediate);
+  assert.match(h.text(),/timed out/);
+});
+
+test("conditions stay offline without fetching and recover on a new selection", async () => {
+  const h=pointHarness();
+  h.host.navigator.onLine=false; h.click(); h.tick();
+  assert.match(h.text(),/Connect to the internet/);
+  assert.equal(h.calls.length,0);
+  h.host.navigator.onLine=true; h.click(); h.tick();
+  h.calls[0].reject({code:"limited"});
+  await new Promise(setImmediate);
+  assert.match(h.text(),/Service busy/);
+  assert.equal(h.calls.length,1);
+});
+
+test("conditions stay inside small safe areas at edges in portrait and landscape", () => {
+  for (const [w,h] of [[320,480],[320,568],[375,667],[375,530],[390,664],[568,320],[667,310],[812,375]]) {
+    const width=w-16-(w>h?88:0), height=h-16-(h>w?78:21);
+    for (const cardHeight of [80,248,320,520]) {
+      const cw=Math.min(width,292), ch=Math.min(height,cardHeight);
+      for (const x of [-8,0,10,width/2,width-1,width+8]) {
+        for (const y of [-44,0,10,height/2,height-1,height+34]) {
+          const {left,top}=pointUI.placement(x,y,width,height,cw,ch);
+          assert.ok(left>=0 && top>=0 && left+cw<=width && top+ch<=height);
+        }
+      }
+    }
+  }
+});
+
+test("conditions reflow after loading and on rotation and keep close outside the scroller", async () => {
+  const h=pointHarness();
+  h.click(); h.tick();
+  const frame=h.popups[0], panel=frame.children[1];
+  const [title,close,body]=panel.children;
+  assert.equal(title.textContent,"Wind & Current");
+  assert.equal(body.className,"conditions-readings");
+  assert.equal(panel.style.top,"11px");
+  h.calls[0].resolve(samplePoint);
+  await new Promise(setImmediate);
+  assert.equal(panel.style.top,"115px");
+  assert.equal(panel.style.left,"12px");
+  h.host.pixel={x:15,y:510};
+  h.events.rotate();
+  assert.equal(panel.style.left,"0px");
+  assert.equal(panel.style.top,"198px");
+  assert.equal(h.calls.length,1);
+  close.onclick();
+  assert.equal(frame.removed,true);
+  assert.equal(h.events.rotate,undefined);
+  assert.equal(h.events.keydown,undefined);
+  const style=fs.readFileSync("assets/css/app.css","utf8");
+  assert.match(style,/\.conditions-readings\s*\{[^}]*overflow:auto/);
+  assert.match(style,/\.conditions-popup\s*\{[^}]*max-height:100%/);
+});
