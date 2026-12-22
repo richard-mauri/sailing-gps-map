@@ -86,7 +86,7 @@ function formatChartViewportRange(b,roundDown=false){
 }
 
 const app = {
-  version: "2.8.0",
+  version: "2.9.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
   build: ""
 }
@@ -104,7 +104,6 @@ let layers = {};
 const savedMapDetails = new Map();
 const importedOverlays = [];
 let streetMap = null;
-let mapSourceBadge = null;
 const SCREEN_AWAKE_KEY = "gpsKeepScreenAwake";
 let keepScreenAwake = false;
 try { keepScreenAwake = localStorage.getItem(SCREEN_AWAKE_KEY) === "true"; } catch (_) {}
@@ -1150,6 +1149,12 @@ function suspendGpsFollow() {
   gpsRecenterOnNextFix = false;
   updateGpsBullseye();
 }
+function inspectStreetView(move) {
+  suspendGpsFollow();
+  map.streetInspection = true;
+  try { move(); } finally { map.streetInspection = false; }
+}
+
 map.on("dragstart", suspendGpsFollow);
 map.on("locateactivate", () => {
   gpsLocateActive = true;
@@ -1954,9 +1959,6 @@ controls.attributionCtrl.getContainer().addEventListener("click",event=>{
   if (!event.target.closest?.(".map-archive-credit")) return;
   event.preventDefault(); event.stopPropagation(); showCredits();
 });
-mapSourceBadge = L.DomUtil.create("div", "map-source-badge", map.getContainer());
-mapSourceBadge.setAttribute("role", "status");
-mapSourceBadge.setAttribute("aria-live", "polite");
 map.on("layeradd layerremove", renderMapSourceStatus);
 renderMapSourceStatus();
 
@@ -2017,7 +2019,6 @@ function renderMapSourceStatus() {
     preview ? "Map preview · not loaded" : "No map selected";
   const info = document.getElementById("info-map-source-status");
   if (info && info.textContent !== text) info.textContent = text;
-  if (mapSourceBadge && mapSourceBadge.textContent !== text) mapSourceBadge.textContent = text;
   const retry = document.getElementById("info-street-retry");
   if (retry) {
     retry.hidden = !activeStreet || !streetMap.hasFailures();

@@ -98,12 +98,6 @@
     summary.textContent = prompt;
   }
 
-  function inspect(move) {
-    suspendGpsFollow();
-    map.streetInspection = true;
-    try { move(); } finally { map.streetInspection = false; }
-  }
-
   function showRoute(result, origin) {
     const path = result.path.map(point => [point.lat, point.lon]);
     const miles = result.meters / 1609.344;
@@ -122,7 +116,7 @@
     const size = map.getSize();
     const panel = controls.gpsPanelCtrl.getContainer();
     const bottom = Math.min(size.y * 0.25, Math.max(38, panel.offsetHeight + 24));
-    inspect(() => map.fitBounds(bounds, {animate:false, maxZoom:17,
+    inspectStreetView(() => map.fitBounds(bounds, {animate:false, maxZoom:17,
       paddingTopLeft:[32, 55], paddingBottomRight:[54, bottom]}));
   }
 
@@ -208,7 +202,7 @@
   }
   function centerPin() {
     if (!marker || !active()) return;
-    inspect(() => map.setView(marker.getLatLng(), Math.max(16, map.getZoom()), {animate:false}));
+    inspectStreetView(() => map.setView(marker.getLatLng(), Math.max(16, map.getZoom()), {animate:false}));
   }
   function select(place) {
     if (!active()) return;

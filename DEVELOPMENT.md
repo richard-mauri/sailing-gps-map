@@ -1,6 +1,79 @@
 # Sailing GPS Map — development and verification
 
-Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://github.com/richard-mauri/homepage/blob/main/SUITE_DEVELOPMENT_POLICY.md) via [AGENTS.md](AGENTS.md). Current source version 2.8.0. See CURRENT_WORK.md and the active PR for exact-head verification. This document defines current app-specific procedures; earlier GPX, obsolete branch deployments, and historical releases are in Git/PR history.
+Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://github.com/richard-mauri/homepage/blob/main/SUITE_DEVELOPMENT_POLICY.md) via [AGENTS.md](AGENTS.md). Current source version 2.9.0. See CURRENT_WORK.md and the active PR for exact-head verification. This document defines current app-specific procedures; earlier GPX, obsolete branch deployments, and historical releases are in Git/PR history.
+
+## Static Pages package
+
+**Pages packaging implemented.** Run `bash build-pages.sh` with Node 22.12+ from the checkout root. It replaces ignored `dist/` with 47 files listed in `pages-files.txt`. No Go toolchain or service files are needed to publish the app. CI builds and checks dependencies and rejects symlinked inputs. Local Chromium loaded the packaged map and all 215 historical paths offline. The test also verified stale output removal, exclusion of a mock Go source and symlink rejection.
+
+**Pages settings saved by the owner.** The shared command below builds the allowlist on this branch. The current production branch lacks the script, so its fallback copies only app entry points and static assets into `dist`. Keep that fallback until the script exists on all publishing branches. The prior dashboard values were not independently recorded. Verify the preview by comparing response bodies because a missing file can return the app shell with HTTP 200.
+
+```bash
+if [ -f build-pages.sh ]; then bash build-pages.sh; else mkdir dist && cp -R index.html guide.html manifest.json service-worker.js assets dist/; fi
+```
+
+## Local TrafficGo
+
+Run `bash trafficgo/startup-test.sh` for isolated [Mac login launcher](trafficgo/README.md#login-startup) tests with temporary paths, mock processes and no tunnel or network access. Check the real login job separately on macOS.
+
+[Setup and endpoints](trafficgo/README.md) · Run `(cd trafficgo && go vet ./... && go test -race ./...)`. CI also cross-builds the ARM64 Mac binary. Never place the binary, catalog or closure files inside Pages output. After deployment, compare the app shell to the body returned for /trafficgo/main.go and /trafficgo/go.mod. A 200 SPA fallback matching index.html is expected on the current preview.
+
+## Issue #76 — regional traffic
+
+The [development-only traffic survey](tools/traffic-survey/README.md) uses Node built-ins. Run `node --test tools/traffic-survey/survey.test.mjs` offline. The separate manual collection requires network access. Raw downloads stay outside the Pages tree. The preview defaults to the static regional sample. Run `node tools/traffic-survey/verify.mjs` with Node 22+ and curl to compare the six saved rolling captures with the December 20 daily archives. The December 21 replay passed using lane flags to reconstruct rolling precision while checking the whole-percent archive total. Exit 2 means pending, exit 1 means failure, and exit 0 requires all 30 comparisons to match. See the survey guide for limitations.
+
+### Phase 5 incident survey
+
+Run `node --test tools/traffic-survey/closures.test.mjs`. The [survey guide](tools/traffic-survey/README.md) describes the optional D4 query, comparison with CHP and 511 and limits of the offline closure test. Eight tests cover direction, geometry, data quality, the saved SR-4 reference and synthetic status transitions. Follow the [repeatable comparison](tools/traffic-survey/README.md#check-for-an-explicit-end) to test a fresh D4 publication. On December 21, the 05:08 Pacific D4 publication confirmed the T4TA end at 15:48:15 Pacific on December 20. The regression replays the relevant fields offline after the public report rotates out. The diagnostic uses the same segment projection as snapshot generation and shares the browser’s speed segmentation. Its network request is manual. The closure fixture is test-only.
+
+### Phase 4 validation
+
+Run `node --test tests/traffic-live.test.mjs tests/traffic.test.cjs tests/street-map.test.cjs tools/traffic-survey/*.test.mjs` with Node 22.12+ or newer. The tests simulate the Worker, cache and map without calling PeMS. They cover origin and request restrictions, time zones, quality, expiry during outages, recovery, late responses and switching layers. The site index omits historical speeds and quality. Regenerate it by projecting each archive station to id, dir, meters and baseline in order. Expand only after validating additional baselines.
+
+### Historical Worker harness (local only)
+
+The [standalone API configuration](worker/wrangler.traffic.jsonc) has no routes. For an isolated test, use [stage.mjs](tools/traffic-preview/stage.mjs). It builds a temporary package outside the checkout with the Worker and an allowlist of public assets in sibling directories. The disposable map uses the same Traffic control as GPS Map. Only its copy requests the API. The Worker starts disabled, with workers.dev and preview URLs off. No hostname is configured. The regular Pages preview remains historical.
+
+Run these checks from a clean, current feature branch. The dry run and local server do not provision Cloudflare resources.
+
+```bash
+cd ~/projects/sailing-gps-map &&
+node --test tests/traffic-preview.test.mjs &&
+cfg="$(node tools/traffic-preview/stage.mjs)" &&
+npx --yes wrangler@4.176.1 deploy --dry-run --config "$cfg" &&
+npx --yes wrangler@4.176.1 dev --local --config "$cfg" --ip 127.0.0.1 --port 8791 --inspector-port 9237
+```
+
+Open http://127.0.0.1:8791/ and select Traffic → View SR-4. Reopen Traffic and expect unavailable. Verify 404 for /api/traffic/sr4, /assets/js/traffic-archive.json and /assets/js/app.js. Stop with Ctrl-C. Regenerate the package after source changes.
+
+The Worker remains a historical test fixture. Production uses TrafficGo. See [provider terms](tools/traffic-survey/README.md#provider-terms).
+
+### Regional traffic checks
+
+Use the [Mac launcher](trafficgo/README.md). Confirm the approved origin gets Access-Control-Allow-Origin on the regional GET, disallowed origins return 403 and requests without Origin still work. The browser must never fetch the historical file. Confirm that unavailable districts clear independently and cached navigation remains unchanged.
+
+#### Historical fixture reproduction
+
+Use Node 22.12+ and the [regional inputs](tools/traffic-survey/AREA.md#reproduce). Run `node tools/traffic-survey/area.mjs "$dir" --slowdowns` with the December 17–20 data. Compare the output with `cmp "$dir/traffic-regional.json" assets/js/traffic-regional.json`. The export uses the simplified rule, preserves each station on same-color runs and breaks disjoint geometry. Direction follows the SHN odometer, which increases westward on I-580. Geometry derives from tenth-mile points and can diverge from street tiles on bends.
+
+Test on Mac and iPhone Safari. On Street Map verify Show Traffic keeps the viewport, View region and View SR-4 recenter, tap details identify the nearest highway, colors clear immediately during zoom and return after movement, and switching maps removes traffic. Confirm GPS recording and the blue route remain intact. Verify district times and partial availability. No closure replay or archive selector is present.
+
+### Original SR-4 test fixtures
+
+Run `node --test tests/traffic.test.cjs tests/street-map.test.cjs`. Rebuild offline with `node tools/traffic-survey/snapshot.mjs "$INPUT_DIR/d04_text_station_5min_2026_12_19.txt.gz" "$EMPTY_DIR" "$INPUT_DIR"/area*.osm`. Use an existing empty output directory. Compare both JSON files to assets/js. Inputs are the [D4 daily archive](https://pems.dot.ca.gov/feeds/clhouse/d04/2026/12/text/station_5min/) and six local OSM XML clips from December 20. Keep source exports outside the repo. Current OSM edits may change results.
+
+The [directional road extract](assets/js/traffic-roads.json) is © OpenStreetMap contributors under [ODbL 1.0](https://www.openstreetmap.org/copyright). Bounding boxes (west, south, east, north) for reproduction from an OSM extract:
+
+- -122.038, 38.005, -121.988, 38.023
+- -121.990, 38.012, -121.938, 38.029
+- -121.940, 38.012, -121.888, 38.026
+- -121.890, 38.001, -121.838, 38.020
+- -121.840, 37.993, -121.795, 38.011
+- -121.798, 37.980, -121.746, 38.002
+
+Join 118 one-way CA 4 motorway ways by node ID. Exclude links, ramps and other routes. Project each mainline site to the matching direction within 75 m and check ordering against absolute postmile. All 75 pilot sites fell within 27 m. At 17:00 Pacific use 29 fully observed and 10 partly estimated readings with at least 50% observed and 144 qualifying daily intervals. The provisional free-flow proxy is the station's 85th percentile that day. Color by speed ratio at 80/60/40/20 percent. Interpolate speed and baseline by distance between consecutive qualifying same-direction readings at most three miles apart. Split colors where their ratio crosses a threshold. Test speed continuity without closures, estimated tap details, and an open gap for synthetic separations above three miles. Cap outer coverage at a quarter mile across larger gaps. These lengths are display estimates. No live traffic or routing claim.
+
+The older closure demonstration is covered by regression tests only.
 
 ## Issue #74 — provider evaluation
 

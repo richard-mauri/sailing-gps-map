@@ -27,14 +27,27 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Set up Go for development-only preview tests
+      - name: Set up Go for TrafficGo and preview tests
         uses: actions/setup-go@v5
         with:
           go-version: '1.22.x'
           cache: false
 
+      - name: Check TrafficGo
+        working-directory: trafficgo
+        run: |
+          bash -n start.sh
+          bash startup-test.sh
+          bash -n ../tools/traffic-survey/area.sh
+          go vet ./...
+          go test -race ./...
+          GOOS=darwin GOARCH=arm64 go build -o "$RUNNER_TEMP/trafficgo" .
+
       - name: Test isolated POI preview harness
         run: go test -race tools/poi-preview/main.go tools/poi-preview/main_test.go
+
+      - name: Test traffic survey with synthetic data
+        run: node --test tools/traffic-survey/congestion.test.mjs tools/traffic-survey/region.test.mjs tools/traffic-survey/survey.test.mjs tools/traffic-survey/closures.test.mjs tests/traffic-live.test.mjs tests/traffic-preview.test.mjs
 
       - name: Check application JavaScript syntax
         run: |
@@ -48,11 +61,15 @@ jobs:
           node --check assets/js/online-waypoints.js
           node --check assets/js/online-waypoints-ui.js
           node --check worker/sailing-map-library.mjs
+          node --check worker/traffic-entry.mjs
           node --check service-worker.js
           node --check assets/vendor/leaflet-rotate-0.3.0/leaflet-rotate.umd.min.js
 
       - name: Test map view persistence and locate zoom behavior
-        run: node --test tests/street-map.test.cjs tests/map-view.test.cjs tests/waypoints.test.cjs tests/map-library.test.cjs tests/navigation-worker.test.mjs tests/navigation-library.test.cjs tests/online-waypoints.test.cjs tests/tracking-diagnostics.test.cjs
+        run: node --test tests/traffic.test.cjs tests/street-map.test.cjs tests/map-view.test.cjs tests/waypoints.test.cjs tests/map-library.test.cjs tests/navigation-worker.test.mjs tests/navigation-library.test.cjs tests/online-waypoints.test.cjs tests/tracking-diagnostics.test.cjs
+
+      - name: Build and verify the static Pages package
+        run: bash build-pages.sh
 
       - name: Validate web app manifest JSON
         run: |

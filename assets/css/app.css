@@ -829,7 +829,7 @@ th, td {
 /* Instrument visibility is independent of GPS activation. Preserve the
    existing drawer and scale node rather than removing any Leaflet control. */
 .gps-status-panel[hidden] { display: none !important; }
-.map-control-drawer .street-search-toggle,
+.map-control-drawer :is(.street-search-toggle,.traffic-toggle),
 .map-control-drawer .gps-instrument-toggle {
   appearance:none;box-sizing:border-box;flex:0 0 56px;width:56px;height:56px;
   padding:0;display:grid;place-items:center;border-radius:50%;
@@ -837,17 +837,17 @@ th, td {
   border:1px solid var(--suite-line);box-shadow:0 2px 6px rgba(0,0,0,.28);
   cursor:pointer;touch-action:manipulation;
 }
-.map-control-drawer .gps-instrument-toggle[aria-pressed="true"] {
+.map-control-drawer .gps-instrument-toggle[aria-pressed="true"], .map-control-drawer .traffic-toggle[aria-pressed="true"] {
   color:var(--suite-accent);border-color:var(--suite-accent);
 }
 @media(hover:hover){
-  .map-control-drawer .street-search-toggle:hover,
+  .map-control-drawer :is(.street-search-toggle,.traffic-toggle):hover,
 .map-control-drawer .gps-instrument-toggle:hover {
     color:var(--suite-accent);border-color:var(--suite-accent);
     box-shadow:0 0 0 2px color-mix(in srgb,var(--suite-accent) 22%,transparent);
   }
 }
-.map-control-drawer .street-search-toggle:focus-visible,
+.map-control-drawer :is(.street-search-toggle,.traffic-toggle):focus-visible,
 .map-control-drawer .gps-instrument-toggle:focus-visible {
   outline:2px solid var(--suite-accent);outline-offset:2px;
 }
@@ -947,27 +947,6 @@ th, td {
 .gps-waypoint-moving span {outline:3px dashed var(--suite-accent);cursor:grab;}
 .gps-suite-dialog .waypoint-editor .save-view-online input {width:20px;height:20px;min-height:20px;padding:0;}
 
-/* Source identity remains visible with the GPS instrument hidden. */
-.map-source-badge {
-  position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1000;
-  max-width: 86%;
-  padding: 4px 9px;
-  border-radius: 7px;
-  background: #fff;
-  color: #182633;
-  border: 1px solid #a9bac5;
-  font: 600 12px/1.35 system-ui, sans-serif;
-  text-align: center;
-  overflow-wrap: anywhere;
-  pointer-events: none;
-}
-@media (prefers-color-scheme: dark) {
-  .map-source-badge { background: #17232b; color: #e7f0f5; border-color: #506674; }
-}
 .compact-info-popup.suite-ui #info-map-source-status {
   color: var(--suite-muted);
   font: 400 13px/1.4 var(--suite-font);
@@ -1201,7 +1180,7 @@ th, td {
 .compact-info-popup.suite-ui #track-online-status:empty {display:none;}
 
 /* Street search uses the drawer, dialog and button theme in both appearances. */
-.map-control-drawer .street-search-toggle[hidden], .street-destination[hidden], .street-destination button[hidden] { display:none; }
+.map-control-drawer :is(.street-search-toggle,.traffic-toggle)[hidden], .street-destination[hidden], .street-destination button[hidden] { display:none; }
 dialog.street-search {
   box-sizing:border-box; width:min(31rem,calc(100vw - 24px)); padding:16px;
   max-height:calc(100dvh - 24px); overflow:auto; overscroll-behavior:contain;
@@ -1259,3 +1238,32 @@ dialog.street-search[open] { display:flex; flex-direction:column; gap:12px; }
   margin:1px 4px 8px; text-align:center; overflow-wrap:anywhere;
 }
 .street-destination .street-route {color:var(--suite-accent);}
+
+/* A screen-width stroke follows the rotating overlay pane beneath the route. */
+#map .traffic-notice {
+  margin:0 5px 4px 0;padding:6px 9px;border:1px solid #ffcc76;border-radius:8px;
+  background:#35240d;color:#ffe3a8;font:600 12px/1.4 system-ui;cursor:pointer;
+}
+#map .traffic-notice[hidden] { display:none; }
+#map .traffic-lines {
+  position:absolute; left:0; top:0; width:1px; height:1px; overflow:visible; pointer-events:none;
+}
+.traffic-lines path {fill:none;stroke-width:5;stroke-linejoin:round;stroke-linecap:round;}
+.traffic-lines .closure-base {stroke:#141519;stroke-width:7;}
+.traffic-lines .closure-stripes {stroke:#ff3842;stroke-width:6;stroke-linecap:butt;stroke-dasharray:9 6;}
+.traffic-lines .closure-sign {pointer-events:all;cursor:pointer;}
+.traffic-key .closure-key {background:repeating-linear-gradient(90deg,#141519 0 4px,#ff3842 4px 8px);}
+.traffic-lines .traffic-hit {stroke:transparent;stroke-width:24;pointer-events:stroke;cursor:pointer;}
+.traffic-dialog > * { flex:none; }
+.traffic-dialog .traffic-settings:not([hidden]),.traffic-details:not([hidden]) { display:grid; gap:12px; }
+.traffic-settings label {
+  display:flex; align-items:center; justify-content:space-between; min-height:48px;
+  cursor:pointer; font-weight:650; border-bottom:1px solid var(--suite-line);
+}
+.traffic-dialog .traffic-settings input {
+  order:1; flex:none; width:23px; height:23px; padding:0; margin:0; accent-color:var(--suite-accent);
+}
+.traffic-key {display:flex;gap:8px 14px;flex-wrap:wrap;font-size:13px;}
+.traffic-key i {display:inline-block;width:19px;height:6px;border-radius:4px;margin:0 5px 2px 0;}
+.traffic-details article {border-bottom:1px solid var(--suite-line);padding-bottom:10px;}
+.traffic-dialog .traffic-details p {margin-top:4px;}

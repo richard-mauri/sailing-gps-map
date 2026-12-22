@@ -19,7 +19,7 @@ The Homepage policy supplies the authoritative definitions of **`BEGIN <project>
 ## Repository-specific context
 
 - The integration/default branch is **`gh-pages`**, not `main`. Substitute `gh-pages` for the policy's target-repository `main` branch instructions; never substitute for Homepage's own authoritative `main`.
-- This is a static **JavaScript / HTML / CSS** browser application with no Go build. Follow [`DEVELOPMENT.md`](DEVELOPMENT.md) for applicable checks; Go-specific build steps do not apply.
+- The static **JavaScript / HTML / CSS** browser application uses no Go build. The separate `trafficgo/` module has its own Go checks and Mac launcher. Follow [`DEVELOPMENT.md`](DEVELOPMENT.md) and keep service files out of Pages.
 - Protect existing offline NOAA raster PMTiles, Safari GPS functionality, browser-stored maps and settings, and the service worker.
 - Do not touch the separate SailingGo application, its operational NOAA tile cache, or the validated PMTiles archive.
 - Never treat GitHub Actions success as proof of owner iPhone Safari, offline, GPS, or deployed-site acceptance.
