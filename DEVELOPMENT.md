@@ -1,6 +1,6 @@
 # Sailing GPS Map — development and verification
 
-Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://github.com/richard-mauri/homepage/blob/main/SUITE_DEVELOPMENT_POLICY.md) via [AGENTS.md](AGENTS.md). Current source version 2.8.0. See CURRENT_WORK.md and the active PR for exact-head verification. This document defines current app-specific procedures; earlier GPX, obsolete branch deployments, and historical releases are in Git/PR history.
+Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://github.com/richard-mauri/homepage/blob/main/SUITE_DEVELOPMENT_POLICY.md) via [AGENTS.md](AGENTS.md). Current source version 2.9.0. See CURRENT_WORK.md and the active PR for exact-head verification. This document defines current app-specific procedures; earlier GPX, obsolete branch deployments, and historical releases are in Git/PR history.
 
 ## Static Pages package
 
@@ -18,7 +18,7 @@ Run `bash trafficgo/startup-test.sh` for isolated [Mac login launcher](trafficgo
 
 [Setup and endpoints](trafficgo/README.md) · Run `(cd trafficgo && go vet ./... && go test -race ./...)`. CI also cross-builds the ARM64 Mac binary. Never place the binary, catalog or closure files inside Pages output. After deployment, compare the app shell to the body returned for /trafficgo/main.go and /trafficgo/go.mod. A 200 SPA fallback matching index.html is expected on the current preview.
 
-## Issue #76 — regional traffic preview
+## Issue #76 — regional traffic
 
 The [development-only traffic survey](tools/traffic-survey/README.md) uses Node built-ins. Run `node --test tools/traffic-survey/survey.test.mjs` offline. The separate manual collection requires network access. Raw downloads stay outside the Pages tree. The preview defaults to the static regional sample. Run `node tools/traffic-survey/verify.mjs` with Node 22+ and curl to compare the six saved rolling captures with the December 20 daily archives. The December 21 replay passed using lane flags to reconstruct rolling precision while checking the whole-percent archive total. Exit 2 means pending, exit 1 means failure, and exit 0 requires all 30 comparisons to match. See the survey guide for limitations.
 
@@ -30,7 +30,7 @@ Run `node --test tools/traffic-survey/closures.test.mjs`. The [survey guide](too
 
 Run `node --test tests/traffic-live.test.mjs tests/traffic.test.cjs tests/street-map.test.cjs tools/traffic-survey/*.test.mjs` with Node 22.12+ or newer. The tests simulate the Worker, cache and map without calling PeMS. They cover origin and request restrictions, time zones, quality, expiry during outages, recovery, late responses and switching layers. The site index omits historical speeds and quality. Regenerate it by projecting each archive station to id, dir, meters and baseline in order. Expand only after validating additional baselines.
 
-### Traffic Worker deployment plan
+### Historical Worker harness (local only)
 
 The [standalone API configuration](worker/wrangler.traffic.jsonc) has no routes. For an isolated test, use [stage.mjs](tools/traffic-preview/stage.mjs). It builds a temporary package outside the checkout with the Worker and an allowlist of public assets in sibling directories. The disposable map uses the same Traffic control as GPS Map. Only its copy requests the API. The Worker starts disabled, with workers.dev and preview URLs off. No hostname is configured. The regular Pages preview remains historical.
 
@@ -46,12 +46,9 @@ npx --yes wrangler@4.176.1 dev --local --config "$cfg" --ip 127.0.0.1 --port 879
 
 Open http://127.0.0.1:8791/ and select Traffic → View SR-4. Reopen Traffic and expect unavailable. Verify 404 for /api/traffic/sr4, /assets/js/traffic-archive.json and /assets/js/app.js. Stop with Ctrl-C. Regenerate the package after source changes.
 
-1. Review [provider terms](tools/traffic-survey/README.md#provider-terms), the intended Cloudflare account, [Worker limits](https://developers.cloudflare.com/workers/platform/limits/) and [SQLite Durable Object costs](https://developers.cloudflare.com/durable-objects/platform/pricing/). One continuously active tab makes about 288 scheduled requests per day. Activation, reconnect and retries add requests. Successful refreshes share a five-minute cache across tabs. Check CPU time for parsing both feeds, storage writes and existing usage before committing to a plan.
-2. Obtain approval for provisioning and the exact test hostname. Use an authenticated owner environment. Verify DNS availability, access restrictions and absence of parent-domain credentials. Serve the **whole staged package** on a dedicated host using the sailing-gps-traffic-test Worker with static assets and the v1 SQLite migration for Corridor (TRAFFIC_STATE). Do not attach it to Pages, production or navigation routes. Keep TRAFFIC_ENABLED false. Check HTTPS, headers, tile loading, credits and the disabled checks above. No sign-in, GPS, service worker, navigation storage or archive is included. A dedicated hostname alone does not restrict public access.
-3. After separate live-test approval, set TRAFFIC_ENABLED to the string true only in the isolated configuration. Verify same-origin GET, no-store, publication times, no credentials or referrer, independent expiry, outage recovery, reconnect, closure markers, unknown gaps and a full post-clearance speed interval. Check both Safari targets. Verify map switching, recording and route coexistence separately in the full app. Retire the sample and archive precache only at approved cutover. Routing and ETA remain unchanged.
-4. Roll back by restoring the disabled configuration, checking 404 and detaching the test hostname. Refresh open tabs since existing displays can persist until expiry. Preserve the object state for review. Never delete state to clear a closure. Production changes require separate authorization.
+The Worker remains a historical test fixture. Production uses TrafficGo. See [provider terms](tools/traffic-survey/README.md#provider-terms).
 
-### Regional traffic preview
+### Regional traffic checks
 
 Use the [Mac launcher](trafficgo/README.md). Confirm the approved origin gets Access-Control-Allow-Origin on the regional GET, disallowed origins return 403 and requests without Origin still work. The browser must never fetch the historical file. Confirm that unavailable districts clear independently and cached navigation remains unchanged.
 

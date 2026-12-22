@@ -1,18 +1,18 @@
 # TrafficGo local integration
 
-This Go 1.22+ module listens on 127.0.0.1. It makes fixed requests for Caltrans PeMS and lane closure reports in districts 3, 4, 5 and 10 at startup and every five minutes. It receives no GPS or navigation data. The GPS Map preview reads the regional endpoint over HTTPS. Do not publish a checkout containing this directory from the repository root.
+This Go 1.22+ module listens on 127.0.0.1. It makes fixed requests for Caltrans PeMS and lane closure reports in districts 3, 4, 5 and 10 at startup and every five minutes. It receives no GPS or navigation data. The GPS Map reads the regional endpoint over HTTPS. Do not publish a checkout containing this directory from the repository root.
 
 ## Setup on Apple Silicon
 
-Use native Go 1.22+ and Node 22.12+. With the feature branch checked out, run the following from the repository.
+Use native Go 1.22+ and Node 22.12+. With `gh-pages` checked out, run the following from the repository.
 
 ```bash
 cd ~/projects/sailing-gps-map &&
 test -z "$(git status --porcelain)" &&
-TRAFFICGO_PREVIEW_ORIGIN=https://feature-issue-76.sailing-gps-map.pages.dev bash trafficgo/start.sh
+bash trafficgo/start.sh
 ```
 
-Stop the previous foreground process with Ctrl-C before restarting. The production origin https://gps.themauris.org is allowed by default. The command enables a single trusted GPS Map issue alias for this preview session. Omit TRAFFICGO_PREVIEW_ORIGIN and restart to remove that grant. No wildcard, arbitrary Pages project or credentials are allowed. CORS governs browser reads only. The endpoints remain public through the tunnel.
+Stop the previous foreground process with Ctrl-C before restarting. The production origin https://gps.themauris.org is allowed by default. For isolated development only, set TRAFFICGO_PREVIEW_ORIGIN to one exact trusted issue preview origin for that process. Omit it at production startup. No wildcard, arbitrary Pages project or credentials are allowed. CORS governs browser reads only. The endpoints remain public through the tunnel.
 
 The first launch prepares the station catalog from the December 17–20 [regional inputs](../tools/traffic-survey/AREA.md#reproduce). To reuse a complete external survey directory, set TRAFFICGO_SURVEY_DIR to its absolute path before launching. Otherwise the launcher downloads archives and highway metadata into a temporary directory. These inputs supply station locations and baseline speeds only. TrafficGo fetches recent speeds on startup. Subsequent launches reuse the catalog under `~/Library/Application Support/TrafficGo`. Review the catalog when detector locations change.
 
@@ -32,10 +32,10 @@ After the first successful foreground launch, use the existing macOS login job. 
 
 At login the existing `org.themauris.startup` job needs RunAtLoad and AbandonProcessGroup enabled so detached services survive its exit. The hook runs [trafficgo.sh](trafficgo.sh), which uses [start.sh](start.sh) to build for Apple Silicon and launch in the background on loopback port 8090. It needs Go on the login PATH or in /usr/local/go/bin, /opt/homebrew/bin or /usr/local/bin and the existing catalog. Check `~/Library/Logs/TrafficGo.log` for failures. The launcher checks the listener and health endpoint, leaves a running instance alone and refuses a busy port. It does not supervise crashes or change cloudflared.
 
-For preview testing now, stop the foreground process with Ctrl-C **only after installation succeeds**, then run the following in the checkout. This command grants preview access for this process only. The installed hook contains no preview setting. After a new login the default production origin applies. To test the preview again, first identify and stop only the verified TrafficGo listener.
+To switch from foreground to background after installation, stop your existing foreground process with Ctrl-C and run the following in the checkout. Login starts use the production origin. Running the launcher again leaves a healthy instance and its environment unchanged.
 
 ```bash
-TRAFFICGO_PREVIEW_ORIGIN=https://feature-issue-76.sailing-gps-map.pages.dev bash trafficgo/trafficgo.sh &&
+bash trafficgo/trafficgo.sh &&
 curl -fsS http://127.0.0.1:8090/health
 ```
 

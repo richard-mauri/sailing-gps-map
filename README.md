@@ -87,7 +87,7 @@ The right-edge tab reveals Info, GPS, instrument visibility and zoom controls. H
 
 Info → Waypoints → Show on chart opens a dedicated compact alphabetical category picker with colored marker icons, independent checkboxes, a Select all / Deselect all button affecting every category even during search, a scrollable list and a Done button. The selected count is visible in Info; larger category lists have search. Changes apply immediately. Browse saved waypoints and Browse online waypoints remain in Info; inspect a chart marker for its saved status and actions. Check any combination; uncheck all to hide every pin without deleting records. Settings → Automatically show newly created waypoints defaults on and checks the new waypoint’s category without hiding other selected categories. Disable this preference for manual visibility only. Editing, cancelling and loading saved waypoints do not change visibility.
 
-### Regional traffic preview
+### Regional traffic (v2.9.0)
 
 On Street Map, open the right drawer and tap the car. Show Traffic keeps your view. View region frames the area from Napa to Monterey and east to Tracy. View SR-4 frames Concord to Antioch. Both shortcuts enable traffic and pause GPS follow without stopping recording. Tap the bullseye to resume following.
 
