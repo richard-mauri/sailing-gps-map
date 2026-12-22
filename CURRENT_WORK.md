@@ -2,11 +2,11 @@
 
 ## [Issue #78](https://github.com/richard-mauri/sailing-gps-map/issues/78) · Retire the obsolete SR-4 experiment
 
-**Scope** [Draft PR #79](https://github.com/richard-mauri/sailing-gps-map/pull/79) on [fix/issue-78](https://github.com/richard-mauri/sailing-gps-map/tree/fix/issue-78) from gh-pages at c4e5882. Repository cleanup only. GPS Map stays at v2.9.0 with unchanged app, traffic and cache assets. The live View SR-4 shortcut, navigation Worker, Mac service, startup scripts and Cloudflare configuration are unchanged.
+**Scope** [PR #79](https://github.com/richard-mauri/sailing-gps-map/pull/79) · fix/issue-78 into gh-pages from c4e5882. Repository cleanup only. GPS Map stays at v2.9.0 with unchanged app, traffic and cache assets. The live View SR-4 shortcut, navigation Worker, Mac service, startup scripts and Cloudflare configuration are unchanged.
 
 **Changes** Removed the experimental SR-4 Worker, preview harness, prototype renderer, archived speed and road files and obsolete reproduction scripts. The shared rolling parser moved unchanged to tools/traffic-survey. The regional fixture remains an offline test input. Closure and clearance regressions now exercise TrafficGo directly.
 
-**Verification** 61 targeted Node tests and isolated startup checks passed locally. A fresh catalog test runs area.mjs --trafficgo with four synthetic districts and checks station quality, road direction and geometry. See PR #79 for exact-head CI and static package checks. No Mac restart or live feed test is required for this cleanup. Await FINISH before integration.
+**Verification** 169 Node tests and isolated startup checks passed locally. A fresh catalog test runs area.mjs --trafficgo with four synthetic districts and checks station quality, road direction and geometry. All 47 preview files matched the pre-cleanup package byte for byte. The owner approved FINISH. See PR #79 for final CI and integration evidence. No Mac restart or traffic service change is required.
 
 ## Integrated GPS Map v2.9.0 · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
 
