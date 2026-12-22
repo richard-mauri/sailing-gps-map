@@ -1,6 +1,7 @@
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
-const {segments,classify,offset,nearest,projectLines,inspectLine} = require("../assets/js/traffic.js");
+const {segments,classify,inspectLine} = require("../tools/traffic-preview/reference.js");
+const {offset,nearest,projectLines}=require("../assets/js/traffic.js");
 const {roads} = require("../assets/js/traffic-roads.json");
 const archive = require("../assets/js/traffic-archive.json");
 const mapStub = {getPixelOrigin:()=>({x:0,y:0}),
@@ -115,7 +116,7 @@ test("closely spaced road vertices preserve a stable right-of-travel offset",()=
 });
 
 test("the historical westbound closure follows SR-4 and replaces speed hits only there",()=>{
-  const {sampleClosure:c} = require("../assets/js/traffic.js");
+  const {sampleClosure:c} = require("../tools/traffic-preview/reference.js");
   const original = segments(roads,archive.stations);
   const demo = segments(roads,archive.stations,[c]);
   const east = lines=>lines.filter(p=>p.dir==="E");
@@ -140,7 +141,7 @@ test("the historical westbound closure follows SR-4 and replaces speed hits only
   assert.equal(segments(roads,[],[c]).length,1);
 });
 
-const {regionalLines} = require("../assets/js/traffic.js");
+const {regionalLines,inspectLine:inspectRegional} = require("../assets/js/traffic.js");
 const regional = require("../assets/js/traffic-regional.json");
 
 test("regional sample carries only orange and red station speeds across all four directions",()=>{
@@ -150,7 +151,7 @@ test("regional sample carries only orange and red station speeds across all four
   assert.deepEqual(new Set(lines.map(p=>p.dir)),new Set("EWNS"));
   assert.deepEqual(new Set(lines.map(p=>p.label)),new Set(["Slow","Heavy","Severe"]));
   for (const p of lines) {
-    const q=inspectLine({...p,xy:[{x:0,y:0},{x:1,y:1}]},{x:.9,y:.9});
+    const q=inspectRegional({...p,xy:[{x:0,y:0},{x:1,y:1}]},{x:.9,y:.9});
     assert.equal(q.speed,p.speed.toFixed(1));
     assert.equal(q.route,p.route);
     assert.ok(q.source.includes(p.station));
@@ -164,4 +165,69 @@ test("invalid timestamps, paths, speeds and non-congested samples fail closed",(
     {path:[[38,-122],[NaN,-122]]},{dir:"?"},{baseline:null}])
     assert.throws(()=>regionalLines({...regional,lines:[{...line,...change}]}));
   assert.throws(()=>regionalLines({...regional,start:"bad"}));
+});
+
+const {districtData,monitor}=require("../assets/js/traffic.js");
+const epoch=Date.parse("2026-12-22T00:50:00Z");
+const district=(id,minutesAgo,lines)=>({district:id,stations:2,barriers:0,lines,
+  end:new Date(epoch-minutesAgo*60000).toISOString(),reported:new Date(epoch-120000).toISOString()});
+const feed=()=>({districts:[district("4",10,[regional.lines[0]]),district("5",5,[regional.lines[1]])],unavailable:["3","10"]});
+
+test("independent district freshness, empty lines, invalid geometry and rollback",()=>{
+  const latest=new Map(),body=feed();
+  assert.equal(districtData(body,epoch,latest).length,2);
+  assert.deepEqual(districtData(body,epoch+300000,latest).map(x=>x.district),["5"]);
+  body.districts[1].end=body.districts[0].end;
+  assert.deepEqual(districtData(body,epoch,latest).map(x=>x.district),["4"]);
+  delete body.districts[0].lines;
+  body.districts[1].lines=[{}];
+  const rows=districtData(body,epoch,new Map());
+  assert.equal(rows.length,1);
+  assert.deepEqual(rows[0].lines,[]);
+  body.districts[0].reported=new Date(epoch-900000).toISOString();
+  assert.equal(districtData(body,epoch,new Map()).length,0);
+  body.unavailable.push("4");
+  assert.throws(()=>districtData(body,epoch,new Map()));
+});
+
+test("regional polling expires paths independently, clears on failure and ignores late responses",async()=>{
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  let now=epoch,tick,latest,late,signal,calls=0;
+  const timers=new Map(),events={};
+  const host={setInterval(fn,ms){assert.equal(ms,300000);tick=fn;return 1;},clearInterval(){tick=null;},
+    setTimeout(fn,ms){timers.set(fn,ms);return fn;},clearTimeout(fn){timers.delete(fn);},
+    addEventListener(k,f){events[k]=f;},removeEventListener(k){delete events[k];},
+    fetch:async(url,options)=>{
+      calls++;
+      assert.equal(url,"https://traffic.themauris.org/api/traffic/regional");
+      assert.equal(options.mode,"cors");
+      assert.equal(options.credentials,"omit");
+      assert.equal(options.referrerPolicy,"no-referrer");
+      assert.equal(options.cache,"no-store");
+      signal=options.signal;
+      if(calls===2)return new Response(null,{status:503});
+      if(calls===4)return new Promise(resolve=>late=resolve);
+      return Response.json(feed());
+    }};
+  host.document=host;
+  const stop=monitor(lines=>latest=lines,host,()=>now);
+  await flush();
+  assert.equal(latest.length,2);
+  now+=300000;
+  assert.deepEqual([...timers.values()],[300000]);
+  [...timers.keys()][0]();
+  assert.deepEqual(latest.map(l=>l.district),["5"]);
+  await tick();
+  assert.deepEqual(latest,[]);
+  await events.online();
+  assert.equal(latest.length,1);
+  const pending=tick();
+  stop();
+  assert.ok(signal.aborted);
+  late(Response.json({districts:[],unavailable:["3","4","5","10"]}));
+  await pending;
+  assert.equal(latest.length,1);
+  assert.equal(tick,null);
+  assert.equal(timers.size,0);
+  assert.deepEqual(events,{});
 });

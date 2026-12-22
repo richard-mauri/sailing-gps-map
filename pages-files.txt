@@ -15,7 +15,6 @@ assets/js/street-map.js
 assets/js/street-search-ui.js
 assets/js/street-search.js
 assets/js/tracking-diagnostics.js
-assets/js/traffic-regional.json
 assets/js/traffic.js
 assets/js/waypoints-ui.js
 assets/js/waypoints.js

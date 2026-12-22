@@ -133,3 +133,36 @@ func TestStatus(t *testing.T) {
 		t.Fatal(w.Code, w.Body)
 	}
 }
+
+func TestTrafficOrigins(t *testing.T) {
+	const prod = "https://gps.themauris.org"
+	const preview = "https://feature-issue-76.sailing-gps-map.pages.dev"
+	other := "https://fix-issue-123.sailing-gps-map.pages.dev"
+	if !previewOrigin.MatchString(preview) || !previewOrigin.MatchString(other) {
+		t.Fatal("alias")
+	}
+	for _, enabled := range []string{"", preview} {
+		s := service{now: func() time.Time { return now }, preview: enabled}
+		for _, origin := range []string{prod, preview, other, "null", "http://gps.themauris.org", "https://gps.themauris.org.example", "https://other.pages.dev", preview + ".evil", preview + ":8080"} {
+			if origin != preview && origin != other && previewOrigin.MatchString(origin) {
+				t.Fatal(origin)
+			}
+			for _, path := range []string{"/health", "/api/traffic/status", "/api/traffic/regional"} {
+				req := httptest.NewRequest("GET", path, nil)
+				req.Header.Set("Origin", origin)
+				w := httptest.NewRecorder()
+				s.ServeHTTP(w, req)
+				want, code := "", 403
+				if origin == prod || origin == enabled {
+					want, code = origin, 503
+					if path == "/health" {
+						code = 200
+					}
+				}
+				if w.Header().Get("Access-Control-Allow-Origin") != want || w.Header().Get("Vary") != "Origin" || w.Header().Get("Access-Control-Allow-Credentials") != "" || w.Header().Get("Cache-Control") != "no-store" || w.Code != code {
+					t.Fatal(origin, w)
+				}
+			}
+		}
+	}
+}

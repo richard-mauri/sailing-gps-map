@@ -4,7 +4,7 @@ Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://g
 
 ## Static Pages package
 
-**Pages packaging implemented.** Run `bash build-pages.sh` with Node 22.12+ from the checkout root. It replaces ignored `dist/` with 48 files listed in `pages-files.txt`. No Go toolchain or service files are needed to publish the app. CI builds and checks dependencies and rejects symlinked inputs. Local Chromium loaded the packaged map and all 215 historical paths offline. The test also verified stale output removal, exclusion of a mock Go source and symlink rejection.
+**Pages packaging implemented.** Run `bash build-pages.sh` with Node 22.12+ from the checkout root. It replaces ignored `dist/` with 47 files listed in `pages-files.txt`. No Go toolchain or service files are needed to publish the app. CI builds and checks dependencies and rejects symlinked inputs. Local Chromium loaded the packaged map and all 215 historical paths offline. The test also verified stale output removal, exclusion of a mock Go source and symlink rejection.
 
 **Pages settings saved by the owner.** The shared command below builds the allowlist on this branch. The current production branch lacks the script, so its fallback copies only app entry points and static assets into `dist`. Keep that fallback until the script exists on all publishing branches. The prior dashboard values were not independently recorded. Verify the preview by comparing response bodies because a missing file can return the app shell with HTTP 200.
 
@@ -51,9 +51,13 @@ Open http://127.0.0.1:8791/ and select Traffic → View SR-4. Reopen Traffic and
 
 ### Regional traffic preview
 
+Use the [Mac launcher](trafficgo/README.md). Confirm the approved origin gets Access-Control-Allow-Origin on the regional GET, disallowed origins return 403 and requests without Origin still work. The browser must never fetch the historical file. Confirm that unavailable districts clear independently and cached navigation remains unchanged.
+
+#### Historical fixture reproduction
+
 Use Node 22.12+ and the [regional inputs](tools/traffic-survey/AREA.md#reproduce). Run `node tools/traffic-survey/area.mjs "$dir" --slowdowns` with the December 17–20 data. Compare the output with `cmp "$dir/traffic-regional.json" assets/js/traffic-regional.json`. The export uses the simplified rule, preserves each station on same-color runs and breaks disjoint geometry. Direction follows the SHN odometer, which increases westward on I-580. Geometry derives from tenth-mile points and can diverge from street tiles on bends.
 
-Test on Mac and iPhone Safari. On Street Map verify Show Traffic keeps the viewport, View region and View SR-4 recenter, tap details identify the nearest highway, colors clear immediately during zoom and return after movement, and switching maps removes traffic. Confirm GPS recording and the blue route remain intact. This build has no live traffic, closure replay or archive selector.
+Test on Mac and iPhone Safari. On Street Map verify Show Traffic keeps the viewport, View region and View SR-4 recenter, tap details identify the nearest highway, colors clear immediately during zoom and return after movement, and switching maps removes traffic. Confirm GPS recording and the blue route remain intact. Verify district times and partial availability. No closure replay or archive selector is present.
 
 ### Original SR-4 test fixtures
 

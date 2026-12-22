@@ -2,20 +2,19 @@
 
 ## Traffic overlay · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [Draft PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
 
-**Regional preview · v2.8.0 Build 12.21.26.4** on [feature/issue-76](https://feature-issue-76.sailing-gps-map.pages.dev/) targeting `gh-pages` at `a485bd8`. Street Map → car → View region or View SR-4. Show Traffic preserves the current view. Tap a line for station details. The December 17, 2026, 8 AM Pacific sample includes 195 slow stations on 17 highways. It supplies no live speeds or closure status. The December 20 closure remains a regression fixture only.
+**Regional traffic · v2.8.0 Build 12.21.26.5** on [feature/issue-76](https://feature-issue-76.sailing-gps-map.pages.dev/) targeting `gh-pages` at `a485bd8`. Street Map → car → View region or View SR-4. Show Traffic preserves the view. The preview now requests recent speeds from [TrafficGo](trafficgo/README.md). The historical fixture is excluded from Pages and Workbox. There is no archive fallback.
+
+**Owner verification.** The Mac loopback and public HTTPS status checks returned all four districts, 1,404 stations and one D4 barrier. The existing public hostname is traffic.themauris.org. No further tunnel changes are planned. The original process rejects cross-origin reads. Restart the updated binary with the exact preview origin enabled before device testing.
+
+**Next** stop the old foreground process, fast-forward the clean checkout and use the [Mac launch instructions](trafficgo/README.md). Check the response header for the approved origin and test the preview on iPhone and Mac Safari. Confirm times, partial availability, zoom, tap details, blue route visibility, GPS recording and removal on map switch. Production remains unchanged pending acceptance and FINISH.
 
 **Simplified rendering only.** Marks extend up to a quarter mile per side. Join consecutive slow detectors in the same direction on one alignment up to three miles apart. Use the nearest station’s shade and speed on each side of the midpoint. Normal readings limit the colored extent. Uncolored roads can lack data. Keep route selection, ETA and GPS recording independent.
 
-**Pages packaging implemented.** Run `bash build-pages.sh` with Node 22.12+ from the checkout root. It replaces ignored `dist/` with 48 files listed in `pages-files.txt`. No Go toolchain or service files are needed to publish the app. CI builds and checks dependencies and rejects symlinked inputs. Local Chromium loaded the packaged map and all 215 historical paths offline. The test also verified stale output removal, exclusion of a mock Go source and symlink rejection.
+**Pages packaging implemented.** Run `bash build-pages.sh` with Node 22.12+ from the checkout root. It replaces ignored `dist/` with 47 files listed in `pages-files.txt`. No Go toolchain or service files are needed to publish the app. CI builds and checks dependencies and rejects symlinked inputs. Local Chromium loaded the packaged map and all 215 historical paths offline. The test also verified stale output removal, exclusion of a mock Go source and symlink rejection.
 
 **TrafficGo integrated on the draft branch.** Build 12.21.26.3 verified static-only hosting before adding the service. The app, guide, manifest, service worker, app script and traffic sample matched GitHub exactly. Repository-only URLs returned the app shell. Keep the Pages output at `dist` and retain the conditional build command in [DEVELOPMENT.md](DEVELOPMENT.md#static-pages-package). Never publish this repository root.
 
-**Next** start [TrafficGo on the Mac](trafficgo/README.md) with `bash trafficgo/start.sh`. The first launch creates an external station catalog. Verify `http://127.0.0.1:8090/health` and `/api/traffic/status`. Only after verifying the service and connector, add a published application route on the existing Mac tunnel for `traffic.themauris.org` to `http://127.0.0.1:8090` with owner approval. Keep the weather route intact. The Pages site stays historical until browser integration, CORS, expiration and live device checks are complete. No new feasibility study or timed gate.
-
-The regional catalog reproduced exactly with 1,449 stations. Local Go tests with the race detector, vet and macOS ARM64 cross-build passed. A December 21 loopback run read all four districts with 1,403 qualifying stations and 22 colored paths on seven highways for the 12:15 PM Pacific interval end. No active closure was present in that response. Simulated tests covered closure persistence, expiry and clearance. This was a local integration check. The service was stopped. Mac execution, Safari acceptance and browser integration remain pending.
-
-
-77 targeted tests passed. Generating from the regional archives reproduced the sample and historical map byte for byte. Local 390 × 844 Chromium with Leaflet and no external tiles passed region and SR-4 framing, tap details, zoom clearing, redraw and removal. Mac and iPhone Safari acceptance is pending. See PR #77 for CI and hosted checks.
+**Checks.** 79 targeted Node tests, Go race tests, vet and ARM64 cross-build passed. A local run served four districts with the preview origin enabled. Mobile Chromium replayed that response with 167 paths and checked SR-4 tap details, zoom and removal. This did not exercise the owner's restarted Mac service. See PR #77 for hosted checks and CI.
 
 ### Earlier continuous coverage study
 
@@ -34,17 +33,17 @@ The owner requires useful coverage beyond SR-4. [Napa to Monterey, east to Tracy
 2. Keep private service configuration, caches, logs and durable closure state outside the checkout. CI packages only the static app.
 3. The owner saved a shared build command with a fallback for branches lacking the script. Output is `dist`. Check preview contents before integrating service code. Never restore root publishing with service files present.
 
-**Deployment stays on hold.** The navigation Worker and production site remain unchanged.
+**Production promotion stays on hold.** The navigation Worker and production site remain unchanged.
 
 ### Service and integration plan
 
 1. **Reuse verified inputs.** The December 21 replay matched all 30 rolling versus archive field comparisons across 371 stations and three timestamps. Use the existing speed, expiry, outage, recovery and closure fixtures. The [regional map](tools/traffic-survey/slowdowns.svg) and [study](tools/traffic-survey/CONGESTION.md) document the previous work.
 2. **Run TrafficGo on loopback.** Caltrans did not allow direct browser reads. The service uses the PeMS and LCS rules and separate district results. Refresh every five minutes, cache qualifying speeds in memory and persist unresolved directional closure state across restarts. Expose read-only `/health`, `/api/traffic/status` and a regional slowdown endpoint. The older `/api/traffic/sr4` contract is reference material. Send no GPS coordinates, credentials or navigation data.
 3. **Integration checks.** Verify the regional response, provider terms, observation age, expiry and recovery. Replay known closure, missing-report, clearance and restart cases during normal service testing.
-4. **Prefer an existing Cloudflare Tunnel.** Evaluate the tunnel serving SailingGo on the Mac. Confirm how it is managed, that its connectors can reach TrafficGo, that the proposed hostname is available and that the local port is free. Record existing routes and verify `weather.themauris.org` before any change. Keep TrafficGo independently startable and restartable. A shared tunnel outage would affect both services.
-5. **Add one published application route only after approval.** Map `traffic.themauris.org` to TrafficGo on loopback (for example, `http://127.0.0.1:8090`, port unconfirmed) using the existing connector. Verify the associated DNS record and HTTPS response at `https://traffic.themauris.org/api/traffic/regional`. Recheck the weather route and preserve all existing routes, tunnel credentials and GPS Map hosting. No additional tunnel is planned.
-6. **Integrate the browser separately.** The disabled browser prototype currently requires same-origin requests. Update it for credential-free cross-origin reads and restrict CORS to approved GPS Map origins. Check browser policy, preview and production access separately. Poll only while traffic is visible on Street Map. Cancel on disable or switch, reject late responses, show observation age and expire unsupported colors even during outages. Preserve zoom clearing, paired segment limits and independent closure checks.
-7. **Cut over after verification and approval.** Verify the service and browser together on Mac and iPhone Safari. Remove the historical sample and archive precache from the running app at cutover. Show unavailable on failure without sample fallback. Keep route selection and ETA unchanged.
+4. **Public endpoint verified.** The owner confirmed HTTPS health and status through the tunnel on port 8090. Preserve the existing weather route and GPS Map hosting.
+5. **Browser integration.** Poll only when enabled on Street Map without credentials or location. Expire each district when either publication reaches 15 minutes. Reconnect, resume, cancellation and late responses are covered. A missing district does not remove fresh neighbors.
+6. **Access.** The fixed GPS Map production origin is allowed. Preview access requires an explicit TRAFFICGO_PREVIEW_ORIGIN at startup. Omit it and restart after testing to revoke preview access.
+7. **Acceptance pending.** Confirm the HTTPS regional endpoint with the updated Mac process and test in Safari. A speed overlay does not establish road clearance.
 8. **Rollback.** Disable GPS Map traffic polling, remove only the TrafficGo route and its dedicated DNS record, then stop TrafficGo. Preserve closure state and leave the shared tunnel running. Verify the existing services still respond.
 
 ### Incident and closure requirements

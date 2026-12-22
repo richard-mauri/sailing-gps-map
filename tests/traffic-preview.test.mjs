@@ -39,7 +39,7 @@ test('test map uses only public assets and changes the browser gate only in the 
   const html=read(join(assets,'index.html'));
   for (const [,file] of html.matchAll(/(?:href|src)="([^"]+)"/g)) assert.ok(files.includes(file),file);
   assert.match(html,/id="map-control-panel"/);
-  const original=read(new URL('../assets/js/traffic.js',import.meta.url));
+  const original=read(new URL('../tools/traffic-preview/reference.js',import.meta.url));
   assert.match(original,/const live = false;/);
   assert.equal(read(join(assets,'assets/js/traffic.js')),original.replace('const live = false;','const live = true;'));
   const headers=read(join(assets,'_headers'));

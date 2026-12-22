@@ -16,7 +16,7 @@ const publicFiles=['assets/vendor/leaflet-1.9.4/leaflet.js','assets/vendor/leafl
 
 export function stage() {
   const config=JSON.parse(source('worker/wrangler.traffic.jsonc'));
-  const traffic=source('assets/js/traffic.js');
+  const traffic=source('tools/traffic-preview/reference.js');
   if (traffic.split('const live = false;').length!==2) throw Error('Check browser activation gate');
   if (config.vars.TRAFFIC_ENABLED!=='false' || config.workers_dev!==false ||
       config.preview_urls!==false || config.routes || config.route || config.assets)

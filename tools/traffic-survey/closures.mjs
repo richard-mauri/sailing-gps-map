@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {survey,followClosure} from '../../worker/closures.mjs';
 export {survey,followClosure};
-import traffic from '../../assets/js/traffic.js';
+import traffic from '../traffic-preview/reference.js';
 
 const {roads} = JSON.parse(readFileSync(new URL('../../assets/js/traffic-roads.json',import.meta.url)));
 // Use the same directional barriers and cap clipping as the browser.

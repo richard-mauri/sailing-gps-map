@@ -91,7 +91,7 @@ Info → Waypoints → Show on chart opens a dedicated compact alphabetical cate
 
 On Street Map, open the right drawer and tap the car. Show Traffic keeps your view. View region frames the area from Napa to Monterey and east to Tracy. View SR-4 frames Concord to Antioch. Both shortcuts enable traffic and pause GPS follow without stopping recording. Tap the bullseye to resume following.
 
-This historical sample shows December 17, 2026 at 8 AM Pacific. Orange, red and dark red show increasing congestion. Tap a line for the highway, direction, station speed and estimated free-flow speed. The colored extent is approximate. A blank road may have normal speeds or insufficient data. This sample provides no live speeds or closure information. Turn off Show Traffic or switch maps to remove it. Routing and ETA are unchanged. Data from [Caltrans PeMS](https://pems.dot.ca.gov/) and the State Highway Network.
+TrafficGo checks for slowdowns every five minutes while traffic is enabled. Orange, red and dark red show increasing congestion. Tap a line for highway, direction, station speed, observation time and estimated free-flow speed. Open Traffic again for district availability. A blank road can mean normal speeds or missing data. Colored lengths are estimates. Closure reports can suppress speeds without displaying a closure symbol. Turn off Show Traffic or switch maps to remove the overlay. Routing and ETA are unchanged. Data from [Caltrans PeMS](https://pems.dot.ca.gov/) and the State Highway Network.
 
 ### Street Map destination search (v2.8.0)
 

@@ -7,7 +7,7 @@ const list=read('pages-files.txt').trim().split(/\r?\n/);
 const allowed=new Set(list);
 assert.equal(list.length,allowed.size);
 for(const name of list){
-  assert(/^(?:index\.html|guide\.html|manifest\.json|service-worker\.js|assets\/[a-z0-9_./-]+\.(?:css|js|png|svg|ttf|woff|js\.map)|assets\/js\/traffic-regional\.json)$/i.test(name),name);
+  assert(/^(?:index\.html|guide\.html|manifest\.json|service-worker\.js|assets\/[a-z0-9_./-]+\.(?:css|js|png|svg|ttf|woff|js\.map))$/i.test(name),name);
   const parts=name.split('/');
   for(let i=1;i<=parts.length;i++){
     assert(!['','..','.'].includes(parts[i-1]),name);
@@ -16,7 +16,7 @@ for(const name of list){
   }
 }
 const check=name=>assert(allowed.has(name.replace(/^\//,'')), 'Missing Pages dependency '+name);
-for(const name of ['index.html','guide.html','manifest.json','service-worker.js','assets/js/traffic-regional.json']) check(name);
+for(const name of ['index.html','guide.html','manifest.json','service-worker.js']) check(name);
 for(const file of ['index.html','guide.html'])
   for(const [,url] of read(file).matchAll(/(?:src|href)="([^"]+)"/g))
     if(!/^(?:https?:|#|mailto:)/.test(url)) check(url.split(/[?#]/)[0]);

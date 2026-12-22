@@ -1,4 +1,4 @@
-// TrafficGo is local-only. The browser never supplies upstream paths or coordinates.
+// TrafficGo binds to loopback behind the Cloudflare tunnel. The browser never supplies upstream paths or coordinates.
 package main
 
 import (
@@ -13,11 +13,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 )
 
+var previewOrigin = regexp.MustCompile(`^https://(feature|fix)-issue-[0-9]+[.]sailing-gps-map[.]pages[.]dev$`)
 var districts = []string{"3", "4", "5", "10"}
 
 type result struct {
@@ -29,6 +31,7 @@ type result struct {
 	Lines    []line    `json:"lines,omitempty"`
 }
 type service struct {
+	preview string
 	catalog catalog
 	dir     string
 	client  *http.Client
@@ -149,9 +152,14 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		return
 	}
-	if r.Header.Get("Origin") != "" && r.Header.Get("Origin") != "http://"+r.Host {
-		w.WriteHeader(403)
-		return
+	w.Header().Set("Vary", "Origin")
+	if origins := r.Header.Values("Origin"); len(origins) > 0 {
+		origin := origins[0]
+		if len(origins) != 1 || (origin != "https://gps.themauris.org" && (origin == "" || origin != s.preview)) {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Access-Control-Allow-Origin", origin)
 	}
 	switch r.URL.Path {
 	case "/health":
@@ -199,6 +207,10 @@ func main() {
 		log.Fatal(err)
 	}
 	s := &service{dir: *dir, now: time.Now, results: map[string]result{}, client: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	s.preview = os.Getenv("TRAFFICGO_PREVIEW_ORIGIN")
+	if s.preview != "" && !previewOrigin.MatchString(s.preview) {
+		log.Fatal("Invalid TRAFFICGO_PREVIEW_ORIGIN")
+	}
 	if json.Unmarshal(b, &s.catalog) != nil || len(s.catalog.Roads) == 0 {
 		log.Fatal(invalid)
 	}

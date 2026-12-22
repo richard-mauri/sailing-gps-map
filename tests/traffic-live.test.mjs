@@ -4,7 +4,7 @@ import {normalize,serve,TrafficState} from '../worker/traffic.mjs';
 import sites from '../worker/sr4-sites.json' with {type:'json'};
 import archive from '../assets/js/traffic-archive.json' with {type:'json'};
 import geometry from '../assets/js/traffic-roads.json' with {type:'json'};
-import traffic from '../assets/js/traffic.js';
+import traffic from '../tools/traffic-preview/reference.js';
 
 const stamp = '12/20/2026 06:20:00';
 const end = Date.parse('2026-12-20T14:25:00Z');
@@ -152,16 +152,17 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
 test('Street Map gates polling, never requests the archive in live mode and stops on switch',async()=>{
-  const source = readFileSync(new URL('../assets/js/traffic.js',import.meta.url),'utf8');
+  const source = readFileSync(new URL('../tools/traffic-preview/reference.js',import.meta.url),'utf8');
   assert.match(source,/const live = false;/);
-  for (const live of [false,true]) {
+  for (const live of [false,true,"regional"]) {
+    const regional=live==="regional";
     let active=true,launch,dialog,signal;
     const nodes={},events={},paths=[];
     const element=()=>({
       setAttribute(){},replaceChildren(){},remove(){},prepend(){},
       querySelector(key){return nodes[key]??=element();},
       insertBefore(button){launch=button;},
-      showModal(){this.open=true;},close(){this.open=false;this.onclose();}
+      showModal(){this.open=true;},close(){this.open=false;this.onclose?.();}
     });
     const document={createDocumentFragment:element,getElementById:element,createElement:element,body:{append(d){dialog=d;}}};
     const map={on(key,fn){events[key]=fn;},getPane:element,
@@ -180,16 +181,17 @@ test('Street Map gates polling, never requests the archive in live mode and stop
       }};
     document.addEventListener=document.removeEventListener=()=>{};
     host.window=host;
-    vm.runInNewContext(live ? source.replace('const live = false;','const live = true;') : source,host);
+    const app=readFileSync(new URL('../assets/js/traffic.js',import.meta.url),'utf8');
+    vm.runInNewContext(regional ? app : live ? source.replace('const live = false;','const live = true;') : source,host);
     await launch.onclick();
-    assert.equal(paths.length,1);
+    assert.equal(paths.length,regional?0:1);
     nodes.input.checked=true;
     nodes.input.onchange();
     await new Promise(resolve=>setImmediate(resolve));
     active=false;
     events['layeradd layerremove baselayerchange']();
     assert.equal(nodes.input.checked,false);
-    assert.deepEqual(paths,live?['assets/js/traffic-roads.json','/api/traffic/sr4']:['assets/js/traffic-regional.json']);
+    assert.deepEqual(paths,regional?['https://traffic.themauris.org/api/traffic/regional']:live?['assets/js/traffic-roads.json','/api/traffic/sr4']:['assets/js/traffic-regional.json']);
     if(live) assert.ok(signal.aborted);
   }
 });
