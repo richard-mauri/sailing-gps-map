@@ -4,7 +4,13 @@ Shared workflow: current merged Homepage [SUITE_DEVELOPMENT_POLICY.md](https://g
 
 ## Static Pages package
 
-Run `bash build-pages.sh` from the checkout root with Node 22.12+ and use `dist` as the output directory. The script replaces ignored dist/ with the 47 static files in [pages-files.txt](pages-files.txt). The package excludes Go, development tools and historical fixtures. CI checks dependencies and rejects symlinked inputs. Verify response bodies because missing paths may return the app shell with HTTP 200.
+Run `bash build-pages.sh` from the checkout root with Node 22.12+ and use `dist` as the output directory. The script replaces ignored dist/ with the 48 static files in [pages-files.txt](pages-files.txt). The package excludes Go, development tools and historical fixtures. CI checks dependencies and rejects symlinked inputs. Verify response bodies because missing paths may return the app shell with HTTP 200.
+
+## Point conditions verification (#80)
+
+Run `node --check assets/js/conditions.js`, `node --test tests/map-view.test.cjs` and the normal checks below. The map-view suite exercises the actual module with deterministic station fixtures, gestures, cancellation, partial readings and offline behavior. Confirm the static allowlist, index and Workbox contain the module.
+
+On the HTTPS preview check Info and guide build labels. On Mac and iPhone Safari with GPS off, tap open water by Antioch on Street Map. Confirm one credential-free GET to SailingGo for the selected coordinates. Check station names, age, knots, from vs mean toward, local next slack and ×. Tap near each screen edge and replace a pending lookup. Check double-tap zoom, waypoint hold and move, marker and traffic inspection, route retention, drawer dismissal, pan, rotation and active recording. Repeat on loaded NOAA and USGS charts in both themes. Offline, verify the popup explains the connection requirement and the chart remains usable. Reconnect and tap again. Do not clear site data. Verify actual station values against the response, not against fixed historical observations.
 
 ## Local TrafficGo
 

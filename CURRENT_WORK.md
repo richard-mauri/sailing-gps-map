@@ -2,13 +2,13 @@
 
 ## [Issue #80](https://github.com/richard-mauri/sailing-gps-map/issues/80) · Wind & Current
 
-Owner authorized NEXT under Homepage policy 2.0.0. Branch [feature/issue-80](https://github.com/richard-mauri/sailing-gps-map/tree/feature/issue-80) from gh-pages `48b83ceefe4e596b1bd55ea193c2feb0b70e85f0` (merged PR #79, v2.9.0). Draft PR pending. Expected MINOR at FINISH.
+Owner authorized NEXT under Homepage policy 2.0.0. Branch [feature/issue-80](https://github.com/richard-mauri/sailing-gps-map/tree/feature/issue-80) from gh-pages `48b83ceefe4e596b1bd55ea193c2feb0b70e85f0` (merged PR #79, v2.9.0). [Draft PR #81](https://github.com/richard-mauri/sailing-gps-map/pull/81) targets gh-pages. Development v2.9.0 Build 12.22.26.1. Expected MINOR at FINISH.
 
 One short tap or click on open map space requests the selected point from SailingGo. Show observed wind and predicted tidal current in a single dismissible popup. Preserve double-tap zoom, waypoint holds, marker and traffic taps, GPS acquisition, recording, map storage, routes and offline maps. No station layer, background refresh, Worker, provider or service changes.
 
 ## Checkpoint
 
-Source review complete. Next implement and test the popup, reconcile the guide and cache revisions and verify CI and preview. Owner Mac state and Safari acceptance unverified. FINISH required for integration.
+Implemented a single Leaflet popup and shared bounded SailingGo JSON reader. A 350 ms delay preserves double-tap zoom. New taps and dismissal invalidate earlier requests. The guide, application, index, reader, styles, popup and Workbox revisions are aligned. The static package now includes 48 files. A selector-order regression in the initial local CSS edit was corrected without changing waypoint tests. Local Node tests passed (262), including six point cases. See PR #81 for latest commit, CI and Pages evidence. Next check the preview on Mac and iPhone per DEVELOPMENT.md. Owner Mac state and Safari acceptance unverified. FINISH required for integration.
 
 ## Existing boundaries
 

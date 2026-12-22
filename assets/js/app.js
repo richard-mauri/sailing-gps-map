@@ -88,7 +88,7 @@ function formatChartViewportRange(b,roundDown=false){
 const app = {
   version: "2.9.0",
   // NEXT: match the app.js precache revision; FINISH: set build to "".
-  build: ""
+  build: "12.22.26.1"
 }
 
 function appBuildSuffix(build=app.build) {
@@ -1786,7 +1786,10 @@ function bindMapControlDrawer(container, tab, panel, map) {
     if (event.detail > 0 && document.activeElement && panel.contains(document.activeElement)) document.activeElement.blur();
     schedule();
   }, true);
-  map.on("click dragstart", close);
+  map.on("click dragstart", event => {
+    if (!panel.hidden && event?.type === "click") event.drawerDismissed = true;
+    close();
+  });
   close();
 }
 

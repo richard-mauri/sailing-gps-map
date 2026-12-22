@@ -536,7 +536,7 @@ th, td {
 /* Local adaptation of Homepage shared/ui/design.css and buttons.css,
    merged Homepage main 96c77cfeb6e1089c9dea966147ab844af42c5b68.
    Local tokens keep all application chrome offline; chart pixels unchanged. */
-.gps-suite-dialog, .gps-status-panel, .map-control-drawer, #save-map-button, .waypoint-move-panel {
+.gps-suite-dialog, .gps-status-panel, .map-control-drawer, .conditions-popup, #save-map-button, .waypoint-move-panel {
   --suite-font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --suite-bg: #0e161c; --suite-surface: #19262f; --suite-text: #eef5f7;
   --suite-muted: #a1b1ba; --suite-line: #344a53; --suite-accent: #71d9d5;
@@ -555,7 +555,7 @@ th, td {
   box-shadow: 0 24px 65px rgba(0,0,0,.45);
 }
 @media (prefers-color-scheme: light) {
-  .gps-suite-dialog, .gps-status-panel, .map-control-drawer, #save-map-button, .waypoint-move-panel {
+  .gps-suite-dialog, .gps-status-panel, .map-control-drawer, .conditions-popup, #save-map-button, .waypoint-move-panel {
     --suite-bg: #f5f8f8; --suite-surface: #e9f0f2; --suite-text: #172832;
     --suite-muted: #536b75; --suite-line: #c7d6da; --suite-accent: #126b77;
     --suite-disabled-bg: #e0e7e9; --suite-disabled-text: #536b75; --suite-disabled-line: #aab9bf;
@@ -1267,3 +1267,62 @@ dialog.street-search[open] { display:flex; flex-direction:column; gap:12px; }
 .traffic-key i {display:inline-block;width:19px;height:6px;border-radius:4px;margin:0 5px 2px 0;}
 .traffic-details article {border-bottom:1px solid var(--suite-line);padding-bottom:10px;}
 .traffic-dialog .traffic-details p {margin-top:4px;}
+
+/* Point readings share the instrument palette. Keep the close target on the card. */
+.conditions-popup .leaflet-popup-tip,
+.conditions-popup .leaflet-popup-content-wrapper {
+  background:var(--suite-bg);
+  color:var(--suite-text);
+}
+.conditions-popup .leaflet-popup-content-wrapper {
+  border:1px solid var(--suite-line);
+  border-radius:var(--suite-radius);
+  box-shadow:0 4px 18px rgb(0 0 0 / 24%);
+}
+.conditions-popup .leaflet-popup-content {
+  width:min(288px, calc(100vw - 48px)) !important;
+  margin:0;
+  font:500 14px/1.35 var(--suite-font);
+  font-variant-numeric:tabular-nums;
+}
+.leaflet-container .conditions-popup a.leaflet-popup-close-button {
+  top:0 !important;
+  right:0 !important;
+  background:transparent !important;
+  color:var(--suite-text) !important;
+  box-shadow:none !important;
+  width:44px;
+  height:44px;
+  font:24px/44px var(--suite-font);
+}
+.conditions-card {
+  box-sizing:border-box;
+  max-height:calc(100vh - 96px);
+  max-height:calc(100dvh - 96px);
+  overflow:auto;
+  overscroll-behavior:contain;
+  overflow-wrap:anywhere;
+  padding:0 14px 12px;
+}
+.conditions-card h2 {
+  margin:0;
+  padding:12px 32px 10px 0;
+  font:bold 16px/22px var(--suite-font);
+}
+.conditions-card div {
+  border-top:1px solid var(--suite-line);
+  padding-top:9px;
+}
+.conditions-card div + div {margin-top:10px;}
+.conditions-card header {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:2px 6px;
+  font-size:13px;
+  font-weight:600;
+}
+.conditions-card strong {color:var(--suite-accent);font-size:16px;}
+.conditions-popup .conditions-card p {margin:3px 0;}
+.conditions-card small {display:block;font-size:12px;color:var(--suite-muted);margin-top:2px;}

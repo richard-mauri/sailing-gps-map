@@ -116,8 +116,15 @@
     });
     return {records,truncated:v.truncated,unavailable:v.unavailable_categories};
   }
-  async function getJSON(fetcher,base,path,signal){
-    const response=await fetcher(base+PATH+path,{method:"GET",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal});
+  function getJSON(fetcher,base,path,signal){
+    return publicJSON(fetcher,base+PATH+path,signal);
+  }
+  function conditions(fetcher,lat,lon,signal){
+    const query=new URLSearchParams({lat:lat.toFixed(6),lon:lon.toFixed(6)});
+    return publicJSON(fetcher,PRODUCTION+"/api/conditions?"+query,signal);
+  }
+  async function publicJSON(fetcher,url,signal){
+    const response=await fetcher(url,{method:"GET",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal});
     if(response.status===429){
       const raw=response.headers.get("Retry-After")||"1";
       const seconds=/^\d+$/.test(raw)?Number(raw):NaN;
@@ -258,5 +265,5 @@
     function reconnected(){if(enabled||code==="offline"){code="retry";notify();}}
     return {snapshot,refresh,openBrowse,show,moving,moved,stop,offline,reconnected,attribution:base+PATH+"attribution"};
   }
-  return {PRODUCTION,LOOPBACK,KEYS,MAX_BYTES,LIMIT,viewport,suggestedViewport,cluster,query,metadata,result,getJSON,create,endpoint,website};
+  return {PRODUCTION,LOOPBACK,KEYS,MAX_BYTES,LIMIT,viewport,suggestedViewport,cluster,query,metadata,result,getJSON,conditions,create,endpoint,website};
 });
