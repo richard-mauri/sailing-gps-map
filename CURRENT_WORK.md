@@ -8,7 +8,9 @@
 
 **Public verification** At 6:51 PM Pacific on December 21, the preview origin received HTTP 200 through the tunnel for all four districts. Mobile-sized Chromium loaded the deployed app and rendered 145 paths from the public feed, including four eastbound SR-4 paths. The delayed notice opened the 6:10–6:15 PM time range. A tap showed 38.1 mph eastbound on SR-4 at 6:10 PM. This was a snapshot. Speeds drop out at 45 minutes. The test environment blocked service worker registration with a certificate error, so this verified online rendering only.
 
-**Next** No further restart or tunnel change is needed for this build. Test [the preview](https://feature-issue-76.sailing-gps-map.pages.dev/) on iPhone and Mac Safari, including delayed or unavailable notices, time labels, zoom, tap details, blue route visibility, GPS recording and removal on map switch. Production remains unchanged pending acceptance and FINISH.
+**Mac login** The optional [installer and launcher](trafficgo/README.md#login-startup) use the existing org.themauris.startup job. The installer backs up ~/projects/startall.sh and adds a guarded call after ./scrapergo.sh. It leaves the plist, tunnel, existing processes and catalog alone. The login hook uses production defaults. Preview access remains an explicit one-session option. No automatic crash restart.
+
+**Next** Install once on the Mac and verify one listener on port 8090 and a healthy response after login. The owner saw traffic return after the PeMS interruption. All four districts recovered on the public endpoint. Complete Safari checks for zoom, tap details, route visibility, GPS recording and removal on map switch. Production remains unchanged pending acceptance and FINISH.
 
 **Simplified rendering only.** Marks extend up to a quarter mile per side. Join consecutive slow detectors in the same direction on one alignment up to three miles apart. Use the nearest station’s shade and speed on each side of the midpoint. Normal readings limit the colored extent. Uncolored roads can lack data. Keep route selection, ETA and GPS recording independent.
 
@@ -16,7 +18,7 @@
 
 **TrafficGo integrated on the draft branch.** Build 12.21.26.3 verified static-only hosting before adding the service. The app, guide, manifest, service worker, app script and traffic sample matched GitHub exactly. Repository-only URLs returned the app shell. Keep the Pages output at `dist` and retain the conditional build command in [DEVELOPMENT.md](DEVELOPMENT.md#static-pages-package). Never publish this repository root.
 
-**Checks.** 79 targeted Node tests, Go race tests, vet and ARM64 cross-build passed. A local run served four districts with the preview origin enabled. Mobile Chromium replayed that response with 167 paths and checked SR-4 tap details, zoom and removal. This did not exercise the owner's restarted Mac service. See PR #77 for hosted checks and CI.
+**Checks.** 81 targeted Node tests, Go race tests, vet and ARM64 cross-build passed. A local run served four districts with the preview origin enabled. Mobile Chromium replayed that response with 167 paths and checked SR-4 tap details, zoom and removal. The later online test used the public Mac service. Isolated Bash tests cover install, rollback, port conflicts and log output. A Linux loopback test verified two launches reuse one listener. See PR #77 for hosted checks and CI.
 
 ### Earlier continuous coverage study
 
@@ -45,7 +47,7 @@ The owner requires useful coverage beyond SR-4. [Napa to Monterey, east to Tracy
 4. **Public endpoint verified.** The owner confirmed HTTPS health and status through the tunnel on port 8090. Preserve the existing weather route and GPS Map hosting.
 5. **Browser integration.** Poll only when enabled on Street Map without credentials or location. Expire each district at 45 minutes for speeds or 15 minutes for closure reports, whichever comes first. Reconnect, resume, cancellation and late responses are covered. A missing district does not remove fresh neighbors.
 6. **Access.** The fixed GPS Map production origin is allowed. Preview access requires an explicit TRAFFICGO_PREVIEW_ORIGIN at startup. Omit it and restart after testing to revoke preview access.
-7. **Acceptance pending.** Confirm the HTTPS regional endpoint with the updated Mac process and test in Safari. A speed overlay does not establish road clearance.
+7. **Acceptance pending.** Verify the login job on the Mac and finish Safari checks. A speed overlay does not establish road clearance.
 8. **Rollback.** Disable GPS Map traffic polling, remove only the TrafficGo route and its dedicated DNS record, then stop TrafficGo. Preserve closure state and leave the shared tunnel running. Verify the existing services still respond.
 
 ### Incident and closure requirements

@@ -37,6 +37,7 @@ jobs:
         working-directory: trafficgo
         run: |
           bash -n start.sh
+          bash startup-test.sh
           bash -n ../tools/traffic-survey/area.sh
           go vet ./...
           go test -race ./...

@@ -14,6 +14,8 @@ if [ -f build-pages.sh ]; then bash build-pages.sh; else mkdir dist && cp -R ind
 
 ## Local TrafficGo
 
+Run `bash trafficgo/startup-test.sh` for isolated [Mac login launcher](trafficgo/README.md#login-startup) tests with temporary paths, mock processes and no tunnel or network access. Check the real login job separately on macOS.
+
 [Setup and endpoints](trafficgo/README.md) · Run `(cd trafficgo && go vet ./... && go test -race ./...)`. CI also cross-builds the ARM64 Mac binary. Never place the binary, catalog or closure files inside Pages output. After deployment, compare the app shell to the body returned for /trafficgo/main.go and /trafficgo/go.mod. A 200 SPA fallback matching index.html is expected on the current preview.
 
 ## Issue #76 — regional traffic preview
