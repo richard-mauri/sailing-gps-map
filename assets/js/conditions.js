@@ -41,14 +41,12 @@
   function content(message, rows) {
     const root = document.createElement("section");
     root.className = "conditions-card";
-    root.setAttribute("aria-live", "polite");
     function add(parent, tag, text) {
       const el = document.createElement(tag);
       el.textContent = text;
       parent.append(el);
       return el;
     }
-    add(root, "h2", "Wind & Current");
     if (message) add(root, "p", message);
     for (const row of rows || []) {
       const section = add(root, "div", "");
@@ -64,6 +62,97 @@
     return root;
   }
 
+  // leaflet-rotate skips Popup._adjustPan on rotation-enabled maps, even
+  // at zero bearing. Fit the card to the visible chart without moving GPS.
+  function placement(x, y, width, height, cardWidth, cardHeight) {
+    const gap = 12;
+    const maxX = Math.max(0, width - cardWidth);
+    const maxY = Math.max(0, height - cardHeight);
+    const clamp = (v, limit) => Math.max(0, Math.min(v, limit));
+    let left = clamp(x - cardWidth / 2, maxX);
+    let top = clamp(y - cardHeight / 2, maxY);
+    if (y >= cardHeight + gap) top = y - cardHeight - gap;
+    else if (y + gap <= maxY) top = y + gap;
+    else if (x + gap <= maxX) left = x + gap;
+    else if (x >= cardWidth + gap) left = x - cardWidth - gap;
+    return {left:clamp(left, maxX), top:clamp(top, maxY)};
+  }
+
+  function pointCard(chart, leaflet, host, position, close) {
+    const mapNode = chart.getContainer();
+    const frame = document.createElement("div");
+    frame.className = "conditions-frame";
+    const pin = document.createElement("span");
+    pin.className = "conditions-point";
+    const panel = document.createElement("section");
+    panel.className = "conditions-popup";
+    panel.setAttribute("aria-label", "Wind & Current");
+    const title = document.createElement("h2");
+    title.textContent = "Wind & Current";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "×";
+    button.setAttribute("aria-label", "Close popup");
+    button.onclick = close;
+    const body = document.createElement("div");
+    body.className = "conditions-readings";
+    body.setAttribute("aria-live", "polite");
+    panel.append(title, button, body);
+    frame.append(pin, panel);
+    leaflet.DomEvent.disableClickPropagation(panel);
+    leaflet.DomEvent.disableScrollPropagation(panel);
+    mapNode.append(frame);
+    const viewport = host.visualViewport;
+    function layout() {
+      const bounds = mapNode.getBoundingClientRect();
+      // Intersect the visual viewport with the map before applying CSS safe insets.
+      if (viewport) {
+        frame.style.left = Math.max(0, viewport.offsetLeft - bounds.left) + "px";
+        frame.style.top = Math.max(0, viewport.offsetTop - bounds.top) + "px";
+        frame.style.right = Math.max(0, bounds.right - viewport.offsetLeft - viewport.width) + "px";
+        frame.style.bottom = Math.max(0, bounds.bottom - viewport.offsetTop - viewport.height) + "px";
+      }
+      const rect = frame.getBoundingClientRect();
+      const p = chart.latLngToContainerPoint(position);
+      frame.style.visibility = p.x < 0 || p.x > bounds.width || p.y < 0 || p.y > bounds.height ?
+        "hidden" : "visible";
+      const x = p.x + bounds.left - rect.left;
+      const y = p.y + bounds.top - rect.top;
+      pin.style.left = x + "px";
+      pin.style.top = y + "px";
+      const size = panel.getBoundingClientRect();
+      const fit = placement(x, y, rect.width, rect.height, size.width, size.height);
+      panel.style.left = fit.left + "px";
+      panel.style.top = fit.top + "px";
+    }
+    const escape = e => { if (e.key === "Escape") close(); };
+    const events = "move zoom rotate resize";
+    chart.on(events, layout);
+    chart.on("preclick popupopen", close);
+    host.addEventListener("keydown", escape);
+    viewport?.addEventListener("resize", layout);
+    viewport?.addEventListener("scroll", layout);
+    const observer = host.ResizeObserver && new host.ResizeObserver(layout);
+    observer?.observe(panel);
+    observer?.observe(frame);
+    return {
+      setContent(node) {
+        body.replaceChildren(node);
+        body.scrollTop = 0;
+        layout();
+      },
+      remove() {
+        observer?.disconnect();
+        viewport?.removeEventListener("resize", layout);
+        viewport?.removeEventListener("scroll", layout);
+        host.removeEventListener("keydown", escape);
+        chart.off(events, layout);
+        chart.off("preclick popupopen", close);
+        frame.remove();
+      }
+    };
+  }
+
   function install(chart, leaflet, api, host, busy) {
     let pending, active;
     function cancelTap() {
@@ -72,7 +161,12 @@
     }
     function dismiss() {
       cancelTap();
-      if (active) active.popup.remove();
+      if (!active) return;
+      const request = active;
+      active = null;
+      request.popup.remove();
+      host.clearTimeout(request.timer);
+      request.controller.abort();
     }
     async function select(position) {
       if (busy()) return;
@@ -80,20 +174,13 @@
       if (!Number.isFinite(point.lat) || Math.abs(point.lat) > 90 ||
           !Number.isFinite(point.lng) || Math.abs(point.lng) > 180) return;
       dismiss();
-      const popup = leaflet.popup({
-        className:"conditions-popup", maxWidth:300, minWidth:0,
-        autoPanPadding:leaflet.point(16, 24), closeOnClick:true
-      }).setLatLng(position);
+      chart.closePopup();
+      const popup = pointCard(chart, leaflet, host, position, dismiss);
       const request = {popup, controller:new AbortController()};
       active = request;
-      popup.once("remove", () => {
-        if (active === request) active = null;
-        host.clearTimeout(request.timer);
-        request.controller.abort();
-      });
       const offline = "Connect to the internet, then tap the map again.";
       const online = host.navigator.onLine !== false;
-      popup.setContent(content(online ? "Checking nearby stations…" : offline)).openOn(chart);
+      popup.setContent(content(online ? "Checking nearby stations…" : offline));
       if (!online || active !== request) return;
       const {signal} = request.controller;
       request.timer = host.setTimeout(() => {
@@ -121,7 +208,7 @@
       const e = event.originalEvent;
       if (event.drawerDismissed || !event.latlng || !e?.target?.closest || e.defaultPrevented || e.button > 0 ||
           e.detail > 1 || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || busy() ||
-          e.target.closest(".leaflet-interactive,.leaflet-marker-icon,.leaflet-popup,.leaflet-control,.traffic-lines,.map-control-drawer,.gps-status-panel,button,a,input,dialog")) return;
+          e.target.closest(".conditions-popup,.leaflet-interactive,.leaflet-marker-icon,.leaflet-popup,.leaflet-control,.traffic-lines,.map-control-drawer,.gps-status-panel,button,a,input,dialog")) return;
       // Wait for Leaflet's double-tap zoom before submitting a point.
       pending = host.setTimeout(() => select(event.latlng), 350);
     });
@@ -132,7 +219,7 @@
     host.addEventListener("pagehide", dismiss);
   }
 
-  if (typeof module === "object" && module.exports) module.exports = {readings, install};
+  if (typeof module === "object" && module.exports) module.exports = {readings, install, placement};
   else install(map, L, GpsOnlineWaypoints, window, () => pocketActive || Swal.isVisible() ||
     !!document.querySelector(".waypoint-move-panel,dialog[open]"));
 })();

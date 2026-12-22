@@ -2134,22 +2134,26 @@ function pointHarness() {
     clearTimeout(fn){timers.delete(fn);},
     addEventListener(name,fn){events[name]=fn;}
   };
-  const element = () => ({children:[],setAttribute(){},append(node){this.children.push(node);}});
-  const L = {
-    GridLayer:class {}, point(){},
-    popup(){
-      const item = {
-        setLatLng(latlng){this.point = latlng;return this;},
-        setContent(node){this.node=node;return this;},
-        once(name,fn){this.remove=fn;},
-        openOn(){popups.push(this);}
-      };
-      return item;
+  const rect = (width,height,left=0,top=0) => ({width,height,left,top,right:left+width,bottom:top+height});
+  const element = () => ({
+    children:[],style:{},setAttribute(){},append(...nodes){this.children.push(...nodes);},
+    replaceChildren(...nodes){this.children=nodes;},
+    remove(){this.removed=true;},
+    getBoundingClientRect(){
+      return this.className==="conditions-popup" ? rect(292, this.children[2].children[0].children.length>1?248:80) :
+        rect(304, 470, 8, 52);
     }
-  };
+  });
+  host.append = frame => popups.push(frame);
+  host.getBoundingClientRect = () => rect(320,568);
+  host.removeEventListener = name => delete events[name];
+  const L = {GridLayer:class {}, DomEvent:{disableClickPropagation(){},disableScrollPropagation(){}}};
   const map = {
     on(names,fn){for(const name of names.split(" ")) events[name]=fn;},
+    off(names){for(const name of names.split(" ")) delete events[name];},
+    closePopup(){},
     getContainer(){return host;},
+    latLngToContainerPoint(point){host.anchor=point;return host.pixel || {x:311,y:155};},
     wrapLatLng(p){return {lat:p.lat,lng:p.lng-360};}
   };
   const GpsOnlineWaypoints = {
@@ -2166,7 +2170,7 @@ function pointHarness() {
   function tick(delay=350) {
     for(const [fn,ms] of [...timers]) if(ms===delay){timers.delete(fn);fn();}
   }
-  const text = () => JSON.stringify(popups.at(-1).node);
+  const text = () => JSON.stringify(popups.at(-1).children);
   return {click,events,host,calls,popups,tick,text,ctx};
 }
 
@@ -2183,7 +2187,7 @@ test("only short blank map taps query, preserving double zoom, dragging, markers
   h.click(); h.tick();
   assert.equal(h.calls.length,1);
   assert.equal(h.calls[0].lon,-122);
-  assert.equal(h.popups[0].point.lng,238);
+  assert.equal(h.host.anchor.lng,238);
 });
 
 test("reselection, close, layer removal and timeout discard stale results", async () => {
@@ -2198,7 +2202,7 @@ test("reselection, close, layer removal and timeout discard stale results", asyn
   await new Promise(setImmediate);
   assert.match(h.text(),/Pittsburg/);
   assert.match(h.text(),/Unavailable/);
-  h.click(); h.tick(); h.popups.at(-1).remove();
+  h.click(); h.tick(); h.popups.at(-1).children[1].children[1].onclick();
   assert.ok(h.calls[2].signal.aborted);
   h.click(); h.tick(); h.events.layerremove({layer:new h.ctx.L.GridLayer()});
   assert.ok(h.calls[3].signal.aborted);
@@ -2220,4 +2224,45 @@ test("conditions stay offline without fetching and recover on a new selection", 
   await new Promise(setImmediate);
   assert.match(h.text(),/Service busy/);
   assert.equal(h.calls.length,1);
+});
+
+test("conditions stay inside small safe areas at edges in portrait and landscape", () => {
+  for (const [w,h] of [[320,480],[320,568],[375,667],[375,530],[390,664],[568,320],[667,310],[812,375]]) {
+    const width=w-16-(w>h?88:0), height=h-16-(h>w?78:21);
+    for (const cardHeight of [80,248,320,520]) {
+      const cw=Math.min(width,292), ch=Math.min(height,cardHeight);
+      for (const x of [-8,0,10,width/2,width-1,width+8]) {
+        for (const y of [-44,0,10,height/2,height-1,height+34]) {
+          const {left,top}=pointUI.placement(x,y,width,height,cw,ch);
+          assert.ok(left>=0 && top>=0 && left+cw<=width && top+ch<=height);
+        }
+      }
+    }
+  }
+});
+
+test("conditions reflow after loading and on rotation and keep close outside the scroller", async () => {
+  const h=pointHarness();
+  h.click(); h.tick();
+  const frame=h.popups[0], panel=frame.children[1];
+  const [title,close,body]=panel.children;
+  assert.equal(title.textContent,"Wind & Current");
+  assert.equal(body.className,"conditions-readings");
+  assert.equal(panel.style.top,"11px");
+  h.calls[0].resolve(samplePoint);
+  await new Promise(setImmediate);
+  assert.equal(panel.style.top,"115px");
+  assert.equal(panel.style.left,"12px");
+  h.host.pixel={x:15,y:510};
+  h.events.rotate();
+  assert.equal(panel.style.left,"0px");
+  assert.equal(panel.style.top,"198px");
+  assert.equal(h.calls.length,1);
+  close.onclick();
+  assert.equal(frame.removed,true);
+  assert.equal(h.events.rotate,undefined);
+  assert.equal(h.events.keydown,undefined);
+  const style=fs.readFileSync("assets/css/app.css","utf8");
+  assert.match(style,/\.conditions-readings\s*\{[^}]*overflow:auto/);
+  assert.match(style,/\.conditions-popup\s*\{[^}]*max-height:100%/);
 });
