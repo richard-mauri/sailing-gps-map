@@ -22,21 +22,24 @@ cp -p "$target" "$backup"
 HOOK="$hook" awk -v mode="${1:-install}" '
   BEGIN { hook=ENVIRON["HOOK"] }
   $0==hook { managed++; if (mode=="--remove") next }
-  $0!=hook && /trafficgo[.]sh/ { conflict=1 }
+  $0!=hook && index($0,"trafficgo.sh") { conflict=1 }
   { print }
-  /^[[:space:]]*[.][/]scrapergo[.]sh[[:space:]]*(#.*)?$/ {
+  # Match a literal command field. A slash inside a bracket expression
+  # terminates the regex on macOS awk.
+  $1=="./scrapergo.sh" && (NF==1 || substr($2,1,1)=="#") {
     anchors++
     if (mode=="install") print hook
   }
   END {
-    if (conflict || managed>1) exit 2
-    if ((mode=="install" && managed==1) || (mode=="--remove" && !managed)) exit 3
-    if (mode=="install" && anchors!=1) exit 2
+    if (conflict || managed>1) exit 20
+    if ((mode=="install" && managed==1) || (mode=="--remove" && !managed)) exit 21
+    if (mode=="install" && anchors!=1) exit 20
   }
 ' "$backup" > "$tmp" || {
   code=$?
   rm -f "$backup"
-  if [[ $code == 3 ]]; then echo "Startup already configured as requested."; exit 0; fi
+  if [[ $code == 21 ]]; then echo "Startup already configured as requested."; exit 0; fi
+  if [[ $code != 20 ]]; then fail "Could not process startall.sh (awk status $code). No change."; fi
   fail "Unexpected startall.sh layout or existing TrafficGo entry. No change."
 }
 bash -n "$tmp"

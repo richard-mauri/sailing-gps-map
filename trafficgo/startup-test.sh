@@ -23,7 +23,19 @@ cmp "$sandbox/original" "$startup".backup.*
 install_hook --remove
 cmp "$startup" "$sandbox/original"
 install_hook --remove
-for invalid in 'echo hello' $'./scrapergo.sh\n./scrapergo.sh' $'./scrapergo.sh\nbash trafficgo.sh'; do
+printf '#!/bin/bash\n\t./scrapergo.sh  # service\necho done\n' > "$startup"
+cp "$startup" "$sandbox/original"
+install_hook
+sed -n '3p' "$startup" | grep -Fq 'trafficgo/trafficgo.sh'
+install_hook --remove
+cmp "$startup" "$sandbox/original"
+printf '#!/bin/bash\nexit 2\n' > "$sandbox/awk"
+chmod +x "$sandbox/awk"
+if install_hook > "$sandbox/error" 2>&1; then exit 1; fi
+grep -Fq 'awk status 2' "$sandbox/error"
+cmp "$startup" "$sandbox/original"
+rm "$sandbox/awk"
+for invalid in 'echo hello' './scrapergo.sh extra' '# ./scrapergo.sh' './scrapergo.sh#suffix' $'./scrapergo.sh\n./scrapergo.sh' $'./scrapergo.sh\nbash trafficgo.sh'; do
   printf '%s\n' "$invalid" > "$startup"
   if install_hook; then exit 1; fi
   [[ $(cat "$startup") == "$invalid" ]]

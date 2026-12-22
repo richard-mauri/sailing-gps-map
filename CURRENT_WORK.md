@@ -10,7 +10,7 @@
 
 **Mac login** The optional [installer and launcher](trafficgo/README.md#login-startup) use the existing org.themauris.startup job. The installer backs up ~/projects/startall.sh and adds a guarded call after ./scrapergo.sh. It leaves the plist, tunnel, existing processes and catalog alone. The login hook uses production defaults. Preview access remains an explicit one-session option. No automatic crash restart.
 
-**Next** Install once on the Mac and verify one listener on port 8090 and a healthy response after login. The owner saw traffic return after the PeMS interruption. All four districts recovered on the public endpoint. Complete Safari checks for zoom, tap details, route visibility, GPS recording and removal on map switch. Production remains unchanged pending acceptance and FINISH.
+**Next** The initial installer hit a macOS awk parse error before editing startall.sh. The corrected installer matches the literal command field and distinguishes parser failures from layout conflicts. Retry installation on the Mac and verify one listener on port 8090 and a healthy response after login. The owner saw traffic return after the PeMS interruption. All four districts recovered on the public endpoint. Complete Safari checks for zoom, tap details, route visibility, GPS recording and removal on map switch. Production remains unchanged pending acceptance and FINISH.
 
 **Simplified rendering only.** Marks extend up to a quarter mile per side. Join consecutive slow detectors in the same direction on one alignment up to three miles apart. Use the nearest station’s shade and speed on each side of the midpoint. Normal readings limit the colored extent. Uncolored roads can lack data. Keep route selection, ETA and GPS recording independent.
 
