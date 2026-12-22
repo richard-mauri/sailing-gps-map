@@ -1,8 +1,16 @@
 # CURRENT_WORK — Sailing GPS Map
 
-## GPS Map v2.9.0 · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
+## [Issue #78](https://github.com/richard-mauri/sailing-gps-map/issues/78) · Retire the obsolete SR-4 experiment
 
-Owner requested FINISH after seeing traffic return and confirming the Mac startup installer succeeded. Release from feature/issue-76 into gh-pages, base a485bd8. The minor update from 2.8.0 clears the development build label. App and guide cache revision 12.21.26.7. See the PR for final commit, checks, integration and deployment evidence.
+**BEGIN** Repository cleanup on [fix/issue-78](https://github.com/richard-mauri/sailing-gps-map/tree/fix/issue-78) from [gh-pages at c4e5882](https://github.com/richard-mauri/sailing-gps-map/commit/c4e588214c17b85891d358ec0f4ad45c86e2aa6a), GPS Map v2.9.0. Follow the issue’s linked draft PR for the current head and checks. No implementation files have changed in this checkpoint. No Cloudflare settings, deployed Workers, tunnel, Mac startup or live data changes are in scope.
+
+**Preserve** The car control, View SR-4 shortcut, regional TrafficGo rendering, Apple Silicon service and navigation Worker stay in place. Catalog generation runs area.mjs with --trafficgo. Both region.mjs and survey.mjs still import worker/pems-rolling.mjs. Keep that parser available and preserve the clean first-run path.
+
+**NEXT** Separate the regional checks in tests/traffic-live.test.mjs and tests/traffic.test.cjs from the prototype. Cover closure direction and clearance before retiring the historical renderer and fixtures. Trace tools/traffic-survey/closures.mjs through worker/closures.mjs and the archived roads. Remove only unused SR-4 assets, preview packaging and experimental Worker files, then reconcile tests, CI and documentation. Verify the catalog path, Go and Node checks and unchanged static output. Leave merging and branch cleanup for FINISH.
+
+## Integrated GPS Map v2.9.0 · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
+
+PR #77 merged into gh-pages at c4e5882. Production served v2.9.0 without a development label. App and guide cache revision 12.21.26.7.
 
 **Regional traffic** On Street Map, open the car control. Show Traffic keeps the current view. View region and View SR-4 enable the overlay and pause following without stopping recording. Tap an orange, red or dark red slowdown for the direction, measured speed and observation time. Traffic does not change routes or ETA. Blank roads can lack data.
 
