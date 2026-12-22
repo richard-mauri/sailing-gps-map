@@ -1,14 +1,22 @@
 # CURRENT_WORK — Sailing GPS Map
 
-## GPS Map v2.9.0 · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
+## [Issue #78](https://github.com/richard-mauri/sailing-gps-map/issues/78) · Retire the obsolete SR-4 experiment
 
-Owner requested FINISH after seeing traffic return and confirming the Mac startup installer succeeded. Release from feature/issue-76 into gh-pages, base a485bd8. The minor update from 2.8.0 clears the development build label. App and guide cache revision 12.21.26.7. See the PR for final commit, checks, integration and deployment evidence.
+**Scope** [PR #79](https://github.com/richard-mauri/sailing-gps-map/pull/79) · fix/issue-78 into gh-pages from c4e5882. Repository cleanup only. GPS Map stays at v2.9.0 with unchanged app, traffic and cache assets. The live View SR-4 shortcut, navigation Worker, Mac service, startup scripts and Cloudflare configuration are unchanged.
+
+**Changes** Removed the experimental SR-4 Worker, preview harness, prototype renderer, archived speed and road files and obsolete reproduction scripts. The shared rolling parser moved unchanged to tools/traffic-survey. The regional fixture remains an offline test input. Closure and clearance regressions now exercise TrafficGo directly.
+
+**Verification** 169 Node tests and isolated startup checks passed locally. A fresh catalog test runs area.mjs --trafficgo with four synthetic districts and checks station quality, road direction and geometry. All 47 preview files matched the pre-cleanup package byte for byte. The owner approved FINISH. See PR #79 for final CI and integration evidence. No Mac restart or traffic service change is required.
+
+## Integrated GPS Map v2.9.0 · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76) · [PR #77](https://github.com/richard-mauri/sailing-gps-map/pull/77)
+
+PR #77 merged into gh-pages at c4e5882. Production served v2.9.0 without a development label. App and guide cache revision 12.21.26.7.
 
 **Regional traffic** On Street Map, open the car control. Show Traffic keeps the current view. View region and View SR-4 enable the overlay and pause following without stopping recording. Tap an orange, red or dark red slowdown for the direction, measured speed and observation time. Traffic does not change routes or ETA. Blank roads can lack data.
 
 **Simplified rendering only.** Marks extend up to a quarter mile per side. Join consecutive slow detectors in the same direction on one alignment up to three miles apart. Use the nearest station’s shade and speed on each side of the midpoint. Normal readings limit the colored extent. Uncolored roads can lack data. Keep route selection, ETA and GPS recording independent.
 
-**Data flow** The browser fetches https://traffic.themauris.org/api/traffic/regional through the existing tunnel every five minutes while enabled on Street Map. No credentials, referrer or GPS coordinates are sent. Each district shows delay at 15 minutes and expires at 45 minutes from speed interval end or 15 minutes from closure publication, whichever comes first. Full closures suppress colors until a complete interval after clearance. Explicit closure symbols and TomTom are outside this release. The SR-4 Worker and fixtures remain offline development references.
+**Data flow** The browser fetches https://traffic.themauris.org/api/traffic/regional through the existing tunnel every five minutes while enabled on Street Map. No credentials, referrer or GPS coordinates are sent. Each district shows delay at 15 minutes and expires at 45 minutes from speed interval end or 15 minutes from closure publication, whichever comes first. Full closures suppress colors until a complete interval after clearance. Explicit closure symbols and TomTom are outside this release.
 
 **Public verification** At 6:51 PM Pacific on December 21, the preview origin received HTTP 200 through the tunnel for all four districts. Mobile-sized Chromium loaded the deployed app and rendered 145 paths from the public feed, including four eastbound SR-4 paths. The delayed notice opened the 6:10–6:15 PM time range. A tap showed 38.1 mph eastbound on SR-4 at 6:10 PM. This was a snapshot. Speeds drop out at 45 minutes. The test environment blocked service worker registration with a certificate error, so this verified online rendering only.
 
@@ -26,9 +34,9 @@ The owner requires useful coverage beyond SR-4. [Napa to Monterey, east to Tracy
 
 - Four complete archive days do not establish live uptime. Two paired December 21 rolling checks on the original ten routes yielded 70.78%. The archive screen assumes timely delivery and baselines. Only the known SR-4 closure was masked. No alternative source was verified to fill the gaps. All 63 targeted Node tests passed. See PR #77 for CI.
 
-The [incident survey](tools/traffic-survey/README.md) recommends Caltrans LCS for directional closure extents and construction. CHP supplied corroborating text with no usable coordinates for this alert. Bay Area 511 needs a token and further evaluation for crash markers. The owner passed the original three closure tests and twelve survey and Worker checks on Mac. The browser and diagnostic share the directional barrier logic. Five additional tests cover closure transitions, timestamp validity, matching and the saved reference. The comparison helper is development-only. It retains the speed barrier when a report disappears, expires, conflicts or lacks a credible end time. A matching end supplies no speeds. Fresh observations are still required.
+The [incident survey](tools/traffic-survey/README.md) recommends Caltrans LCS for directional closure extents and construction. CHP supplied corroborating text with no usable coordinates for this alert. Bay Area 511 needs a token and further evaluation for crash markers.
 
-**Regression case — December 20, 2026.** At 1:33 PM Pacific, [Caltrans Highway 4 conditions](https://roads.dot.ca.gov/?roadnumber=4) reported westbound SR-4 closed at Railroad Avenue in Pittsburg after a collision. The previous day's sample showed free-flowing traffic there. The 13:43 D4 report placed the closure from Loveridge Road to Railroad Avenue. The regression fixture blocks green speed estimates and caps over 2,052 m westbound and preserves all eastbound ranges. The linked page updates continuously.
+**Regression case — December 20, 2026.** At 1:33 PM Pacific, [Caltrans Highway 4 conditions](https://roads.dot.ca.gov/?roadnumber=4) reported westbound SR-4 closed at Railroad Avenue in Pittsburg after a collision. The previous day's sample showed free-flowing traffic there. The 13:43 D4 report placed the closure from Loveridge Road to Railroad Avenue. The production regression tests use synthetic mileposts to verify that westbound closures preserve eastbound speeds. The linked page updates continuously.
 
 ## Existing search and routing (v2.8.0)
 

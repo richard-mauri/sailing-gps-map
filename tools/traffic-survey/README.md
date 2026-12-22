@@ -1,8 +1,8 @@
 # Freeway detector coverage · Phase 1
 
-**December 21 regional decision.** [Ten-corridor study, map and reproduction steps](REGIONAL.md). Recommend stopping the PeMS-only overlay. The earlier pilot and Worker notes below are historical.
+The [ten-corridor study](REGIONAL.md) assessed continuous coverage. GPS Map now uses [regional inputs](AREA.md) and shows only [slowdowns](CONGESTION.md). The pilot results below document the historical analysis.
 
-**The SR-4 preview uses historical directional lines. Live speeds remain disabled.** The December 17–18, 2026 archives show 29 fully observed stations per sampled interval across both directions of SR-4. Some are separated by more than three miles. SR-24 has the best spacing for a future short-segment trial. No corridor warrants a continuous line across the entire pilot. Omit SR-160 at the Antioch Bridge.
+The December 17–18, 2026 archives show 29 fully observed stations per sampled interval across both directions of SR-4. Some are separated by more than three miles.
 
 [View the 371 station points](pilot.geojson) · [Sample console output](sample.txt) · [Issue #76](https://github.com/richard-mauri/sailing-gps-map/issues/76)
 
@@ -31,7 +31,7 @@ Windows are 07–09, 12–14 and 16–18 Pacific local time, end exclusive. Miss
 
 ## Rolling data decision
 
-All 371 pilot IDs were present at 06:20, 06:30 and 06:40 on December 20. The [D4](https://pems.dot.ca.gov/feeds/D4/Data/5min/) and [D10](https://pems.dot.ca.gov/feeds/D10/Data/5min/) files each have one timestamp followed by 3,905 and 1,559 rows respectively. HTTP Last-Modified minus assumed interval end was 520 seconds in D4 and 460 seconds in D10 in all three captures. This estimates publication delay, excluding polling and delivery. The six matched snapshots support Pacific interval starts, consistent with the [PeMS archive definition](https://pems.dot.ca.gov/). A five-minute refresh can add nearly another five minutes. As an initial trial hide data older than 15 minutes from interval end and show the measurement time. The SR-4 prototype now uses directional lines and a three-mile interpolation limit. The disabled Worker and browser use the 15-minute expiry from interval end. I-205, I-580 and I-680 should stay point-only until geometry is checked.
+All 371 pilot IDs were present at 06:20, 06:30 and 06:40 on December 20. The [D4](https://pems.dot.ca.gov/feeds/D4/Data/5min/) and [D10](https://pems.dot.ca.gov/feeds/D10/Data/5min/) files each have one timestamp followed by 3,905 and 1,559 rows respectively. HTTP Last-Modified minus assumed interval end was 520 seconds in D4 and 460 seconds in D10 in all three captures. This estimates publication delay, excluding polling and delivery. The six matched snapshots support Pacific interval starts, consistent with the [PeMS archive definition](https://pems.dot.ca.gov/). A five-minute refresh can add nearly another five minutes. See [TrafficGo](../../trafficgo/README.md) for current age limits.
 
 On December 21 all 30 comparisons passed against the original December 20 reference.json. The 11-field rolling layout is inferred from matched data. Fields 2, 3, 4 and 10 matched [archive](https://pems.dot.ca.gov/) columns 10, 11, 12 and 8 directly (flow, occupancy, speed in mph and samples). Each of three captures included 334 D4 and 37 D10 stations.
 
@@ -41,7 +41,7 @@ Rolling field 11 initially failed all six comparisons against column 9. The arch
 
 Reviewed December 21, 2026. [PeMS](https://pems.dot.ca.gov/) and [Caltrans Conditions of Use](https://dot.ca.gov/conditions-of-use) generally allow reuse of state information subject to applicable law and exceptions for protected and third-party material. [LCS](https://cwwp2.dot.ca.gov/lane-closure.html) explicitly offers free HTTPS application integration and five-minute updates. Neither publication cadence nor a free download defines a polling quota. No specific numeric PeMS polling limit or shared-cache authorization was found in those pages. Review current conditions before operating the service. Technical questions can go to pems.support@dot.ca.gov. No contact was made.
 
-Credit Caltrans PeMS, Caltrans LCS and OpenStreetMap contributors. Preserve timestamps and estimates. Use demand-driven requests and shared five-minute reuse of normalized data. Keep raw files and user information out of Worker storage. The live path remains disabled.
+Credit Caltrans PeMS, Caltrans LCS and OpenStreetMap contributors as applicable. Preserve timestamps and identify estimated extents. Keep raw files and user information out of the published app.
 
 ## Repeat from the project root
 
@@ -61,38 +61,15 @@ To replay locally, use `node tools/traffic-survey/survey.mjs INPUT_DIR NEW_OUTPU
 
 ## Phase 5 incident survey · December 20, 2026
 
-Use [Caltrans LCS](https://cwwp2.dot.ca.gov/lane-closure.html) first for mapped closures and construction. The free district feeds update every five minutes and include planned work. The test request used no key. No separate request quota was verified. The staged Worker shares normalized results across clients.
+Use [Caltrans LCS](https://cwwp2.dot.ca.gov/lane-closure.html) first for mapped closures and construction. The free district feeds update every five minutes and include planned work. The test request used no key. No separate request quota was verified.
 
 The [D4 JSON](https://cwwp2.dot.ca.gov/data/d4/lcs/lcsStatusD04.json) snapshot modified at 13:48:17 Pacific had 416 entries. Of four SR-4 records, three were unstarted eastbound work (one lane and two ramps). The fourth, T4TA log 1, recorded at 13:43:01, reported a full westbound mainline closure for a CHP investigation from Loveridge Road to Railroad Avenue in Pittsburg. The start flag was timestamped 08:49:44 with no end or cancellation and an indefinite end. [Highway conditions](https://roads.dot.ca.gov/?roadnumber=4) at 13:42 also reported a westbound collision closure at Railroad. These links change over time.
 
-The incident endpoints projected to 12,221 and 14,273 m along the westbound OSM path, with errors of 0.28 and 3.94 m. The eastbound path was also within 39 m. Require explicit direction. Read [status fields](https://cwwp2.dot.ca.gov/documentation/lcs/lcs-field-description.htm) 1097 (started), 1098 (ended) and 1022 (cancelled). A planned time, ramp closure or partial lane restriction alone cannot establish a full mainline closure. The development tool flags records aged 15 minutes or more for review. This trial threshold needs operational validation. An absent report, an empty feed or a missed refresh cannot establish clearance.
+The incident endpoints projected to 12,221 and 14,273 m along the westbound OSM path, with errors of 0.28 and 3.94 m. The eastbound path was also within 39 m. Require explicit direction. Read [status fields](https://cwwp2.dot.ca.gov/documentation/lcs/lcs-field-description.htm) 1097 (started), 1098 (ended) and 1022 (cancelled). A planned time, ramp closure or partial lane restriction alone cannot establish a full mainline closure. TrafficGo suppresses a district when its closure report reaches 15 minutes old. An absent report, an empty feed or a missed refresh cannot establish clearance.
 
 | Additional source | Evidence and limits | Recommendation |
 |---|---|---|
 | [CHP incidents](https://media.chp.ca.gov/) and [XML](https://media.chp.ca.gov/sa_xml/sa.xml) | Public XML fetched without a key, modified 13:48:41 Pacific. Some logs have coordinates, but the 07:14 westbound Loveridge alert was free text in a media log with 0:0 coordinates. The page refreshes every minute. XML quota, reuse conditions, completeness and clearance semantics remain unverified. | Use for corroboration. Avoid drawing an extent from text or a single point. |
 | [Bay Area 511](https://511.org/open-data/traffic) and [specification](https://511.org/media/6444/show) | Active and planned events, closure geometry, direction and update fields. WZDx can map both directions to undefined. Requires token, default 60 calls per hour. One region-wide request every five minutes costs 12 per hour before pagination and retries. No authenticated request or clearance transition tested. | Evaluate next for crash markers. Keep credentials on the server and enforce a shared quota across edge locations. |
 
-Run the offline fixture and optional public snapshot check from the project root. Snapshot results vary. The default command prints SR-4 classifications, times and distances. It never writes to the app.
-
-```bash
-node --test tools/traffic-survey/closures.test.mjs
-curl --fail --silent --show-error --max-time 30 \
-  https://cwwp2.dot.ca.gov/data/d4/lcs/lcsStatusD04.json |
-  node tools/traffic-survey/closures.mjs
-```
-
-### Check for an explicit end
-
-The [normalized reference](closure-reference.json) captures T4TA as reported at 13:43:01 Pacific on December 20, 2026. The 14:48:02 report matched the same westbound closure with the same 08:49:44 start. Among 416 D4 records, 25 had a 1098 end timestamp between their confirmed start and publication, including older events. The December 21 05:08:01 Pacific D4 publication matched the saved event and explicitly reported an end at 15:48:15 Pacific on December 20. A later missing record remains unknown for that query. The offline test retains the observed transition.
-
-From the project root, compare a later publication without saving raw feeds.
-
-```bash
-curl --fail --silent --show-error --max-time 30 \
-  https://cwwp2.dot.ca.gov/data/d4/lcs/lcsStatusD04.json |
-  node tools/traffic-survey/closures.mjs --compare
-```
-
-Output times are UTC. Exit 0 reports either closed or ended for this event only. Check the state and publication time. An unchanged timestamp is a repeat. Exit 2 means unknown, including missing, stale or conflicting evidence. Invalid input or a failed read exits 1. An ended event cannot establish that every lane is open or supply fresh speeds. No browser, Worker or scheduled process runs this check.
-
-The regression uses synthetic free-flow speeds. The offline followClosure helper compares one confirmed event with the next surveyed snapshot. Match the event index, confirmed start, direction and endpoint names. For an end, also match the full mainline classification and projected distances. Require a fresh ended report with a 1098 timestamp after the previous confirmation and no later than publication. Missing, cancelled, ambiguous or stale evidence keeps the speed barrier with unknown status. One verified transition does not establish how reliably ended reports are retained. The single-snapshot command does not track state. Partition by direction and closure boundaries before interpolation and clip outer caps at each boundary. The historical preview draws a separate closure symbol and line. Production work still needs a confirmed-clearance policy, feed health and age indicators, and handling of ambiguous or conflicting reports. Require fresh reliable speeds following clearance. Never present the archived sample as current.
+Run `(cd trafficgo && go test ./...)` from the repository root to exercise the current closure parser and rendering limits. The [synthetic tests](../../trafficgo/closure_test.go) check westbound suppression, opposite-direction traffic, malformed and conflicting reports and unrelated clearances. The [service tests](../../trafficgo/main_test.go) cover restart, delayed observations and clearance timing. No live incident or archived SR-4 geometry is required.

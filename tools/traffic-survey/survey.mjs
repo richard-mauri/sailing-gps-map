@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { createGunzip } from 'node:zlib';
 import { createInterface } from 'node:readline';
 import { pipeline } from 'node:stream/promises';
-import {rolling,timestamp,number,check} from "../../worker/pems-rolling.mjs";
+import {rolling,timestamp,number,check} from "./pems-rolling.mjs";
 export {rolling};
 
 // Approximate pilot limits in PeMS absolute postmiles, independent of direction.

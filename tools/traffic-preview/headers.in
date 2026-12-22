@@ -1,7 +1,0 @@
-/*
-  Cache-Control: no-store
-  X-Robots-Tag: noindex, nofollow
-  X-Content-Type-Options: nosniff
-  Permissions-Policy: geolocation=(), camera=(), microphone=()
-  Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://weather.themauris.org; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; worker-src 'none'
