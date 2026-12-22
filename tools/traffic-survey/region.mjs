@@ -7,7 +7,7 @@ import {pipeline} from 'node:stream/promises';
 import {createGunzip} from 'node:zlib';
 import {createInterface} from 'node:readline';
 import {stations,archiveRow,classify} from './survey.mjs';
-import {check,rolling} from '../../worker/pems-rolling.mjs';
+import {check,rolling} from './pems-rolling.mjs';
 import {locate} from './locate.mjs';
 
 export const limits={4:[0,64],24:[0,13.6],160:[0,6],242:[0,3.5],80:[0,69.5],
